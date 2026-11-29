@@ -1,0 +1,27 @@
+  1.79s --- untyped client (no import of the FIP package)
+  1.82s describe -> aind-physiology-fip 0.1.0; endpoints={'zmq.rpc': 'tcp://*:6555', 'zmq.events': 'tcp://*:6556'}
+  1.84s heartbeat -> Record(status=0, running=False)
+  1.87s call.start(frame_rate_hz=30) -> Record(session_id='fip-233937')
+  1.87s call.start() again -> RemoteError code='AlreadyRunning' data={'session_id': 'fip-233937'}
+  1.87s call.start(frame_rate_hz=500) -> ParamsError (not sent): start(StartRequest): frame_rate_hz: 500 is greater than the maximum of 100
+  2.80s heartbeat.first(running) -> Record(status=0, running=True)
+  3.29s   frames -> Record(fps=30.0, frames_acquired=42)
+  3.79s   frames -> Record(fps=30.0, frames_acquired=57)
+  4.01s publish.led_power(green, 40) -> log event from Bonsai: Record(level=20, message='green LED set to 40%')
+  4.01s publish.led_power(power_percent=140) -> ParamsError: led_power(LedPower): power_percent: 140 is greater than the maximum of 100
+  4.01s subscribe.led_power -> AttributeError: no subscribable channel 'led_power' (the client publishes to it)
+  4.01s publish.frames -> AttributeError: no publishable channel 'frames' (only the server publishes to it)
+  4.02s call.stop() -> Record(frames_acquired=64)
+  4.02s --- typed client: connect(url, FipProtocol)
+  4.03s call.start() -> StartReply(session_id='fip-233939')  isinstance(StartReply)=True
+  4.03s call.start() again -> e.error=AlreadyRunning(session_id='fip-233939')  isinstance(AlreadyRunning)=True
+  4.07s --- C# server console (generated operators)
+        [bonsai] serving aind-physiology-fip 0.1.0 on tcp://*:6555 | tcp://*:6556
+        [bonsai] start StartRequest { FrameRateHz = 30 } -> StartReply { SessionId = fip-233937 }
+        [bonsai] start rejected: AlreadyRunning { SessionId = fip-233937 }
+        [bonsai] led_power LedPower { Led = green, PowerPercent = 40 }
+        [bonsai] stop -> StopReply { FramesAcquired = 64 }
+        [bonsai] start StartRequest { FrameRateHz = 20 } -> StartReply { SessionId = fip-233939 }
+        [bonsai] start rejected: AlreadyRunning { SessionId = fip-233939 }
+        [bonsai] stop -> StopReply { FramesAcquired = 0 }
+        [bonsai] stopped

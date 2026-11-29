@@ -1,0 +1,9 @@
+  1.20s FIP running; baseline 1.0s
+  2.31s behavior started: Record(session_id='df-1')
+  2.63s   Record(trial=1, choice='right', rewarded=True)
+  2.93s   Record(trial=2, choice='left', rewarded=True)
+  3.25s   Record(trial=3, choice='right', rewarded=True)
+  3.56s   Record(trial=4, choice='left', rewarded=False)
+  3.86s   Record(trial=5, choice='right', rewarded=True)
+  3.86s behavior finished; FIP keeps recording 0.5s
+  4.38s FIP stopped: Record(frames_acquired=82)

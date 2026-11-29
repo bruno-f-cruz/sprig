@@ -1,0 +1,22 @@
+  1.07s --- zmq://localhost:7555
+  1.08s describe -> aind-dynamic-foraging 0.1.0; operations=['start', 'stop']; channels=['heartbeat', 'log', 'trial']
+  1.08s client.call.start.__doc__ = 'Empty -> StartTaskReply'
+  1.09s heartbeat (retained, arrives on subscribe) -> Record(status=0, running=False)
+  1.09s call.start() -> Record(session_id='df-1')
+  1.39s   trial -> Record(trial=1, choice='right', rewarded=True)
+  1.70s   trial -> Record(trial=2, choice='left', rewarded=True)
+  2.00s   trial -> Record(trial=3, choice='right', rewarded=True)
+  2.01s call.stop() -> Record(trials=3, rewards=3)
+  2.01s call.stop() again -> RemoteError code='TaskNotRunning' message='the task is not running'
+  2.01s client.call.reset -> AttributeError: no operation 'reset'
+  2.01s --- http://127.0.0.1:8090
+  3.03s describe -> aind-dynamic-foraging 0.1.0; operations=['start', 'stop']; channels=['heartbeat', 'log', 'trial']
+  3.03s client.call.start.__doc__ = 'Empty -> StartTaskReply'
+  3.03s heartbeat (retained, arrives on subscribe) -> Record(status=0, running=False)
+  3.04s call.start() -> Record(session_id='df-2')
+  3.34s   trial -> Record(trial=1, choice='right', rewarded=True)
+  3.65s   trial -> Record(trial=2, choice='left', rewarded=True)
+  3.96s   trial -> Record(trial=3, choice='right', rewarded=True)
+  3.97s call.stop() -> Record(trials=3, rewards=3)
+  3.97s call.stop() again -> RemoteError code='TaskNotRunning' message='the task is not running'
+  3.97s client.call.reset -> AttributeError: no operation 'reset'

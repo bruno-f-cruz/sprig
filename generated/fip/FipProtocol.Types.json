@@ -1,0 +1,176 @@
+{
+  "$defs": {
+    "AlreadyRunning": {
+      "properties": {
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id"
+      ],
+      "title": "AlreadyRunning",
+      "type": "object"
+    },
+    "Empty": {
+      "description": "No parameters or no result.",
+      "properties": {},
+      "title": "Empty",
+      "type": "object"
+    },
+    "FrameStats": {
+      "properties": {
+        "fps": {
+          "title": "Fps",
+          "type": "number"
+        },
+        "frames_acquired": {
+          "title": "Frames Acquired",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "fps",
+        "frames_acquired"
+      ],
+      "title": "FrameStats",
+      "type": "object"
+    },
+    "Heartbeat": {
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/HeartbeatStatus",
+          "default": 0
+        },
+        "running": {
+          "description": "True while an experiment is running",
+          "title": "Running",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "running"
+      ],
+      "title": "Heartbeat",
+      "type": "object"
+    },
+    "HeartbeatStatus": {
+      "enum": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "title": "HeartbeatStatus",
+      "type": "integer",
+      "x-enumNames": [
+        "Ok",
+        "Warning",
+        "Error",
+        "Critical"
+      ]
+    },
+    "LedPower": {
+      "properties": {
+        "led": {
+          "description": "green | red | uv",
+          "title": "Led",
+          "type": "string"
+        },
+        "power_percent": {
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Power Percent",
+          "type": "number"
+        }
+      },
+      "required": [
+        "led",
+        "power_percent"
+      ],
+      "title": "LedPower",
+      "type": "object"
+    },
+    "LogEntry": {
+      "properties": {
+        "level": {
+          "$ref": "#/$defs/LogLevel",
+          "default": 20
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "message"
+      ],
+      "title": "LogEntry",
+      "type": "object"
+    },
+    "LogLevel": {
+      "enum": [
+        50,
+        40,
+        30,
+        20,
+        10
+      ],
+      "title": "LogLevel",
+      "type": "integer",
+      "x-enumNames": [
+        "Critical",
+        "Error",
+        "Warning",
+        "Info",
+        "Debug"
+      ]
+    },
+    "NotRunning": {
+      "properties": {},
+      "title": "NotRunning",
+      "type": "object"
+    },
+    "StartReply": {
+      "properties": {
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id"
+      ],
+      "title": "StartReply",
+      "type": "object"
+    },
+    "StartRequest": {
+      "properties": {
+        "frame_rate_hz": {
+          "default": 20.0,
+          "description": "Camera frame rate",
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "title": "Frame Rate Hz",
+          "type": "number"
+        }
+      },
+      "title": "StartRequest",
+      "type": "object"
+    },
+    "StopReply": {
+      "properties": {
+        "frames_acquired": {
+          "title": "Frames Acquired",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "frames_acquired"
+      ],
+      "title": "StopReply",
+      "type": "object"
+    }
+  }
+}

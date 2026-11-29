@@ -1,0 +1,14 @@
+[caught] annotation is not Rpc[...] or Channel[...]
+         ProtocolError: P.start: annotation must be Rpc[Request, Reply] or Channel[Payload], got <class '__main__.Reply'>
+[caught] 'describe' is reserved for the built-in
+         ProtocolError: P.describe: 'describe' is reserved
+[caught] operation names are snake_case
+         ProtocolError: P.startTask: names must be snake_case
+[caught] two different classes named 'Settings'
+         ProtocolError: P: type names must be unique across the protocol (Settings: rig.Settings, task.Settings)
+[caught] subclass redefines a channel from BaseProtocol
+         ProtocolError: P.log: already defined by a base protocol
+[caught] server starts without a handler for every operation
+         ProtocolError: no handler for: stop
+[caught] server publishes to a client-to-server channel
+         ProtocolError: 'led_power' is client_to_server; the server cannot publish to it

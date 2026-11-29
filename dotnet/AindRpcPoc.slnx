@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Aind.Rpc/Aind.Rpc.csproj" />
+  <Project Path="FipServer/FipServer.csproj" />
+</Solution>

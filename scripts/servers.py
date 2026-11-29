@@ -1,0 +1,131 @@
+"""Servers used by the demos: the generated C# FIP host, and a Python behavior server."""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import itertools
+import random
+import subprocess
+import sys
+import threading
+import time
+import typing as t
+from pathlib import Path
+
+from aind_rpc import Empty, RpcFault, Server
+from aind_rpc.base import Heartbeat
+from aind_rpc.transports import HttpServerTransport, ZmqServerTransport
+from examples.behavior_protocol import BehaviorProtocol, StartTaskReply, StopTaskReply, TaskNotRunning, TrialOutcome
+
+ROOT = Path(__file__).resolve().parents[1]
+T0 = time.monotonic()
+
+
+def say(*parts: object) -> None:
+    print(f"{time.monotonic() - T0:6.2f}s", *parts, flush=True)
+
+
+@contextlib.asynccontextmanager
+async def csharp_fip_server(rpc_port: int = 6555, events_port: int = 6556) -> t.AsyncIterator[list[str]]:
+    """Run dotnet/FipServer (generated operators) and collect its log lines."""
+    # subprocess.Popen + a reader thread: the selector loop pyzmq needs on Windows cannot spawn processes.
+    exe = ROOT / "dotnet" / "FipServer" / "bin" / "Debug" / "net8.0" / "FipServer.exe"
+    proc = subprocess.Popen(
+        [str(exe), f"tcp://*:{rpc_port}", f"tcp://*:{events_port}"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    assert proc.stdout is not None and proc.stdin is not None
+    lines: list[str] = []
+    ready = threading.Event()
+
+    def pump() -> None:
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            if line.strip() == "ready":
+                ready.set()
+            else:
+                lines.append(line.rstrip())
+        ready.set()
+
+    reader = threading.Thread(target=pump, daemon=True)
+    reader.start()
+    await asyncio.to_thread(ready.wait, 30)
+    try:
+        yield lines
+    finally:
+        proc.stdin.close()
+        await asyncio.to_thread(proc.wait, 10)
+        await asyncio.to_thread(reader.join, 5)
+
+
+class BehaviorTask:
+    """A pretend dynamic-foraging task: one trial every `trial_s` until stopped or `max_trials`."""
+
+    def __init__(self, server: Server, trial_s: float = 0.3, max_trials: int | None = None) -> None:
+        self.server, self.trial_s, self.max_trials = server, trial_s, max_trials
+        self.running = False
+        self.trials = self.rewards = 0
+        self.session = itertools.count(1)
+        self._task: asyncio.Task[None] | None = None
+        server.handler("start")(self.start)
+        server.handler("stop")(self.stop)
+
+    async def start(self, _: Empty) -> StartTaskReply:
+        self.running, self.trials, self.rewards = True, 0, 0
+        self._task = asyncio.create_task(self._run())
+        await self.server.publish("heartbeat", Heartbeat(running=True))
+        return StartTaskReply(session_id=f"df-{next(self.session)}")
+
+    async def stop(self, _: Empty) -> StopTaskReply:
+        if not self.running:
+            raise RpcFault(TaskNotRunning(), "the task is not running")
+        await self._end()
+        return StopTaskReply(trials=self.trials, rewards=self.rewards)
+
+    async def _run(self) -> None:
+        rng = random.Random(self.trials + 11)
+        while self.running:
+            await asyncio.sleep(self.trial_s)
+            self.trials += 1
+            rewarded = rng.random() < 0.6
+            self.rewards += rewarded
+            await self.server.publish(
+                "trial", TrialOutcome(trial=self.trials, choice=rng.choice(["left", "right"]), rewarded=rewarded)
+            )
+            if self.max_trials and self.trials >= self.max_trials:
+                await self.server.publish("log", {"message": f"task finished after {self.trials} trials"})
+                self.running = False
+                await self.server.publish("heartbeat", Heartbeat(running=False))
+
+    async def _end(self) -> None:
+        self.running = False
+        if self._task:
+            self._task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._task
+        await self.server.publish("heartbeat", Heartbeat(running=False))
+
+
+@contextlib.asynccontextmanager
+async def python_behavior_server(
+    zmq_ports: tuple[int, int] = (7555, 7556), http_port: int | None = 8090, **task_kwargs: t.Any
+) -> t.AsyncIterator[BehaviorTask]:
+    server = Server(BehaviorProtocol)
+    task = BehaviorTask(server, **task_kwargs)
+    transports: list[t.Any] = [ZmqServerTransport(f"tcp://*:{zmq_ports[0]}", f"tcp://*:{zmq_ports[1]}")]
+    if http_port:
+        transports.append(HttpServerTransport("127.0.0.1", http_port))
+    await server.start(*transports)
+    await server.publish("heartbeat", Heartbeat(running=False))
+    try:
+        yield task
+    finally:
+        task.running = False
+        await server.stop()
+
+
+if sys.platform == "win32":
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())  # pyzmq asyncio needs a selector loop
