@@ -7,7 +7,7 @@
     <NoWarn>$(NoWarn);CS8981;CS0108</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\Aind.Rpc\Aind.Rpc.csproj" />
+    <ProjectReference Include="..\ComRx\ComRx.csproj" />
     <Compile Include="..\..\generated\fip\*.Generated.cs" />
   </ItemGroup>
 </Project>

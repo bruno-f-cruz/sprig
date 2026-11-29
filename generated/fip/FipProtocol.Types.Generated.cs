@@ -5,7 +5,7 @@
 //----------------------
 
 
-namespace AindPhysiologyFip.Rpc
+namespace Examples.Fip
 {
     #pragma warning disable // Disable all warnings
 

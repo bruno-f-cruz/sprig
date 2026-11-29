@@ -1,4 +1,4 @@
-# aind-rpc
+# comrx
 
 Request/reply operations and pub/sub channels defined as pydantic classes, for Python and Bonsai (C#).
 
@@ -15,8 +15,8 @@ Transports: ZeroMQ (Python and C#) and HTTP with server-sent events (Python).
 
 ```python
 from pydantic import BaseModel, Field
-from aind_rpc import Channel, Direction, Empty, Rpc, channel, rpc
-from aind_rpc.base import BaseProtocol  # heartbeat (retained) and log channels
+from comrx import Channel, Direction, Empty, Rpc, channel, rpc
+from comrx.base import BaseProtocol  # heartbeat (retained) and log channels
 
 
 class StartRequest(BaseModel):
@@ -31,7 +31,7 @@ class AlreadyRunning(BaseModel):
     session_id: str
 
 
-class FipProtocol(BaseProtocol, name="aind-physiology-fip", version="0.1.0"):
+class FipProtocol(BaseProtocol, name="fip", version="0.1.0"):
     start: Rpc[StartRequest, StartReply] = rpc(errors=[AlreadyRunning])
     stop: Rpc[Empty, StopReply]
     frames: Channel[FrameStats]
@@ -41,7 +41,7 @@ class FipProtocol(BaseProtocol, name="aind-physiology-fip", version="0.1.0"):
 ## Use it from Python
 
 ```python
-from aind_rpc import connect
+from comrx import connect
 
 async with await connect("zmq://rig:5555") as fip:  # or http://rig:8080
     await fip.call.start(frame_rate_hz=30)
@@ -56,7 +56,7 @@ async with await connect("zmq://rig:5555") as fip:  # or http://rig:8080
 ## Serve it
 
 - Python: `Server(FipProtocol)` with a handler per operation, plus `ZmqServerTransport` and/or `HttpServerTransport`. See `scripts/servers.py`.
-- Bonsai: the generated operators (`CreateFipProtocolServer`, `OnStart`, `ReplyStart`, `FailStartAlreadyRunning`, `PublishFrames`, `ReceiveLedPower`, …) on top of `dotnet/Aind.Rpc` (NetMQ). See `dotnet/FipServer/Program.cs`.
+- Bonsai: the generated operators (`CreateFipProtocolServer`, `OnStart`, `ReplyStart`, `FailStartAlreadyRunning`, `PublishFrames`, `ReceiveLedPower`, …) on top of `dotnet/ComRx` (NetMQ). See `dotnet/FipServer/Program.cs`.
 
 ## Wire format
 
@@ -71,10 +71,10 @@ async with await connect("zmq://rig:5555") as fip:  # or http://rig:8080
 
 | Path | Contents |
 |---|---|
-| `src/aind_rpc/` | protocol declaration, manifest, envelopes, server, client, transports |
-| `src/aind_rpc/codegen/` | Bonsai operator template and bonsai.sgen runner |
+| `src/comrx/` | protocol declaration, manifest, envelopes, server, client, transports |
+| `src/comrx/codegen/` | Bonsai operator template and bonsai.sgen runner |
 | `examples/` | `FipProtocol`, `BehaviorProtocol` |
-| `dotnet/Aind.Rpc/` | C# runtime (net472, net8.0) |
+| `dotnet/ComRx/` | C# runtime (net472, net8.0) |
 | `dotnet/FipServer/` | .NET 8 host that wires the generated FIP operators like a Bonsai workflow |
 | `generated/` | build output, demo transcripts, `demo.html` |
 | `scripts/` | build, demos, page renderer |
@@ -86,7 +86,7 @@ Requires uv and the .NET 8 SDK.
 ```sh
 uv sync
 uv run python scripts/build.py              # manifest, schema, sgen types, operators
-dotnet build dotnet/AindRpcPoc.sln
+dotnet build dotnet/ComRx.slnx
 uv run python scripts/demo_checks.py        # definition-time errors
 uv run python scripts/demo_python.py        # Python server over ZeroMQ and HTTP
 uv run python scripts/demo_csharp.py        # Python client <-> generated C# server

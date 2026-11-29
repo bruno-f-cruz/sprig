@@ -10,7 +10,7 @@ using NetMQ.Sockets;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
-namespace Aind.Rpc
+namespace ComRx
 {
     /// <summary>
     /// ZeroMQ server for one protocol. Requests arrive on a ROUTER socket; events leave on an

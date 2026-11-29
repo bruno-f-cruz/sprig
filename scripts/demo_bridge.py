@@ -8,7 +8,7 @@ import asyncio
 
 from servers import csharp_fip_server, python_behavior_server, say
 
-from aind_rpc import connect
+from comrx import connect
 
 
 async def run_session(fip_url: str, behavior_url: str, baseline_s: float, end_delay_s: float) -> None:

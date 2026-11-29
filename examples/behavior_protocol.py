@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pydantic import BaseModel
 
-from aind_rpc import Channel, Empty, Rpc, channel, rpc
-from aind_rpc.base import BaseProtocol
+from comrx import Channel, Empty, Rpc, channel, rpc
+from comrx.base import BaseProtocol
 
 
 class StartTaskReply(BaseModel):
@@ -27,7 +27,7 @@ class TrialOutcome(BaseModel):
     rewarded: bool
 
 
-class BehaviorProtocol(BaseProtocol, name="aind-dynamic-foraging", version="0.1.0"):
+class BehaviorProtocol(BaseProtocol, name="dynamic-foraging", version="0.1.0"):
     start: Rpc[Empty, StartTaskReply] = rpc(description="Start the task")
     stop: Rpc[Empty, StopTaskReply] = rpc(errors=[TaskNotRunning], description="Stop the task")
     trial: Channel[TrialOutcome] = channel(description="One event per completed trial")

@@ -127,7 +127,7 @@ footer { padding-top: 3rem; color: var(--muted); font-size: 0.85rem; }
 
 <div class="wrap">
 <header class="top">
-  <span class="eyebrow">Proof of concept · aind-rpc-poc</span>
+  <span class="eyebrow">comrx · proof of concept</span>
   <h1>Rig Protocol Prototype</h1>
   <p class="prose">One pydantic class defines a rig's request/reply operations and pub/sub channels. From it come a manifest, Bonsai/C# types and operators, and a Python client built at runtime. Every listing and console output on this page comes from a run on 2026-11-29.</p>
   <div class="chips">
@@ -142,7 +142,7 @@ footer { padding-top: 3rem; color: var(--muted); font-size: 0.85rem; }
 
 <section aria-labelledby="pipe">
   <div class="head"><h2 id="pipe">The pipeline</h2>
-  <p class="prose note">Only the first box is written by hand per experiment. The C# runtime (<code>Aind.Rpc</code>) and the Python runtime (<code>aind_rpc</code>) are shared libraries.</p></div>
+  <p class="prose note">Only the first box is written by hand per experiment. The C# runtime (<code>ComRx</code>) and the Python runtime (<code>comrx</code>) are shared libraries.</p></div>
   <div class="pipeline">
     <div class="stage py"><span class="eyebrow">You write</span><strong>Protocol class</strong><small>pydantic models plus <code>Rpc[Req, Reply]</code> and <code>Channel[Payload]</code> annotations. Checked when the class is defined.</small><span class="files">examples/fip_protocol.py</span></div>
     <div class="stage man"><span class="eyebrow">Generated</span><strong>Manifest</strong><small>Operations, channels with direction, and one shared JSON Schema <code>$defs</code>. Servers also return it from <code>describe</code>.</small><span class="files">protocol.yml</span></div>
@@ -150,7 +150,7 @@ footer { padding-top: 3rem; color: var(--muted); font-size: 0.85rem; }
       <div class="stage cs"><span class="eyebrow">Generated · sgen</span><strong>C# types</strong><small>Same path as rig and session schemas today.</small><span class="files">*.Types.Generated.cs</span></div>
       <div class="stage cs"><span class="eyebrow">Generated · template</span><strong>Bonsai operators</strong><small>Server source, On/Reply/Fail per operation, Publish/Receive per channel.</small><span class="files">*.Operators.Generated.cs</span></div>
     </div>
-    <div class="stage py"><span class="eyebrow">Built at runtime</span><strong>Python client</strong><small><code>await connect("zmq://rig:5555")</code> fetches the manifest and builds <code>call</code>, <code>subscribe</code> and <code>publish</code>. It imports nothing from the experiment.</small><span class="files">aind_rpc.connect</span></div>
+    <div class="stage py"><span class="eyebrow">Built at runtime</span><strong>Python client</strong><small><code>await connect("zmq://rig:5555")</code> fetches the manifest and builds <code>call</code>, <code>subscribe</code> and <code>publish</code>. It imports nothing from the experiment.</small><span class="files">comrx.connect</span></div>
   </div>
 </section>
 
@@ -160,7 +160,7 @@ footer { padding-top: 3rem; color: var(--muted); font-size: 0.85rem; }
   <div class="tabs" role="tablist" data-tabs="src">
     <button role="tab" aria-selected="true" data-for="src-fip">fip_protocol.py</button>
     <button role="tab" aria-selected="false" data-for="src-beh">behavior_protocol.py</button>
-    <button role="tab" aria-selected="false" data-for="src-base">aind_rpc/base.py</button>
+    <button role="tab" aria-selected="false" data-for="src-base">comrx/base.py</button>
   </div>
   <div class="tabpanel" id="src-fip"><div class="panel tall"><pre><code class="language-python">&quot;&quot;&quot;FIP photometry acquisition. The server is the generated Bonsai/C# code.&quot;&quot;&quot;
 
@@ -168,8 +168,8 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field
 
-from aind_rpc import Channel, Direction, Empty, Rpc, channel, rpc
-from aind_rpc.base import BaseProtocol
+from comrx import Channel, Direction, Empty, Rpc, channel, rpc
+from comrx.base import BaseProtocol
 
 
 class StartRequest(BaseModel):
@@ -202,7 +202,7 @@ class LedPower(BaseModel):
     power_percent: float = Field(ge=0, le=100)
 
 
-class FipProtocol(BaseProtocol, name=&quot;aind-physiology-fip&quot;, version=&quot;0.1.0&quot;):
+class FipProtocol(BaseProtocol, name=&quot;fip&quot;, version=&quot;0.1.0&quot;):
     start: Rpc[StartRequest, StartReply] = rpc(errors=[AlreadyRunning], description=&quot;Start acquisition&quot;)
     stop: Rpc[Empty, StopReply] = rpc(errors=[NotRunning], description=&quot;Stop acquisition&quot;)
     frames: Channel[FrameStats] = channel(description=&quot;Acquisition rate, ~2 Hz&quot;)
@@ -214,8 +214,8 @@ from __future__ import annotations
 
 from pydantic import BaseModel
 
-from aind_rpc import Channel, Empty, Rpc, channel, rpc
-from aind_rpc.base import BaseProtocol
+from comrx import Channel, Empty, Rpc, channel, rpc
+from comrx.base import BaseProtocol
 
 
 class StartTaskReply(BaseModel):
@@ -237,12 +237,12 @@ class TrialOutcome(BaseModel):
     rewarded: bool
 
 
-class BehaviorProtocol(BaseProtocol, name=&quot;aind-dynamic-foraging&quot;, version=&quot;0.1.0&quot;):
+class BehaviorProtocol(BaseProtocol, name=&quot;dynamic-foraging&quot;, version=&quot;0.1.0&quot;):
     start: Rpc[Empty, StartTaskReply] = rpc(description=&quot;Start the task&quot;)
     stop: Rpc[Empty, StopTaskReply] = rpc(errors=[TaskNotRunning], description=&quot;Stop the task&quot;)
     trial: Channel[TrialOutcome] = channel(description=&quot;One event per completed trial&quot;)
 </code></pre></div></div>
-  <div class="tabpanel" id="src-base" hidden><div class="panel tall"><pre><code class="language-python">&quot;&quot;&quot;Channels every AIND protocol carries.&quot;&quot;&quot;
+  <div class="tabpanel" id="src-base" hidden><div class="panel tall"><pre><code class="language-python">&quot;&quot;&quot;Channels every protocol carries.&quot;&quot;&quot;
 
 from __future__ import annotations
 
@@ -286,11 +286,11 @@ class BaseProtocol(Protocol):
 
 <section aria-labelledby="build">
   <div class="head"><h2 id="build">2 · Build</h2>
-  <p class="prose note"><code>scripts/build.py</code> writes four files per protocol. <code>aind_rpc.jsonschema</code> writes the shared <code>$defs</code> in the shape bonsai.sgen expects (nullable values and unions as <code>oneOf</code>, <code>x-enumNames</code> on numeric enums), and bonsai.sgen runs as a local dotnet tool.</p></div>
+  <p class="prose note"><code>scripts/build.py</code> writes four files per protocol. <code>comrx.jsonschema</code> writes the shared <code>$defs</code> in the shape bonsai.sgen expects (nullable values and unions as <code>oneOf</code>, <code>x-enumNames</code> on numeric enums), and bonsai.sgen runs as a local dotnet tool.</p></div>
   <div class="panel"><div class="bar"><span>$ uv run python scripts/build.py</span></div><pre class="log"><span class="ln">FipProtocol       manifest   generated/fip/protocol.yml                             168 lines</span><span class="ln">FipProtocol       schema     generated/fip/FipProtocol.Types.json                   175 lines</span><span class="ln">FipProtocol       types      generated/fip/FipProtocol.Types.Generated.cs           826 lines</span><span class="ln">FipProtocol       operators  generated/fip/FipProtocol.Operators.Generated.cs       147 lines</span><span class="ln">BehaviorProtocol  manifest   generated/behavior/protocol.yml                        134 lines</span><span class="ln">BehaviorProtocol  schema     generated/behavior/BehaviorProtocol.Types.json         137 lines</span><span class="ln">BehaviorProtocol  types      generated/behavior/BehaviorProtocol.Types.Generated.cs   633 lines</span><span class="ln">BehaviorProtocol  operators  generated/behavior/BehaviorProtocol.Operators.Generated.cs   125 lines</span></pre></div>
   <div class="two">
     <div class="panel tall"><div class="bar"><span>generated/fip/protocol.yml</span><span>operations + channels</span></div><pre><code class="language-yaml">manifest_version: 1
-protocol: aind-physiology-fip
+protocol: fip
 version: 0.1.0
 operations:
   start:
@@ -475,7 +475,7 @@ endpoints: {}
     <div class="panel tall"><div class="bar"><span>FipProtocol.Operators.Generated.cs</span><span>excerpt</span></div><pre><code class="language-csharp">    public class CreateFipProtocolServer : Source&lt;RpcServer&gt;
     {
         [Description(&quot;Name the other operators of this protocol use to find the server.&quot;)]
-        public string Name { get; set; } = &quot;aind-physiology-fip&quot;;
+        public string Name { get; set; } = &quot;fip&quot;;
         public string RpcAddress { get; set; } = &quot;tcp://*:5555&quot;;
         public string EventsAddress { get; set; } = &quot;tcp://*:5556&quot;;
 
@@ -489,7 +489,7 @@ endpoints: {}
     [WorkflowElementCategory(ElementCategory.Source)]
     public class OnStart : Source&lt;RpcCall&lt;StartRequest, StartReply&gt;&gt;
     {
-        public string Server { get; set; } = &quot;aind-physiology-fip&quot;;
+        public string Server { get; set; } = &quot;fip&quot;;
 
         public override IObservable&lt;RpcCall&lt;StartRequest, StartReply&gt;&gt; Generate()
         {
@@ -561,7 +561,7 @@ workflow.Add(new PublishLog().Process(new ReceiveLedPower().Generate()
     .Subscribe());</code></pre></div>
   </div>
   <p class="prose note">Program.cs wires the generated operators the way a <code>.bonsai</code> file would: each block is one branch (operator → transform → operator). It runs headless on .NET 8 so the demo can start and stop it from Python. It was not loaded in the Bonsai editor for this prototype.</p>
-  <div class="panel"><div class="bar"><span>$ dotnet build dotnet/AindRpcPoc.sln</span><span>Aind.Rpc (net472, net8.0) + FipServer</span></div><pre class="log"><span class="ln">    0 Warning(s)</span><span class="ln"><span class="ok">Build succeeded.</span></span></pre></div>
+  <div class="panel"><div class="bar"><span>$ dotnet build dotnet/ComRx.slnx</span><span>ComRx (net472, net8.0) + FipServer</span></div><pre class="log"><span class="ln">    0 Warning(s)</span><span class="ln"><span class="ok">Build succeeded.</span></span></pre></div>
 </section>
 
 <section aria-labelledby="wire">
@@ -600,7 +600,7 @@ import asyncio
 
 from servers import csharp_fip_server, say
 
-from aind_rpc import ParamsError, RemoteError, connect
+from comrx import ParamsError, RemoteError, connect
 from examples.fip_protocol import AlreadyRunning, FipProtocol, StartReply
 
 URL = &quot;zmq://localhost:6555&quot;
@@ -667,7 +667,7 @@ async def main() -&gt; None:
 
 asyncio.run(main())
 </code></pre></div>
-      <div class="panel tall"><div class="bar"><span>output</span></div><pre class="log"><span class="ln"><span class="ts">  1.79s</span><span class="sec"> --- untyped client (no import of the FIP package)</span></span><span class="ln"><span class="ts">  1.82s</span> describe -&gt; aind-physiology-fip 0.1.0; endpoints={&#x27;zmq.rpc&#x27;: &#x27;tcp://*:6555&#x27;, &#x27;zmq.events&#x27;: &#x27;tcp://*:6556&#x27;}</span><span class="ln"><span class="ts">  1.84s</span> heartbeat -&gt; Record(status=0, running=False)</span><span class="ln"><span class="ts">  1.87s</span> call.start(frame_rate_hz=30) -&gt; Record(session_id=&#x27;fip-233937&#x27;)</span><span class="ln"><span class="ts">  1.87s</span><span class="err"> call.start() again -&gt; RemoteError code=&#x27;AlreadyRunning&#x27; data={&#x27;session_id&#x27;: &#x27;fip-233937&#x27;}</span></span><span class="ln"><span class="ts">  1.87s</span><span class="err"> call.start(frame_rate_hz=500) -&gt; ParamsError (not sent): start(StartRequest): frame_rate_hz: 500 is greater than the maximum of 100</span></span><span class="ln"><span class="ts">  2.80s</span> heartbeat.first(running) -&gt; Record(status=0, running=True)</span><span class="ln"><span class="ts">  3.29s</span>   frames -&gt; Record(fps=30.0, frames_acquired=42)</span><span class="ln"><span class="ts">  3.79s</span>   frames -&gt; Record(fps=30.0, frames_acquired=57)</span><span class="ln"><span class="ts">  4.01s</span> publish.led_power(green, 40) -&gt; log event from Bonsai: Record(level=20, message=&#x27;green LED set to 40%&#x27;)</span><span class="ln"><span class="ts">  4.01s</span><span class="err"> publish.led_power(power_percent=140) -&gt; ParamsError: led_power(LedPower): power_percent: 140 is greater than the maximum of 100</span></span><span class="ln"><span class="ts">  4.01s</span><span class="err"> subscribe.led_power -&gt; AttributeError: no subscribable channel &#x27;led_power&#x27; (the client publishes to it)</span></span><span class="ln"><span class="ts">  4.01s</span><span class="err"> publish.frames -&gt; AttributeError: no publishable channel &#x27;frames&#x27; (only the server publishes to it)</span></span><span class="ln"><span class="ts">  4.02s</span> call.stop() -&gt; Record(frames_acquired=64)</span><span class="ln"><span class="ts">  4.02s</span><span class="sec"> --- typed client: connect(url, FipProtocol)</span></span><span class="ln"><span class="ts">  4.03s</span> call.start() -&gt; StartReply(session_id=&#x27;fip-233939&#x27;)  isinstance(StartReply)=True</span><span class="ln"><span class="ts">  4.03s</span> call.start() again -&gt; e.error=AlreadyRunning(session_id=&#x27;fip-233939&#x27;)  isinstance(AlreadyRunning)=True</span><span class="ln"><span class="ts">  4.07s</span><span class="sec"> --- C# server console (generated operators)</span></span><span class="ln"><span class="cs">        [bonsai] serving aind-physiology-fip 0.1.0 on tcp://*:6555 | tcp://*:6556</span></span><span class="ln"><span class="cs">        [bonsai] start StartRequest { FrameRateHz = 30 } -&gt; StartReply { SessionId = fip-233937 }</span></span><span class="ln"><span class="cs">        [bonsai] start rejected: AlreadyRunning { SessionId = fip-233937 }</span></span><span class="ln"><span class="cs">        [bonsai] led_power LedPower { Led = green, PowerPercent = 40 }</span></span><span class="ln"><span class="cs">        [bonsai] stop -&gt; StopReply { FramesAcquired = 64 }</span></span><span class="ln"><span class="cs">        [bonsai] start StartRequest { FrameRateHz = 20 } -&gt; StartReply { SessionId = fip-233939 }</span></span><span class="ln"><span class="cs">        [bonsai] start rejected: AlreadyRunning { SessionId = fip-233939 }</span></span><span class="ln"><span class="cs">        [bonsai] stop -&gt; StopReply { FramesAcquired = 0 }</span></span><span class="ln"><span class="cs">        [bonsai] stopped</span></span></pre></div>
+      <div class="panel tall"><div class="bar"><span>output</span></div><pre class="log"><span class="ln"><span class="ts">  1.05s</span><span class="sec"> --- untyped client (no import of the FIP package)</span></span><span class="ln"><span class="ts">  1.08s</span> describe -&gt; fip 0.1.0; endpoints={&#x27;zmq.rpc&#x27;: &#x27;tcp://*:6555&#x27;, &#x27;zmq.events&#x27;: &#x27;tcp://*:6556&#x27;}</span><span class="ln"><span class="ts">  1.11s</span> heartbeat -&gt; Record(status=0, running=False)</span><span class="ln"><span class="ts">  1.14s</span> call.start(frame_rate_hz=30) -&gt; Record(session_id=&#x27;fip-234709&#x27;)</span><span class="ln"><span class="ts">  1.14s</span><span class="err"> call.start() again -&gt; RemoteError code=&#x27;AlreadyRunning&#x27; data={&#x27;session_id&#x27;: &#x27;fip-234709&#x27;}</span></span><span class="ln"><span class="ts">  1.14s</span><span class="err"> call.start(frame_rate_hz=500) -&gt; ParamsError (not sent): start(StartRequest): frame_rate_hz: 500 is greater than the maximum of 100</span></span><span class="ln"><span class="ts">  2.06s</span> heartbeat.first(running) -&gt; Record(status=0, running=True)</span><span class="ln"><span class="ts">  2.55s</span>   frames -&gt; Record(fps=30.0, frames_acquired=42)</span><span class="ln"><span class="ts">  3.06s</span>   frames -&gt; Record(fps=30.0, frames_acquired=57)</span><span class="ln"><span class="ts">  3.27s</span> publish.led_power(green, 40) -&gt; log event from Bonsai: Record(level=20, message=&#x27;green LED set to 40%&#x27;)</span><span class="ln"><span class="ts">  3.27s</span><span class="err"> publish.led_power(power_percent=140) -&gt; ParamsError: led_power(LedPower): power_percent: 140 is greater than the maximum of 100</span></span><span class="ln"><span class="ts">  3.27s</span><span class="err"> subscribe.led_power -&gt; AttributeError: no subscribable channel &#x27;led_power&#x27; (the client publishes to it)</span></span><span class="ln"><span class="ts">  3.27s</span><span class="err"> publish.frames -&gt; AttributeError: no publishable channel &#x27;frames&#x27; (only the server publishes to it)</span></span><span class="ln"><span class="ts">  3.28s</span> call.stop() -&gt; Record(frames_acquired=64)</span><span class="ln"><span class="ts">  3.28s</span><span class="sec"> --- typed client: connect(url, FipProtocol)</span></span><span class="ln"><span class="ts">  3.28s</span> call.start() -&gt; StartReply(session_id=&#x27;fip-234711&#x27;)  isinstance(StartReply)=True</span><span class="ln"><span class="ts">  3.28s</span> call.start() again -&gt; e.error=AlreadyRunning(session_id=&#x27;fip-234711&#x27;)  isinstance(AlreadyRunning)=True</span><span class="ln"><span class="ts">  3.31s</span><span class="sec"> --- C# server console (generated operators)</span></span><span class="ln"><span class="cs">        [bonsai] serving fip 0.1.0 on tcp://*:6555 | tcp://*:6556</span></span><span class="ln"><span class="cs">        [bonsai] start StartRequest { FrameRateHz = 30 } -&gt; StartReply { SessionId = fip-234709 }</span></span><span class="ln"><span class="cs">        [bonsai] start rejected: AlreadyRunning { SessionId = fip-234709 }</span></span><span class="ln"><span class="cs">        [bonsai] led_power LedPower { Led = green, PowerPercent = 40 }</span></span><span class="ln"><span class="cs">        [bonsai] stop -&gt; StopReply { FramesAcquired = 64 }</span></span><span class="ln"><span class="cs">        [bonsai] start StartRequest { FrameRateHz = 20 } -&gt; StartReply { SessionId = fip-234711 }</span></span><span class="ln"><span class="cs">        [bonsai] start rejected: AlreadyRunning { SessionId = fip-234711 }</span></span><span class="ln"><span class="cs">        [bonsai] stop -&gt; StopReply { FramesAcquired = 0 }</span></span><span class="ln"><span class="cs">        [bonsai] stopped</span></span></pre></div>
     </div>
   </div>
   <div class="tabpanel" id="run-bridge" hidden>
@@ -683,7 +683,7 @@ import asyncio
 
 from servers import csharp_fip_server, python_behavior_server, say
 
-from aind_rpc import connect
+from comrx import connect
 
 
 async def run_session(fip_url: str, behavior_url: str, baseline_s: float, end_delay_s: float) -&gt; None:
@@ -715,7 +715,7 @@ async def main() -&gt; None:
 
 asyncio.run(main())
 </code></pre></div>
-      <div class="panel tall"><div class="bar"><span>output</span></div><pre class="log"><span class="ln"><span class="ts">  1.20s</span> FIP running; baseline 1.0s</span><span class="ln"><span class="ts">  2.31s</span> behavior started: Record(session_id=&#x27;df-1&#x27;)</span><span class="ln"><span class="ts">  2.63s</span>   Record(trial=1, choice=&#x27;right&#x27;, rewarded=True)</span><span class="ln"><span class="ts">  2.93s</span>   Record(trial=2, choice=&#x27;left&#x27;, rewarded=True)</span><span class="ln"><span class="ts">  3.25s</span>   Record(trial=3, choice=&#x27;right&#x27;, rewarded=True)</span><span class="ln"><span class="ts">  3.56s</span>   Record(trial=4, choice=&#x27;left&#x27;, rewarded=False)</span><span class="ln"><span class="ts">  3.86s</span>   Record(trial=5, choice=&#x27;right&#x27;, rewarded=True)</span><span class="ln"><span class="ts">  3.86s</span> behavior finished; FIP keeps recording 0.5s</span><span class="ln"><span class="ts">  4.38s</span> FIP stopped: Record(frames_acquired=82)</span></pre></div>
+      <div class="panel tall"><div class="bar"><span>output</span></div><pre class="log"><span class="ln"><span class="ts">  1.17s</span> FIP running; baseline 1.0s</span><span class="ln"><span class="ts">  2.30s</span> behavior started: Record(session_id=&#x27;df-1&#x27;)</span><span class="ln"><span class="ts">  2.61s</span>   Record(trial=1, choice=&#x27;right&#x27;, rewarded=True)</span><span class="ln"><span class="ts">  2.91s</span>   Record(trial=2, choice=&#x27;left&#x27;, rewarded=True)</span><span class="ln"><span class="ts">  3.22s</span>   Record(trial=3, choice=&#x27;right&#x27;, rewarded=True)</span><span class="ln"><span class="ts">  3.53s</span>   Record(trial=4, choice=&#x27;left&#x27;, rewarded=False)</span><span class="ln"><span class="ts">  3.84s</span>   Record(trial=5, choice=&#x27;right&#x27;, rewarded=True)</span><span class="ln"><span class="ts">  3.84s</span> behavior finished; FIP keeps recording 0.5s</span><span class="ln"><span class="ts">  4.36s</span> FIP stopped: Record(frames_acquired=82)</span></pre></div>
     </div>
   </div>
   <div class="tabpanel" id="run-py" hidden>
@@ -730,7 +730,7 @@ import asyncio
 
 from servers import python_behavior_server, say
 
-from aind_rpc import RemoteError, connect
+from comrx import RemoteError, connect
 
 
 async def session(url: str) -&gt; None:
@@ -772,7 +772,7 @@ async def main() -&gt; None:
 
 asyncio.run(main())
 </code></pre></div>
-      <div class="panel tall"><div class="bar"><span>output</span></div><pre class="log"><span class="ln"><span class="ts">  1.07s</span><span class="sec"> --- zmq://localhost:7555</span></span><span class="ln"><span class="ts">  1.08s</span> describe -&gt; aind-dynamic-foraging 0.1.0; operations=[&#x27;start&#x27;, &#x27;stop&#x27;]; channels=[&#x27;heartbeat&#x27;, &#x27;log&#x27;, &#x27;trial&#x27;]</span><span class="ln"><span class="ts">  1.08s</span> client.call.start.__doc__ = &#x27;Empty -&gt; StartTaskReply&#x27;</span><span class="ln"><span class="ts">  1.09s</span> heartbeat (retained, arrives on subscribe) -&gt; Record(status=0, running=False)</span><span class="ln"><span class="ts">  1.09s</span> call.start() -&gt; Record(session_id=&#x27;df-1&#x27;)</span><span class="ln"><span class="ts">  1.39s</span>   trial -&gt; Record(trial=1, choice=&#x27;right&#x27;, rewarded=True)</span><span class="ln"><span class="ts">  1.70s</span>   trial -&gt; Record(trial=2, choice=&#x27;left&#x27;, rewarded=True)</span><span class="ln"><span class="ts">  2.00s</span>   trial -&gt; Record(trial=3, choice=&#x27;right&#x27;, rewarded=True)</span><span class="ln"><span class="ts">  2.01s</span> call.stop() -&gt; Record(trials=3, rewards=3)</span><span class="ln"><span class="ts">  2.01s</span><span class="err"> call.stop() again -&gt; RemoteError code=&#x27;TaskNotRunning&#x27; message=&#x27;the task is not running&#x27;</span></span><span class="ln"><span class="ts">  2.01s</span><span class="err"> client.call.reset -&gt; AttributeError: no operation &#x27;reset&#x27;</span></span><span class="ln"><span class="ts">  2.01s</span><span class="sec"> --- http://127.0.0.1:8090</span></span><span class="ln"><span class="ts">  3.03s</span> describe -&gt; aind-dynamic-foraging 0.1.0; operations=[&#x27;start&#x27;, &#x27;stop&#x27;]; channels=[&#x27;heartbeat&#x27;, &#x27;log&#x27;, &#x27;trial&#x27;]</span><span class="ln"><span class="ts">  3.03s</span> client.call.start.__doc__ = &#x27;Empty -&gt; StartTaskReply&#x27;</span><span class="ln"><span class="ts">  3.03s</span> heartbeat (retained, arrives on subscribe) -&gt; Record(status=0, running=False)</span><span class="ln"><span class="ts">  3.04s</span> call.start() -&gt; Record(session_id=&#x27;df-2&#x27;)</span><span class="ln"><span class="ts">  3.34s</span>   trial -&gt; Record(trial=1, choice=&#x27;right&#x27;, rewarded=True)</span><span class="ln"><span class="ts">  3.65s</span>   trial -&gt; Record(trial=2, choice=&#x27;left&#x27;, rewarded=True)</span><span class="ln"><span class="ts">  3.96s</span>   trial -&gt; Record(trial=3, choice=&#x27;right&#x27;, rewarded=True)</span><span class="ln"><span class="ts">  3.97s</span> call.stop() -&gt; Record(trials=3, rewards=3)</span><span class="ln"><span class="ts">  3.97s</span><span class="err"> call.stop() again -&gt; RemoteError code=&#x27;TaskNotRunning&#x27; message=&#x27;the task is not running&#x27;</span></span><span class="ln"><span class="ts">  3.97s</span><span class="err"> client.call.reset -&gt; AttributeError: no operation &#x27;reset&#x27;</span></span></pre></div>
+      <div class="panel tall"><div class="bar"><span>output</span></div><pre class="log"><span class="ln"><span class="ts">  0.25s</span><span class="sec"> --- zmq://localhost:7555</span></span><span class="ln"><span class="ts">  0.27s</span> describe -&gt; dynamic-foraging 0.1.0; operations=[&#x27;start&#x27;, &#x27;stop&#x27;]; channels=[&#x27;heartbeat&#x27;, &#x27;log&#x27;, &#x27;trial&#x27;]</span><span class="ln"><span class="ts">  0.27s</span> client.call.start.__doc__ = &#x27;Empty -&gt; StartTaskReply&#x27;</span><span class="ln"><span class="ts">  0.27s</span> heartbeat (retained, arrives on subscribe) -&gt; Record(status=0, running=False)</span><span class="ln"><span class="ts">  0.27s</span> call.start() -&gt; Record(session_id=&#x27;df-1&#x27;)</span><span class="ln"><span class="ts">  0.59s</span>   trial -&gt; Record(trial=1, choice=&#x27;right&#x27;, rewarded=True)</span><span class="ln"><span class="ts">  0.90s</span>   trial -&gt; Record(trial=2, choice=&#x27;left&#x27;, rewarded=True)</span><span class="ln"><span class="ts">  1.20s</span>   trial -&gt; Record(trial=3, choice=&#x27;right&#x27;, rewarded=True)</span><span class="ln"><span class="ts">  1.21s</span> call.stop() -&gt; Record(trials=3, rewards=3)</span><span class="ln"><span class="ts">  1.21s</span><span class="err"> call.stop() again -&gt; RemoteError code=&#x27;TaskNotRunning&#x27; message=&#x27;the task is not running&#x27;</span></span><span class="ln"><span class="ts">  1.21s</span><span class="err"> client.call.reset -&gt; AttributeError: no operation &#x27;reset&#x27;</span></span><span class="ln"><span class="ts">  1.21s</span><span class="sec"> --- http://127.0.0.1:8090</span></span><span class="ln"><span class="ts">  1.47s</span> describe -&gt; dynamic-foraging 0.1.0; operations=[&#x27;start&#x27;, &#x27;stop&#x27;]; channels=[&#x27;heartbeat&#x27;, &#x27;log&#x27;, &#x27;trial&#x27;]</span><span class="ln"><span class="ts">  1.47s</span> client.call.start.__doc__ = &#x27;Empty -&gt; StartTaskReply&#x27;</span><span class="ln"><span class="ts">  1.48s</span> heartbeat (retained, arrives on subscribe) -&gt; Record(status=0, running=False)</span><span class="ln"><span class="ts">  1.48s</span> call.start() -&gt; Record(session_id=&#x27;df-2&#x27;)</span><span class="ln"><span class="ts">  1.79s</span>   trial -&gt; Record(trial=1, choice=&#x27;right&#x27;, rewarded=True)</span><span class="ln"><span class="ts">  2.09s</span>   trial -&gt; Record(trial=2, choice=&#x27;left&#x27;, rewarded=True)</span><span class="ln"><span class="ts">  2.40s</span>   trial -&gt; Record(trial=3, choice=&#x27;right&#x27;, rewarded=True)</span><span class="ln"><span class="ts">  2.41s</span> call.stop() -&gt; Record(trials=3, rewards=3)</span><span class="ln"><span class="ts">  2.41s</span><span class="err"> call.stop() again -&gt; RemoteError code=&#x27;TaskNotRunning&#x27; message=&#x27;the task is not running&#x27;</span></span><span class="ln"><span class="ts">  2.41s</span><span class="err"> client.call.reset -&gt; AttributeError: no operation &#x27;reset&#x27;</span></span></pre></div>
     </div>
   </div>
 </section>
@@ -790,7 +790,7 @@ asyncio.run(main())
   </div>
 </section>
 
-<footer class="prose">Source: <code>c:\git\AllenNeuralDynamics\aind-rpc-poc</code>. Rebuild with <code>uv run python scripts/build.py</code> and <code>dotnet build dotnet/AindRpcPoc.sln</code>. Run any <code>scripts/demo_*.py</code>.</footer>
+<footer class="prose">Source: <a href="https://github.com/bruno-f-cruz/comrx">github.com/bruno-f-cruz/comrx</a>. Rebuild with <code>uv run python scripts/build.py</code> and <code>dotnet build dotnet/ComRx.slnx</code>. Run any <code>scripts/demo_*.py</code>.</footer>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>

@@ -1,4 +1,4 @@
-"""Channels every AIND protocol carries."""
+"""Channels every protocol carries."""
 
 from __future__ import annotations
 

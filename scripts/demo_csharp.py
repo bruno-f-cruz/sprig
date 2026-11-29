@@ -4,7 +4,7 @@ import asyncio
 
 from servers import csharp_fip_server, say
 
-from aind_rpc import ParamsError, RemoteError, connect
+from comrx import ParamsError, RemoteError, connect
 from examples.fip_protocol import AlreadyRunning, FipProtocol, StartReply
 
 URL = "zmq://localhost:6555"

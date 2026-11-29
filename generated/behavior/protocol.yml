@@ -1,5 +1,5 @@
 manifest_version: 1
-protocol: aind-dynamic-foraging
+protocol: dynamic-foraging
 version: 0.1.0
 operations:
   start:

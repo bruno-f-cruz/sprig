@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field
 
-from aind_rpc import Channel, Direction, Empty, Rpc, channel, rpc
-from aind_rpc.base import BaseProtocol
+from comrx import Channel, Direction, Empty, Rpc, channel, rpc
+from comrx.base import BaseProtocol
 
 
 class StartRequest(BaseModel):
@@ -38,7 +38,7 @@ class LedPower(BaseModel):
     power_percent: float = Field(ge=0, le=100)
 
 
-class FipProtocol(BaseProtocol, name="aind-physiology-fip", version="0.1.0"):
+class FipProtocol(BaseProtocol, name="fip", version="0.1.0"):
     start: Rpc[StartRequest, StartReply] = rpc(errors=[AlreadyRunning], description="Start acquisition")
     stop: Rpc[Empty, StopReply] = rpc(errors=[NotRunning], description="Stop acquisition")
     frames: Channel[FrameStats] = channel(description="Acquisition rate, ~2 Hz")

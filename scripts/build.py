@@ -2,15 +2,15 @@
 
 from pathlib import Path
 
-from aind_rpc.codegen import generate
+from comrx.codegen import generate
 from examples.behavior_protocol import BehaviorProtocol
 from examples.fip_protocol import FipProtocol
 
 ROOT = Path(__file__).resolve().parents[1] / "generated"
 
 for protocol, folder, namespace in [
-    (FipProtocol, "fip", "AindPhysiologyFip.Rpc"),
-    (BehaviorProtocol, "behavior", "AindDynamicForaging.Rpc"),
+    (FipProtocol, "fip", "Examples.Fip"),
+    (BehaviorProtocol, "behavior", "Examples.DynamicForaging"),
 ]:
     paths = generate(protocol, ROOT / folder, namespace)
     for kind, path in paths.items():

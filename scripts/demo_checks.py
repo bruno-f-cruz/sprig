@@ -5,7 +5,7 @@ import asyncio
 import servers  # noqa: F401  (event loop policy)
 from pydantic import BaseModel
 
-from aind_rpc import Channel, Empty, Protocol, ProtocolError, Rpc, Server
+from comrx import Channel, Empty, Protocol, ProtocolError, Rpc, Server
 
 
 def attempt(title: str, fn) -> None:
@@ -55,7 +55,7 @@ def duplicate_type_name():
 
 
 def redefine_base_channel():
-    from aind_rpc.base import BaseProtocol, LogEntry
+    from comrx.base import BaseProtocol, LogEntry
 
     class P(BaseProtocol, name="p", version="1.0.0"):
         log: Channel[LogEntry]

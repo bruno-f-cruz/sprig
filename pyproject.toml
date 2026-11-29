@@ -1,5 +1,5 @@
 [project]
-name = "aind-rpc"
+name = "comrx"
 version = "0.0.1"
 description = "Request/reply and pub/sub protocols defined in pydantic, for Python and Bonsai"
 requires-python = ">=3.11"
@@ -21,7 +21,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/aind_rpc", "examples"]
+packages = ["src/comrx", "examples"]
 
 [tool.ruff]
 line-length = 120

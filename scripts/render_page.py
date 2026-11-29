@@ -74,7 +74,7 @@ values = {
     "pydantic": pydantic.VERSION,
     "src_fip": code(ROOT / "examples" / "fip_protocol.py"),
     "src_beh": code(ROOT / "examples" / "behavior_protocol.py"),
-    "src_base": code(ROOT / "src" / "aind_rpc" / "base.py"),
+    "src_base": code(ROOT / "src" / "comrx" / "base.py"),
     "t_build": log(T / "build.txt"),
     "manifest_head": html.escape(head.rstrip() + "\ntypes: ..."),
     "manifest_types": html.escape("types:\n" + types),

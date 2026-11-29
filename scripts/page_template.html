@@ -127,7 +127,7 @@ footer { padding-top: 3rem; color: var(--muted); font-size: 0.85rem; }
 
 <div class="wrap">
 <header class="top">
-  <span class="eyebrow">Proof of concept · aind-rpc-poc</span>
+  <span class="eyebrow">comrx · proof of concept</span>
   <h1>Rig Protocol Prototype</h1>
   <p class="prose">One pydantic class defines a rig's request/reply operations and pub/sub channels. From it come a manifest, Bonsai/C# types and operators, and a Python client built at runtime. Every listing and console output on this page comes from a run on <!--@date-->.</p>
   <div class="chips">
@@ -142,7 +142,7 @@ footer { padding-top: 3rem; color: var(--muted); font-size: 0.85rem; }
 
 <section aria-labelledby="pipe">
   <div class="head"><h2 id="pipe">The pipeline</h2>
-  <p class="prose note">Only the first box is written by hand per experiment. The C# runtime (<code>Aind.Rpc</code>) and the Python runtime (<code>aind_rpc</code>) are shared libraries.</p></div>
+  <p class="prose note">Only the first box is written by hand per experiment. The C# runtime (<code>ComRx</code>) and the Python runtime (<code>comrx</code>) are shared libraries.</p></div>
   <div class="pipeline">
     <div class="stage py"><span class="eyebrow">You write</span><strong>Protocol class</strong><small>pydantic models plus <code>Rpc[Req, Reply]</code> and <code>Channel[Payload]</code> annotations. Checked when the class is defined.</small><span class="files">examples/fip_protocol.py</span></div>
     <div class="stage man"><span class="eyebrow">Generated</span><strong>Manifest</strong><small>Operations, channels with direction, and one shared JSON Schema <code>$defs</code>. Servers also return it from <code>describe</code>.</small><span class="files">protocol.yml</span></div>
@@ -150,7 +150,7 @@ footer { padding-top: 3rem; color: var(--muted); font-size: 0.85rem; }
       <div class="stage cs"><span class="eyebrow">Generated · sgen</span><strong>C# types</strong><small>Same path as rig and session schemas today.</small><span class="files">*.Types.Generated.cs</span></div>
       <div class="stage cs"><span class="eyebrow">Generated · template</span><strong>Bonsai operators</strong><small>Server source, On/Reply/Fail per operation, Publish/Receive per channel.</small><span class="files">*.Operators.Generated.cs</span></div>
     </div>
-    <div class="stage py"><span class="eyebrow">Built at runtime</span><strong>Python client</strong><small><code>await connect("zmq://rig:5555")</code> fetches the manifest and builds <code>call</code>, <code>subscribe</code> and <code>publish</code>. It imports nothing from the experiment.</small><span class="files">aind_rpc.connect</span></div>
+    <div class="stage py"><span class="eyebrow">Built at runtime</span><strong>Python client</strong><small><code>await connect("zmq://rig:5555")</code> fetches the manifest and builds <code>call</code>, <code>subscribe</code> and <code>publish</code>. It imports nothing from the experiment.</small><span class="files">comrx.connect</span></div>
   </div>
 </section>
 
@@ -160,7 +160,7 @@ footer { padding-top: 3rem; color: var(--muted); font-size: 0.85rem; }
   <div class="tabs" role="tablist" data-tabs="src">
     <button role="tab" aria-selected="true" data-for="src-fip">fip_protocol.py</button>
     <button role="tab" aria-selected="false" data-for="src-beh">behavior_protocol.py</button>
-    <button role="tab" aria-selected="false" data-for="src-base">aind_rpc/base.py</button>
+    <button role="tab" aria-selected="false" data-for="src-base">comrx/base.py</button>
   </div>
   <div class="tabpanel" id="src-fip"><div class="panel tall"><pre><code class="language-python"><!--@src_fip--></code></pre></div></div>
   <div class="tabpanel" id="src-beh" hidden><div class="panel tall"><pre><code class="language-python"><!--@src_beh--></code></pre></div></div>
@@ -169,7 +169,7 @@ footer { padding-top: 3rem; color: var(--muted); font-size: 0.85rem; }
 
 <section aria-labelledby="build">
   <div class="head"><h2 id="build">2 · Build</h2>
-  <p class="prose note"><code>scripts/build.py</code> writes four files per protocol. <code>aind_rpc.jsonschema</code> writes the shared <code>$defs</code> in the shape bonsai.sgen expects (nullable values and unions as <code>oneOf</code>, <code>x-enumNames</code> on numeric enums), and bonsai.sgen runs as a local dotnet tool.</p></div>
+  <p class="prose note"><code>scripts/build.py</code> writes four files per protocol. <code>comrx.jsonschema</code> writes the shared <code>$defs</code> in the shape bonsai.sgen expects (nullable values and unions as <code>oneOf</code>, <code>x-enumNames</code> on numeric enums), and bonsai.sgen runs as a local dotnet tool.</p></div>
   <div class="panel"><div class="bar"><span>$ uv run python scripts/build.py</span></div><pre class="log"><!--@t_build--></pre></div>
   <div class="two">
     <div class="panel tall"><div class="bar"><span>generated/fip/protocol.yml</span><span>operations + channels</span></div><pre><code class="language-yaml"><!--@manifest_head--></code></pre></div>
@@ -191,7 +191,7 @@ footer { padding-top: 3rem; color: var(--muted); font-size: 0.85rem; }
     <div class="panel tall"><div class="bar"><span>dotnet/FipServer/Program.cs</span><span>the "workflow"</span></div><pre><code class="language-csharp"><!--@program_excerpt--></code></pre></div>
   </div>
   <p class="prose note">Program.cs wires the generated operators the way a <code>.bonsai</code> file would: each block is one branch (operator → transform → operator). It runs headless on .NET 8 so the demo can start and stop it from Python. It was not loaded in the Bonsai editor for this prototype.</p>
-  <div class="panel"><div class="bar"><span>$ dotnet build dotnet/AindRpcPoc.sln</span><span>Aind.Rpc (net472, net8.0) + FipServer</span></div><pre class="log"><!--@t_dotnet--></pre></div>
+  <div class="panel"><div class="bar"><span>$ dotnet build dotnet/ComRx.slnx</span><span>ComRx (net472, net8.0) + FipServer</span></div><pre class="log"><!--@t_dotnet--></pre></div>
 </section>
 
 <section aria-labelledby="wire">
@@ -257,7 +257,7 @@ footer { padding-top: 3rem; color: var(--muted); font-size: 0.85rem; }
   </div>
 </section>
 
-<footer class="prose">Source: <code>c:\git\AllenNeuralDynamics\aind-rpc-poc</code>. Rebuild with <code>uv run python scripts/build.py</code> and <code>dotnet build dotnet/AindRpcPoc.sln</code>. Run any <code>scripts/demo_*.py</code>.</footer>
+<footer class="prose">Source: <a href="https://github.com/bruno-f-cruz/comrx">github.com/bruno-f-cruz/comrx</a>. Rebuild with <code>uv run python scripts/build.py</code> and <code>dotnet build dotnet/ComRx.slnx</code>. Run any <code>scripts/demo_*.py</code>.</footer>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>

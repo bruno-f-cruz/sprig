@@ -7,7 +7,7 @@ import asyncio
 
 from servers import python_behavior_server, say
 
-from aind_rpc import RemoteError, connect
+from comrx import RemoteError, connect
 
 
 async def session(url: str) -> None:

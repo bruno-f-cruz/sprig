@@ -13,9 +13,9 @@ import time
 import typing as t
 from pathlib import Path
 
-from aind_rpc import Empty, RpcFault, Server
-from aind_rpc.base import Heartbeat
-from aind_rpc.transports import HttpServerTransport, ZmqServerTransport
+from comrx import Empty, RpcFault, Server
+from comrx.base import Heartbeat
+from comrx.transports import HttpServerTransport, ZmqServerTransport
 from examples.behavior_protocol import BehaviorProtocol, StartTaskReply, StopTaskReply, TaskNotRunning, TrialOutcome
 
 ROOT = Path(__file__).resolve().parents[1]

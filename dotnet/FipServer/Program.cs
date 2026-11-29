@@ -1,10 +1,10 @@
 // Runs the generated FIP operators the way a Bonsai workflow would: each block below is
 // one branch of the workflow (operator -> transform -> operator). Only the generated
-// operators and the Aind.Rpc runtime touch the wire.
+// operators and the ComRx runtime touch the wire.
 using System;
 using System.Reactive.Disposables;
 using System.Reactive.Linq;
-using AindPhysiologyFip.Rpc;
+using Examples.Fip;
 
 var rpcAddress = args.Length > 0 ? args[0] : "tcp://*:6555";
 var eventsAddress = args.Length > 1 ? args[1] : "tcp://*:6556";

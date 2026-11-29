@@ -5,7 +5,7 @@
 //----------------------
 
 
-namespace AindDynamicForaging.Rpc
+namespace Examples.DynamicForaging
 {
     #pragma warning disable // Disable all warnings
 
