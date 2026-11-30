@@ -30,7 +30,6 @@ class ErrorCode:
     INTERNAL_ERROR = "internal_error"
     TIMEOUT = "timeout"
     NO_REPLY = "no_reply"
-    EXPIRED = "expired"  # the request is older than the server's timeout: its caller has stopped waiting
     SERVER_STOPPED = "server_stopped"  # the server stopped before answering
     # Declared errors use the error type's name, e.g. "AlreadyRunning".
 
@@ -51,8 +50,6 @@ class Message(BaseModel, t.Generic[P]):
     timestamp: datetime = Field(default_factory=utcnow)
     source: str = ""
     payload: P
-    received_at: datetime | None = Field(default=None, exclude=True)
-    """The receiver's clock when the message arrived (set by the transport; never sent)."""
 
 
 class Request(Message[P]):
@@ -135,12 +132,6 @@ _any = TypeAdapter(AnyMessage)
 def parse_message(raw: t.Any) -> Message[t.Any]:
     """Parse any wire message into its kind's class. Payloads stay as plain JSON values."""
     return t.cast(Message[t.Any], _any.validate_python(raw))
-
-
-def stamp(raw: dict[str, t.Any]) -> dict[str, t.Any]:
-    """Mark a received wire message with the local receive time (``Message.received_at``)."""
-    raw["received_at"] = utcnow().isoformat()
-    return raw
 
 
 def dump(message: Message[t.Any]) -> dict[str, t.Any]:

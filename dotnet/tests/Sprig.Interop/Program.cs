@@ -218,7 +218,7 @@ static class Workflows
         Console.WriteLine("--- using a disposed server");
         var disposed = new Fip.FipProtocolServer("fip", "tcp://*:6659", "tcp://*:6660", TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
         disposed.Dispose();
-        try { disposed.Publish("heartbeat", new Heartbeat()); Console.WriteLine("    (no error)"); }
+        try { disposed.Publish("Heartbeat", new Heartbeat()); Console.WriteLine("    (no error)"); }
         catch (ObjectDisposedException e) { Console.WriteLine($"    throws:       {e.Message.Split('\n')[0]}"); }
     }
 

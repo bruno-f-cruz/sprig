@@ -10,7 +10,7 @@ timestamp: 2026-11-30T00:00:00Z
 | Endpoint | Body | Response |
 |---|---|---|
 | `GET /describe` | | manifest |
-| `POST /rpc/{operation}` | payload | reply or error message (404 method_not_found, 422 invalid_params, 500 internal/no_reply, 504 timeout, 408 expired, 503 server_stopped, 409 declared) |
+| `POST /rpc/{operation}` | payload | reply or error message (404 method_not_found, 422 invalid_params, 500 internal/no_reply, 504 timeout, 503 server_stopped, 409 declared) |
 | `GET /events/{channel}` | | SSE; `id:` is `seq`, `data:` the event message |
 | `POST /events/{channel}` | payload | 202 |
 

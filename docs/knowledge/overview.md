@@ -29,7 +29,7 @@ Python runtime (sprig)  ◄── one wire: ZeroMQ ROUTER/DEALER + XPUB/SUB, one
 
 ## Done for the user, on both sides
 
-Lifecycle and heartbeat ([base protocol](concepts/base-protocol.md)); `expired`, `server_stopped`, no stale sends; schema checks on receive; protocol/version check on connect; replies as values with `raise_from_error`; receive timestamps and clock offset; internal client liveness; recording ([recording](concepts/recording.md)).
+Lifecycle and heartbeat ([base protocol](concepts/base-protocol.md)); `server_stopped`, no stale sends; schema checks on receive; protocol/version check on connect; replies as values with `raise_from_error`; internal client liveness; recording ([recording](concepts/recording.md)).
 
 ## Where to go next
 

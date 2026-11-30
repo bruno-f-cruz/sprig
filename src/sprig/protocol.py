@@ -14,11 +14,11 @@ import re
 import typing as t
 from dataclasses import dataclass
 
-from pydantic import BaseModel, PlainSerializer
+from pydantic import BaseModel, ConfigDict, PlainSerializer
 
-from .spec import Direction, Spec, load_spec
+from .spec import Direction, Spec, load_spec, pascal_case
 
-__all__ = ["Channel", "Direction", "Empty", "Protocol", "ProtocolError", "Rpc", "channel", "rpc"]
+__all__ = ["Channel", "Direction", "Empty", "Model", "Protocol", "ProtocolError", "Rpc", "channel", "rpc"]
 
 TRequest = t.TypeVar("TRequest", bound=BaseModel)
 TReply = t.TypeVar("TReply", bound=BaseModel)
@@ -37,6 +37,7 @@ class Rpc(t.Generic[TRequest, TReply]):
     """A request/reply operation: ``start: Rpc[StartRequest, StartReply]``.
 
     On a protocol class, ``FipProtocol.start`` is the operation itself, typed by its annotation.
+    ``name`` is the spec's (and the wire's) PascalCase name: ``Start``.
     """
 
     name: str
@@ -48,7 +49,10 @@ class Rpc(t.Generic[TRequest, TReply]):
 
 @dataclass(frozen=True)
 class Channel(t.Generic[TPayload]):
-    """A pub/sub channel: ``trial: Channel[TrialOutcome]``. ``FipProtocol.trial`` is the channel itself."""
+    """A pub/sub channel: ``trial: Channel[TrialOutcome]``. ``FipProtocol.trial`` is the channel itself.
+
+    ``name`` is the spec's (and the wire's) PascalCase name: ``Trial``.
+    """
 
     name: str
     payload: type[TPayload]
@@ -57,7 +61,16 @@ class Channel(t.Generic[TPayload]):
     description: str | None = None
 
 
-class Empty(BaseModel):
+class Model(BaseModel):
+    """Base of every payload model. Python fields are snake_case; on the wire they carry the spec's PascalCase
+    names (``frame_rate_hz`` <-> ``FrameRateHz``). Either name is accepted when building a model."""
+
+    model_config = ConfigDict(
+        alias_generator=pascal_case, validate_by_name=True, validate_by_alias=True, serialize_by_alias=True
+    )
+
+
+class Empty(Model):
     """No parameters or no result."""
 
 
@@ -120,7 +133,8 @@ class Protocol:
                 continue
             default = cls.__dict__.get(field)
             _check_name(cls, field)
-            if field in operations or field in channels:
+            wire = pascal_case(field)
+            if wire in operations or wire in channels:
                 raise ProtocolError(f"{cls.__name__}.{field}: already defined by a base protocol")
             member: Rpc[t.Any, t.Any] | Channel[t.Any]
             if origin is Rpc:
@@ -128,14 +142,12 @@ class Protocol:
                 ropts = default if isinstance(default, _RpcOptions) else _RpcOptions()
                 for m in (request, reply, *ropts.errors):
                     _check_model(cls, field, m)
-                member = operations[field] = Rpc(field, request, reply, ropts.errors, ropts.description)
+                member = operations[wire] = Rpc(wire, request, reply, ropts.errors, ropts.description)
             elif origin is Channel:
                 (payload,) = t.get_args(hint)
                 _check_model(cls, field, payload)
                 copts = default if isinstance(default, _ChannelOptions) else _ChannelOptions()
-                member = channels[field] = Channel(
-                    field, payload, copts.direction, copts.retain_last, copts.description
-                )
+                member = channels[wire] = Channel(wire, payload, copts.direction, copts.retain_last, copts.description)
             else:
                 raise ProtocolError(
                     f"{cls.__name__}.{field}: annotation must be Rpc[Request, Reply] or Channel[Payload], got {hint!r}"

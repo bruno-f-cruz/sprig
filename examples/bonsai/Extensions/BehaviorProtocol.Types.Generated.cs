@@ -26,7 +26,7 @@ namespace Examples.Behavior
             _sessionId = other._sessionId;
         }
     
-        [Newtonsoft.Json.JsonPropertyAttribute("session_id", Required=Newtonsoft.Json.Required.Always)]
+        [Newtonsoft.Json.JsonPropertyAttribute("SessionId", Required=Newtonsoft.Json.Required.Always)]
         public string SessionId
         {
             get
@@ -90,7 +90,7 @@ namespace Examples.Behavior
             _rewards = other._rewards;
         }
     
-        [Newtonsoft.Json.JsonPropertyAttribute("trials", Required=Newtonsoft.Json.Required.Always)]
+        [Newtonsoft.Json.JsonPropertyAttribute("Trials", Required=Newtonsoft.Json.Required.Always)]
         public int Trials
         {
             get
@@ -103,7 +103,7 @@ namespace Examples.Behavior
             }
         }
     
-        [Newtonsoft.Json.JsonPropertyAttribute("rewards", Required=Newtonsoft.Json.Required.Always)]
+        [Newtonsoft.Json.JsonPropertyAttribute("Rewards", Required=Newtonsoft.Json.Required.Always)]
         public int Rewards
         {
             get
@@ -228,7 +228,7 @@ namespace Examples.Behavior
             _rewarded = other._rewarded;
         }
     
-        [Newtonsoft.Json.JsonPropertyAttribute("trial", Required=Newtonsoft.Json.Required.Always)]
+        [Newtonsoft.Json.JsonPropertyAttribute("Trial", Required=Newtonsoft.Json.Required.Always)]
         public int Trial
         {
             get
@@ -241,7 +241,7 @@ namespace Examples.Behavior
             }
         }
     
-        [Newtonsoft.Json.JsonPropertyAttribute("choice", Required=Newtonsoft.Json.Required.Always)]
+        [Newtonsoft.Json.JsonPropertyAttribute("Choice", Required=Newtonsoft.Json.Required.Always)]
         public Choice Choice
         {
             get
@@ -254,7 +254,7 @@ namespace Examples.Behavior
             }
         }
     
-        [Newtonsoft.Json.JsonPropertyAttribute("rewarded", Required=Newtonsoft.Json.Required.Always)]
+        [Newtonsoft.Json.JsonPropertyAttribute("Rewarded", Required=Newtonsoft.Json.Required.Always)]
         public bool Rewarded
         {
             get
@@ -317,7 +317,7 @@ namespace Examples.Behavior
             _running = other._running;
         }
     
-        [Newtonsoft.Json.JsonPropertyAttribute("running", Required=Newtonsoft.Json.Required.Always)]
+        [Newtonsoft.Json.JsonPropertyAttribute("Running", Required=Newtonsoft.Json.Required.Always)]
         public bool Running
         {
             get

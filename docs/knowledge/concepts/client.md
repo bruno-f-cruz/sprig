@@ -13,9 +13,9 @@ timestamp: 2026-11-30T00:00:00Z
 - `listen(FipProtocol.frames)` -> `Subscription[Event[FrameStats]]`, subscribed at the call; drops duplicate seqs, counts gaps; `.first(predicate, timeout)`.
 - `send(FipProtocol.led_power, LedPower(...))`.
 - `client.module`: the protocol module built from the manifest (`sprig.load`), for servers whose code you do not have.
-- `client.alive`, `client.lifecycle`, `listen(P.lifecycle)` (adds `lost`), `client.clock_offset` (local minus server clock, seconds, an upper bound).
+- `client.alive`, `client.lifecycle`, `listen(P.lifecycle)` (adds `lost`).
 
-Never queues for an absent server (ZeroMQ `IMMEDIATE`); a request not sent within the timeout is never sent. Sends `_alive` every server heartbeat period.
+Never queues for an absent server (ZeroMQ `IMMEDIATE`); a request not sent within the timeout is never sent. Sends `_Alive` every server heartbeat period.
 
 # Examples
 ```python

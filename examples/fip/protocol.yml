@@ -1,5 +1,5 @@
 sprig: 1
-protocol: fip
+protocol: Fip
 version: 0.3.0
 description: FIP photometry acquisition. The example server is a Bonsai workflow.
 
@@ -8,25 +8,25 @@ endpoints:
   http: {port: 6580}
 
 operations:
-  start:
+  Start:
     request: StartRequest
     reply: StartReply
     errors: [AlreadyRunning]
     description: Start acquisition
-  stop:
+  Stop:
     request: Empty
     reply: StopReply
     errors: [NotRunning]
     description: Stop acquisition
-  measure:
+  Measure:
     request: MeasureRequest
     reply: MeasureReply
-    description: Average one LED's signal; takes duration_s
+    description: Average one LED's signal; takes DurationS
 
 channels:
-  state: {payload: AcquisitionState, retain_last: true, description: Whether acquisition is running}
-  frames: {payload: FrameStats, description: "Acquisition rate, about 2 Hz"}
-  led_power: {payload: LedPower, direction: client_to_server, description: Set LED power}
+  State: {payload: AcquisitionState, retain_last: true, description: Whether acquisition is running}
+  Frames: {payload: FrameStats, description: "Acquisition rate, about 2 Hz"}
+  LedPower: {payload: LedPower, direction: client_to_server, description: Set LED power}
 
 types:
   Led:
@@ -35,50 +35,50 @@ types:
 
   StartRequest:
     properties:
-      frame_rate_hz: {type: number, default: 20.0, exclusiveMinimum: 0, maximum: 100, description: Camera frame rate}
+      FrameRateHz: {type: number, default: 20.0, exclusiveMinimum: 0, maximum: 100, description: Camera frame rate}
 
   StartReply:
     properties:
-      session_id: {type: string}
-    required: [session_id]
+      SessionId: {type: string}
+    required: [SessionId]
 
   StopReply:
     properties:
-      frames_acquired: {type: integer}
-    required: [frames_acquired]
+      FramesAcquired: {type: integer}
+    required: [FramesAcquired]
 
   AlreadyRunning:
     properties:
-      session_id: {type: string}
-    required: [session_id]
+      SessionId: {type: string}
+    required: [SessionId]
 
   NotRunning: {}
 
   MeasureRequest:
     properties:
-      led: {$ref: Led, default: green}
-      duration_s: {type: number, default: 1.0, exclusiveMinimum: 0, maximum: 10, description: How long to average}
+      Led: {$ref: Led, default: green}
+      DurationS: {type: number, default: 1.0, exclusiveMinimum: 0, maximum: 10, description: How long to average}
 
   MeasureReply:
     properties:
-      led: {$ref: Led}
-      duration_s: {type: number}
-      mean_counts: {type: number}
-    required: [led, duration_s, mean_counts]
+      Led: {$ref: Led}
+      DurationS: {type: number}
+      MeanCounts: {type: number}
+    required: [Led, DurationS, MeanCounts]
 
   FrameStats:
     properties:
-      fps: {type: number}
-      frames_acquired: {type: integer}
-    required: [fps, frames_acquired]
+      Fps: {type: number}
+      FramesAcquired: {type: integer}
+    required: [Fps, FramesAcquired]
 
   AcquisitionState:
     properties:
-      running: {type: boolean}
-    required: [running]
+      Running: {type: boolean}
+    required: [Running]
 
   LedPower:
     properties:
-      led: {$ref: Led}
-      power_percent: {type: number, minimum: 0, maximum: 100}
-    required: [led, power_percent]
+      Led: {$ref: Led}
+      PowerPercent: {type: number, minimum: 0, maximum: 100}
+    required: [Led, PowerPercent]

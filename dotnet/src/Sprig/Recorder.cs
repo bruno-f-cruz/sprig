@@ -13,7 +13,7 @@ namespace Sprig
     /// Records everything one server or client sends and receives, in the same layout the Python recorder writes:
     /// <c>&lt;root&gt;/&lt;folder&gt;/</c> with <c>protocol.yml</c> (the exact spec), <c>session.json</c>,
     /// <c>rpc.jsonl</c> and one <c>&lt;channel&gt;.jsonl</c> per channel. Each line is
-    /// <c>{"direction": "in"|"out", "received_at": ..., "message": &lt;the message as on the wire&gt;}</c>.
+    /// <c>{"direction": "in"|"out", "message": &lt;the message as on the wire&gt;}</c>.
     /// Read recordings with Python: <c>sprig.open_recording(path)</c>.
     /// </summary>
     public sealed class Recorder : IDisposable
@@ -28,7 +28,7 @@ namespace Sprig
         readonly Action unhook;
         int disposed;
 
-        Recorder(ProtocolInfo protocol, string root, string folder, bool append, string side, string name, Action<Action<string, JObject, DateTimeOffset>> hook, Action unhook)
+        Recorder(ProtocolInfo protocol, string root, string folder, bool append, string side, string name, Action<Action<string, JObject>> hook, Action unhook)
         {
             Path = System.IO.Path.Combine(root, string.IsNullOrEmpty(folder) ? protocol.Name : folder);
             if (Directory.Exists(Path) && !append)
@@ -64,11 +64,11 @@ namespace Sprig
         /// <summary>Records <paramref name="server"/> into <c>root/folder</c> (folder: the protocol name when empty).</summary>
         public static Recorder Attach(RpcServer server, string root, string folder = null, bool append = false)
         {
-            Action<string, JObject, DateTimeOffset> handler = null;
+            Action<string, JObject> handler = null;
             return new Recorder(server.Protocol, root, folder, append, "server", server.Name, h =>
             {
                 handler = h;
-                foreach (var evt in server.RetainedEvents()) h("out", evt, DateTimeOffset.UtcNow); // start from the current state
+                foreach (var evt in server.RetainedEvents()) h("out", evt); // start from the current state
                 server.Tap += h;
             }, () => server.Tap -= handler);
         }
@@ -76,14 +76,14 @@ namespace Sprig
         /// <summary>Records <paramref name="client"/> into <c>root/folder</c> (folder: the protocol name when empty).</summary>
         public static Recorder Attach(RpcClient client, string root, string folder = null, bool append = false)
         {
-            Action<string, JObject, DateTimeOffset> handler = null;
+            Action<string, JObject> handler = null;
             return new Recorder(client.Protocol, root, folder, append, "client", client.Name,
                 h => { handler = h; client.Tap += h; }, () => client.Tap -= handler);
         }
 
         static string Now() => DateTimeOffset.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fffffff'+00:00'");
 
-        void Write(string direction, JObject message, DateTimeOffset receivedAt)
+        void Write(string direction, JObject message)
         {
             if (Volatile.Read(ref disposed) == 1) return;
             var kind = (string)message["kind"];
@@ -91,7 +91,6 @@ namespace Sprig
             var line = new JObject
             {
                 ["direction"] = direction,
-                ["received_at"] = receivedAt.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fffffff'+00:00'"),
                 ["message"] = message,
             }.ToString(Formatting.None);
             lock (gate)

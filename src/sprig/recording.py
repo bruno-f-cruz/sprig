@@ -2,13 +2,13 @@
 
 A recording is one folder per protocol (named after the protocol unless you name it)::
 
-    <root>/fip/
+    <root>/Fip/
       protocol.yml     the exact spec the code was generated from: the key to every other file
       session.json     who recorded, from where, when (one entry per run with append=True)
       rpc.jsonl        requests, replies and errors, in both directions
       <channel>.jsonl  one file per channel (events and notifications)
 
-Each line is ``{"direction": "in" | "out", "received_at": ..., "message": <the message as on the wire>}``.
+Each line is ``{"direction": "in" | "out", "message": <the message as on the wire>}``.
 Python (``Recorder``) and Bonsai (``Record``) write the same layout; ``open_recording`` reads either, with typed
 models built from the recording's own ``protocol.yml``.
 """
@@ -25,7 +25,7 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 from .envelope import Event, Message, Notification, parse_message, utcnow
-from .spec import Direction, Spec, load_spec, spec_text
+from .spec import ALIVE, Direction, Spec, load_spec, spec_text
 
 if t.TYPE_CHECKING:
     from .client import Client
@@ -125,16 +125,11 @@ class Recorder:
     # -- writing ---------------------------------------------------------------------------------------------
     def _tap(self, direction: str, raw: dict[str, t.Any]) -> None:
         """Called by the server or client for every message it sends ("out") or receives ("in")."""
-        if self.path is None or raw.get("name") == "_alive":
+        if self.path is None or raw.get("name") == ALIVE:
             return
         kind = raw.get("kind")
         file = "rpc" if kind in RPC_KINDS else str(raw.get("name"))
-        message = {k: v for k, v in raw.items() if k != "received_at"}
-        line = {
-            "direction": direction,
-            "received_at": raw.get("received_at") or utcnow().isoformat(),
-            "message": message,
-        }
+        line = {"direction": direction, "message": raw}
         handle = self._files.get(file)
         if handle is None:
             handle = self._files[file] = open(  # noqa: SIM115 - kept open for the recording, closed in close()
@@ -199,18 +194,18 @@ class Recording:
                     continue
 
     def channel(self, name: str) -> t.Iterator[Event[t.Any] | Notification[t.Any]]:
-        """Messages on a channel, typed: ``Event[FrameStats]`` (or ``Notification[...]``), with ``received_at``."""
+        """Messages on a channel, typed: ``Event[FrameStats]`` (or ``Notification[...]``)."""
         ch = self.spec.channels[name]
         model = getattr(self.module, ch.payload, None) or _builtin(ch.payload)
         kind = Event if ch.direction is Direction.SERVER_TO_CLIENT else Notification
         typed = kind[model]
         for line in self.lines(name):
-            yield typed.model_validate({**line["message"], "received_at": line["received_at"]})
+            yield typed.model_validate(line["message"])
 
     def rpc(self) -> t.Iterator[tuple[str, Message[t.Any]]]:
         """Requests, replies and errors in order, as (direction, message); payloads stay JSON."""
         for line in self.lines("rpc"):
-            message = parse_message({**line["message"], "received_at": line["received_at"]})
+            message = parse_message(line["message"])
             yield line["direction"], message
 
     def runs(self) -> list[tuple[datetime, datetime | None]]:

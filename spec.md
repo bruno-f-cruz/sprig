@@ -20,7 +20,7 @@ sprig is a request/reply and publish/subscribe protocol between the parts of a r
 | Operation | A named request/reply pair with declared errors. |
 | Channel | A named stream of messages in one direction. |
 | Message | One JSON object on the wire with the common header (section 5). |
-| Manifest | The normalized spec a server returns from `describe`, plus runtime fields. |
+| Manifest | The normalized spec a server returns from `Describe`, plus runtime fields. |
 | Instance | One run of a server, identified by a random id that changes on restart. |
 | Heartbeat period | The interval at which a server re-sends its heartbeat; the unit for liveness timeouts. |
 
@@ -35,14 +35,14 @@ One server owns a protocol instance; any number of clients connect to it. Both s
               ▼                                ▼
 ┌──────────────────────────┐        ┌──────────────────────────────┐
 │ Server (one per instance)│◄───────│ Clients (zero or more)       │
-│ answers each request once│ request, notification, _alive          │
+│ answers each request once│ request, notification, _Alive          │
 │ validates against schemas│───────►│ check protocol, major version│
 │ publishes, retains       │ reply or error (same id)               │
 │ re-sends heartbeat       │  DEALER -> ROUTER, rpc port            │
 │ announces started/stop.  │───────►│ never queue for absent server│
 │ tracks live clients      │ event (incl. heartbeat, lifecycle)     │
 │                          │  XPUB -> SUB, events port              │
-└──────────────────────────┘        │ report lost, clock offset    │
+└──────────────────────────┘        │ report lost                  │
                                     └──────────────────────────────┘
 ```
 
@@ -55,7 +55,7 @@ A spec is a YAML 1.2 mapping. Unknown keys MUST be refused at every level.
 | Key | Required | Meaning |
 | --- | --- | --- |
 | `sprig` | no, default 1 | Spec format version. A loader MUST refuse a version it does not know. |
-| `protocol` | yes | snake_case name. Default server name, recording folder and code prefix (`fip` -> `FipProtocol`). |
+| `protocol` | yes | Name (see Names). Default server name, recording folder and code prefix (`Fip` -> `FipProtocol`). |
 | `version` | yes | Semantic version of the protocol (section 11). |
 | `description` | no | Human text, carried into generated docs. |
 | `endpoints.zmq.rpc`, `endpoints.zmq.events` | no, 5555 and 5556 | Default ZeroMQ ports. MUST be distinct. |
@@ -64,9 +64,9 @@ A spec is a YAML 1.2 mapping. Unknown keys MUST be refused at every level.
 | `channels.<name>` | no | `payload` (type name), `direction` (`server_to_client` default, or `client_to_server`), `retain_last` (default false), `description`. |
 | `types.<Name>` | no | A schema (section 4). |
 
-**Names.** The protocol, operations and channels are snake_case starting with a letter; types are PascalCase; fields are identifiers that are not keywords in a target language. `describe`, `heartbeat` and `lifecycle` are reserved. Names starting with `_` cannot be declared and are kept for internal messages such as `_alive`.
+**Names.** The protocol, operations, channels, fields and types are PascalCase, with acronyms written as words (`HttpPort`, not `HTTPPort`). These are the names on the wire and in recordings. Generators convert them to each language's convention: Python uses snake_case for fields and protocol members (`FrameRateHz` -> `frame_rate_hz`, `LedPower` -> `led_power`), C# uses them as written. The conversion is lossless, so a field that would become a keyword (`Class` -> `class`) is refused. `Describe`, `Heartbeat` and `Lifecycle` are reserved. Names starting with `_` cannot be declared and are kept for internal messages such as `_Alive`.
 
-**Built-ins.** Every protocol implicitly contains the types `Empty`, `Heartbeat`, `HeartbeatCode`, `Lifecycle` and `LifecycleState`, the operation `describe` and the channels `heartbeat` and `lifecycle` (section 8). A spec MUST NOT redefine them.
+**Built-ins.** Every protocol implicitly contains the types `Empty`, `Heartbeat`, `HeartbeatCode`, `Lifecycle` and `LifecycleState`, the operation `Describe` and the channels `Heartbeat` and `Lifecycle` (section 8). A spec MUST NOT redefine them.
 
 **Validation.** A loader MUST check that every referenced type exists, that request, reply, error and payload types are object types, that defaults validate against their schemas, and that ports are valid. Errors SHOULD name the file, line and key path, for example `protocol.yml:28: channels.frames: unknown key 'about 2 Hz'`.
 
@@ -74,24 +74,24 @@ A spec is a YAML 1.2 mapping. Unknown keys MUST be refused at every level.
 
 ```yaml
 sprig: 1
-protocol: fip
+protocol: Fip
 version: 0.3.0
 endpoints:
   zmq: {rpc: 6555, events: 6556}
 operations:
-  start: {request: StartRequest, reply: StartReply, errors: [AlreadyRunning]}
-  stop: {request: Empty, reply: StopReply, errors: [NotRunning]}
+  Start: {request: StartRequest, reply: StartReply, errors: [AlreadyRunning]}
+  Stop: {request: Empty, reply: StopReply, errors: [NotRunning]}
 channels:
-  state: {payload: State, retain_last: true}
-  frames: {payload: FrameStats}
-  led_power: {payload: LedPower, direction: client_to_server}
+  State: {payload: State, retain_last: true}
+  Frames: {payload: FrameStats}
+  LedPower: {payload: LedPower, direction: client_to_server}
 types:
   StartRequest:
     properties:
-      frame_rate_hz: {type: number, default: 20.0, exclusiveMinimum: 0, maximum: 100}
+      FrameRateHz: {type: number, default: 20.0, exclusiveMinimum: 0, maximum: 100}
   StartReply:
-    properties: {session_id: {type: string}}
-    required: [session_id]
+    properties: {SessionId: {type: string}}
+    required: [SessionId]
 ```
 
 ## 4. Type system
@@ -117,7 +117,7 @@ A server MUST validate every request and client-to-server notification against i
 
 ## 5. Message format
 
-Every message is one UTF-8 JSON object with the same header. Five kinds exist.
+Every message is one UTF-8 JSON object with the same header. Five kinds exist. The header fields and the ErrorInfo fields are lowercase; they belong to the protocol, not to a spec.
 
 | Field | On | Meaning |
 | --- | --- | --- |
@@ -133,16 +133,14 @@ The payload type follows from `kind` and `name` through the spec: a request carr
 
 **ErrorInfo** is `{code: string, message: string, data: object | null}`. For a declared error, `code` is the error type's name and `data` is a value of that type.
 
-**Receive time.** Every implementation MUST record the local UTC time at which a message arrived (`received_at`). It is metadata, never sent on the wire.
-
 ```json
-{"kind": "request", "name": "start", "id": "7f3a", "source": "clabe-1",
- "timestamp": "2026-11-29T10:02:14.501Z", "payload": {"frame_rate_hz": 30}}
-{"kind": "error", "name": "start", "id": "7f3a", "source": "fip",
+{"kind": "request", "name": "Start", "id": "7f3a", "source": "clabe-1",
+ "timestamp": "2026-11-29T10:02:14.501Z", "payload": {"FrameRateHz": 30}}
+{"kind": "error", "name": "Start", "id": "7f3a", "source": "Fip",
  "timestamp": "2026-11-29T10:02:14.503Z",
- "payload": {"code": "AlreadyRunning", "message": "already running", "data": {"session_id": "s1"}}}
-{"kind": "event", "name": "frames", "seq": 1204, "source": "fip",
- "timestamp": "2026-11-29T10:02:14.510Z", "payload": {"fps": 29.9, "frames_acquired": 1204}}
+ "payload": {"code": "AlreadyRunning", "message": "already running", "data": {"SessionId": "s1"}}}
+{"kind": "event", "name": "Frames", "seq": 1204, "source": "Fip",
+ "timestamp": "2026-11-29T10:02:14.510Z", "payload": {"Fps": 29.9, "FramesAcquired": 1204}}
 ```
 
 ## 6. Operations
@@ -156,19 +154,18 @@ A client sends a `request`; the server answers with exactly one `reply` or `erro
 | Code | When |
 | --- | --- |
 | declared type name (e.g. `AlreadyRunning`) | The handler raised one of the operation's declared errors; `data` holds it. |
-| `method_not_found` | Unknown operation, or one with no handler. A server MAY start without every handler; `describe` reports `handled: false`. |
+| `method_not_found` | Unknown operation, or one with no handler. A server MAY start without every handler; `Describe` reports `handled: false`. |
 | `invalid_params` | The payload fails the request schema. |
 | `internal_error` | The handler failed with anything else, or raised an error the operation does not declare. |
 | `no_reply` | The handler finished without producing a reply. |
 | `timeout` | The handler did not finish within the server's timeout (default 10 s). |
-| `expired` | The request is older than the server's timeout when it arrives: server clock minus `timestamp`. Its caller has already given up. |
 | `server_stopped` | The server stopped while the request was running. |
 
 A reply that a handler produces after its request was already answered (for example after `timeout`) MUST be dropped.
 
 **Client-side outcomes.** A client MUST present every response, including errors, as a value: a reply object holding the original request, the received payload or none, and an ErrorInfo or none. A helper (`raise_from_error()`, `RaiseFromError`) turns an error into an exception, the way HTTP clients raise on a status. When no response arrives within the client's timeout, the client MUST produce a reply with code `timeout` itself. Only misuse, such as a payload that fails the schema before sending, MAY raise directly.
 
-**No stale sends.** A client MUST NOT queue a request for a server it is not connected to, and MUST NOT send a request whose caller already gave up. Together with `expired`, this keeps a reconnecting server from running old commands.
+**No stale sends.** A client MUST NOT queue a request for a server it is not connected to, and MUST NOT send a request whose caller already gave up. This keeps a reconnecting server from running old commands.
 
 ## 7. Channels
 
@@ -183,9 +180,9 @@ A channel carries a stream of values of one type in one direction, with no reply
 
 **Sequence numbers.** The sender numbers each channel's messages from 1. A client MUST drop an event whose `seq` it has already seen, and SHOULD count gaps as dropped messages and expose the count. A new server instance (section 8) restarts numbering.
 
-**Retained values.** On a channel with `retain_last: true`, the server keeps the last value and MUST deliver it to each client when that client subscribes, so a client that joins late still learns the current state. `heartbeat` and `lifecycle` are retained.
+**Retained values.** On a channel with `retain_last: true`, the server keeps the last value and MUST deliver it to each client when that client subscribes, so a client that joins late still learns the current state. `Heartbeat` and `Lifecycle` are retained.
 
-**Server-managed channels.** Applications MUST NOT publish on `lifecycle`; the runtime does. Publishing on `heartbeat` sets the status the runtime re-sends (section 8).
+**Server-managed channels.** Applications MUST NOT publish on `Lifecycle`; the runtime does. Publishing on `Heartbeat` sets the status the runtime re-sends (section 8).
 
 ## 8. Base protocol
 
@@ -193,36 +190,32 @@ Every protocol includes these members. Implementations MUST provide them without
 
 | Member | Type | Behavior |
 | --- | --- | --- |
-| `describe` operation | `Empty` -> manifest | Returns the normalized spec plus `handled` per operation and the `bound` addresses. Always handled. |
-| `heartbeat` channel | `Heartbeat{code, message}` | Retained. The server re-sends its current status every heartbeat period (default 1 s). `code` is OK 0, WARNING 1, ERROR 2 or CRITICAL 3. |
-| `lifecycle` channel | `Lifecycle{state, instance, heartbeat_period_s}` | Retained. The server publishes `started` when it starts and `stopping` before it stops. Clients add `lost` locally. |
-| `_alive` notification | none | Internal. Each client sends it every heartbeat period so the server knows which clients are live. Not declared in specs or recorded. |
+| `Describe` operation | `Empty` -> manifest | Returns the normalized spec plus `handled` per operation and the `bound` addresses. Always handled. |
+| `Heartbeat` channel | `Heartbeat{Code, Message}` | Retained. The server re-sends its current status every heartbeat period (default 1 s). `Code` is OK 0, WARNING 1, ERROR 2 or CRITICAL 3. |
+| `Lifecycle` channel | `Lifecycle{State, Instance, HeartbeatPeriodS}` | Retained. The server publishes `started` when it starts and `stopping` before it stops. Clients add `lost` locally. |
+| `_Alive` notification | none | Internal. Each client sends it every heartbeat period so the server knows which clients are live. Not declared in specs or recorded. |
 
-**Server start.** Bind, pick a new random `instance`, publish `lifecycle: started` and the initial heartbeat, then accept requests.
+**Server start.** Bind, pick a new random `Instance`, publish `Lifecycle: started` and the initial heartbeat, then accept requests.
 
-**Server stop.** Answer every running request with `server_stopped`, publish `lifecycle: stopping`, then flush outgoing messages for a bounded time (500 ms) before closing.
+**Server stop.** Answer every running request with `server_stopped`, publish `Lifecycle: stopping`, then flush outgoing messages for a bounded time (500 ms) before closing.
 
-**Client liveness view.** A client MUST report `lifecycle: lost` (with itself as `source`) when it hears no heartbeat for 3 heartbeat periods, unless the server said `stopping`. When heartbeats resume, it MUST emit the server's lifecycle again. An `instance` different from the last one seen means the server restarted: its sequence numbers and retained values start over.
+**Client liveness view.** A client MUST report `Lifecycle: lost` (with itself as `source`) when it hears no heartbeat for 3 heartbeat periods, unless the server said `stopping`. When heartbeats resume, it MUST emit the server's lifecycle again. An `Instance` different from the last one seen means the server restarted: its sequence numbers and retained values start over.
 
 **Server liveness view.** A server keeps a table of clients by `source`, marking a client alive when heard within 3 heartbeat periods. The table is internal and not published.
 
-Application state (running, idle) is not part of the base protocol. Protocols declare it, typically as a retained `state` channel.
+Application state (running, idle) is not part of the base protocol. Protocols declare it, typically as a retained `State` channel.
 
 ## 9. Timing
 
 | Quantity | Default | Set by | Used for |
 | --- | --- | --- | --- |
-| Server timeout | 10 s | server | handler `timeout`; request `expired` |
+| Server timeout | 10 s | server | handler `timeout` |
 | Client timeout | 10 s | client | local `timeout`; giving up before sending |
-| Heartbeat period | 1 s | server, announced in `lifecycle` | heartbeat re-send; `_alive`; liveness |
+| Heartbeat period | 1 s | server, announced in `Lifecycle` | heartbeat re-send; `_Alive`; liveness |
 | Liveness window | 3 heartbeat periods | fixed | client `lost`; server client table |
 | Stop flush | 500 ms | fixed | delivering `server_stopped` and `stopping` |
 
-**Two clocks per message.** `timestamp` is the sender's clock when the message was made; `received_at` is the receiver's clock on arrival, stamped by the transport before any application code runs. Both are UTC.
-
-**Clock offset.** A client SHOULD estimate its offset to the server as the minimum of `received_at − timestamp` over the last 30 heartbeats. That value is an upper bound on local clock minus server clock: it includes the smallest one-way latency seen.
-
-**Clock assumption.** `expired` compares the server's clock with the client's `timestamp`, so it assumes the two clocks agree to well within the server timeout. Rigs SHOULD run NTP or equivalent.
+`timestamp` is the sender's UTC clock when the message was made. Liveness uses each endpoint's own clock (time since it last heard from the other side), so the protocol never compares two machines' clocks.
 
 ## 10. Transport bindings
 
@@ -232,7 +225,7 @@ A transport carries messages unchanged; the semantics above do not depend on it.
 
 | Socket pair | Port | Carries | Frames |
 | --- | --- | --- | --- |
-| client DEALER -> server ROUTER | `endpoints.zmq.rpc` | requests, notifications, `_alive`; replies and errors back | one frame: the message JSON |
+| client DEALER -> server ROUTER | `endpoints.zmq.rpc` | requests, notifications, `_Alive`; replies and errors back | one frame: the message JSON |
 | server XPUB -> client SUB | `endpoints.zmq.events` | events | two frames: `name`, message JSON |
 
 - Servers bind `tcp://*:<port>`; clients connect `tcp://<host>:<port>`, taking ports from the spec unless given.
@@ -250,13 +243,13 @@ A transport carries messages unchanged; the semantics above do not depend on it.
 | `GET /events/{channel}` | none | server-sent events: `id:` is `seq`, `data:` is the event message |
 | `POST /events/{channel}` | notification payload | 202 |
 
-The header fields travel as `x-sprig-id`, `x-sprig-source` and `x-sprig-seq`; the server sets `timestamp` on receipt. Error status codes: 404 `method_not_found`, 422 `invalid_params`, 409 declared error, 408 `expired`, 504 `timeout`, 503 `server_stopped`, 500 `internal_error` and `no_reply`. Stopping ends every event stream. The default port is `endpoints.http.port`.
+The header fields travel as `x-sprig-id`, `x-sprig-source` and `x-sprig-seq`; the server sets `timestamp` on receipt. Error status codes: 404 `method_not_found`, 422 `invalid_params`, 409 declared error, 504 `timeout`, 503 `server_stopped`, 500 `internal_error` and `no_reply`. Stopping ends every event stream. The default port is `endpoints.http.port`.
 
 ## 11. Versioning and compatibility
 
 Three versions are independent: the spec format (`sprig: 1`), each protocol's `version`, and the library packages.
 
-**On connect.** A client built from a spec MUST call `describe` and refuse the server if its `protocol` differs or its major version differs. A client with no generated code MAY build its types from the manifest instead.
+**On connect.** A client built from a spec MUST call `Describe` and refuse the server if its `protocol` differs or its major version differs. A client with no generated code MAY build its types from the manifest instead.
 
 **Protocol versions.**
 
@@ -282,11 +275,11 @@ A recording is a folder that carries its own spec, so it can be read without the
   <channel>.jsonl     one file per channel
 ```
 
-Each line is `{"direction": "in" | "out", "received_at": <ISO time>, "message": <the message as on the wire>}`, from the recording endpoint's point of view.
+Each line is `{"direction": "in" | "out", "message": <the message as on the wire>}`, from the recording endpoint's point of view.
 
 - A recorder MUST refuse an existing folder unless asked to append; appending adds a run and MUST refuse a different spec.
 - A server recorder MUST start with the current retained values, so the file opens with the state at that moment.
-- `_alive` is not recorded.
+- `_Alive` is not recorded.
 - Writers flush at least every 100 ms. A reader MUST skip a torn last line.
 - A client recorder writes the exact spec when it has the generated code, else the server's normalized manifest.
 
@@ -298,22 +291,20 @@ An implementation conforms when every item below holds without application code.
 
 1. Answers every received request exactly once (section 6), concurrently.
 2. Validates requests and notifications; refuses with `invalid_params`.
-3. Answers `describe`, with `handled` per operation and `bound` addresses.
-4. Applies `timeout`, `expired`, `no_reply` and `server_stopped`.
-5. Publishes `lifecycle` started and stopping, and re-sends the heartbeat every period.
+3. Answers `Describe`, with `handled` per operation and `bound` addresses.
+4. Applies `timeout`, `no_reply` and `server_stopped`.
+5. Publishes `Lifecycle` started and stopping, and re-sends the heartbeat every period.
 6. Numbers channel messages and delivers retained values to new subscribers.
-7. Keeps the internal client table from `_alive` and other traffic.
-8. Stamps `received_at` on everything it receives.
+7. Keeps the internal client table from `_Alive` and other traffic.
 
 **Client**
 
-1. Checks protocol and major version through `describe` before use.
+1. Checks protocol and major version through `Describe` before use.
 2. Presents replies and errors as values holding the original request; produces `timeout` locally.
 3. Never queues for an absent server; never sends a request whose caller gave up.
 4. Drops duplicate `seq`, counts gaps.
 5. Reports `lost` after 3 silent heartbeat periods and the server's lifecycle on recovery.
-6. Sends `_alive` every heartbeat period.
-7. Stamps `received_at` and estimates the clock offset.
+6. Sends `_Alive` every heartbeat period.
 
 **Generator.** Builds the same types, defaults and constraints from one spec for every language. Generated code MUST embed the exact spec text, which recordings copy (section 12).
 

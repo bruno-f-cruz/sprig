@@ -1,6 +1,6 @@
 # Every feature the generators support. Golden outputs: tests/golden/ (pytest --update-golden rewrites them).
 sprig: 1
-protocol: kitchen_sink
+protocol: KitchenSink
 version: 2.1.0
 description: Exercises every type and member feature of the spec format.
 
@@ -9,19 +9,19 @@ endpoints:
   http: {port: 9180}
 
 operations:
-  configure:
+  Configure:
     request: Configuration
     reply: Applied
     errors: [Rejected, Busy]
     description: Apply a configuration
-  ping:
+  Ping:
     request: Empty
     reply: Empty
 
 channels:
-  readings: {payload: Reading, description: Sensor readings}
-  status: {payload: Status, retain_last: true}
-  command: {payload: Command, direction: client_to_server, description: Commands from clients}
+  Readings: {payload: Reading, description: Sensor readings}
+  Status: {payload: Status, retain_last: true}
+  Command: {payload: Command, direction: client_to_server, description: Commands from clients}
 
 types:
   Mode:
@@ -33,48 +33,48 @@ types:
   Configuration:
     description: A full configuration with "quotes" and a backslash \ in its description.
     properties:
-      name: {type: string, minLength: 1, maxLength: 32, pattern: "^[a-z]+$"}
-      mode: {$ref: Mode, default: idle}
-      level: {$ref: Level, default: 2}
-      gains: {type: array, items: {type: number, minimum: 0}, default: [1.0, 1.0], minItems: 1, maxItems: 8}
-      labels: {type: object, additionalProperties: {type: string}}
-      threshold: {type: [number, "null"], default: null}
-      started: {type: string, format: date-time}
-      blob: {type: string, format: byte}
-      channel: {type: string, enum: [a, b]}
-      count: {type: integer, minimum: 0, exclusiveMaximum: 100, default: 3}
-      enabled: {type: boolean, default: true}
-      target: {oneOf: [{$ref: Point}, {$ref: Region}]}
-    required: [name, started]
+      Name: {type: string, minLength: 1, maxLength: 32, pattern: "^[a-z]+$"}
+      Mode: {$ref: Mode, default: idle}
+      Level: {$ref: Level, default: 2}
+      Gains: {type: array, items: {type: number, minimum: 0}, default: [1.0, 1.0], minItems: 1, maxItems: 8}
+      Labels: {type: object, additionalProperties: {type: string}}
+      Threshold: {type: [number, "null"], default: null}
+      Started: {type: string, format: date-time}
+      Blob: {type: string, format: byte}
+      Channel: {type: string, enum: [a, b]}
+      Count: {type: integer, minimum: 0, exclusiveMaximum: 100, default: 3}
+      Enabled: {type: boolean, default: true}
+      Target: {oneOf: [{$ref: Point}, {$ref: Region}]}
+    required: [Name, Started]
   Point:
     properties:
-      x: {type: number}
-      y: {type: number}
-    required: [x, y]
+      X: {type: number}
+      Y: {type: number}
+    required: [X, Y]
   Region:
     properties:
-      corners: {type: array, items: {$ref: Point}}
-    required: [corners]
+      Corners: {type: array, items: {$ref: Point}}
+    required: [Corners]
   Applied:
     properties:
-      revision: {type: integer}
-    required: [revision]
+      Revision: {type: integer}
+    required: [Revision]
   Rejected:
     properties:
-      reason: {type: string}
-    required: [reason]
+      Reason: {type: string}
+    required: [Reason]
   Busy: {}
   Reading:
     properties:
-      value: {type: number}
-      at: {type: string, format: date-time}
-    required: [value, at]
+      Value: {type: number}
+      At: {type: string, format: date-time}
+    required: [Value, At]
   Status:
     properties:
-      mode: {$ref: Mode}
-    required: [mode]
+      Mode: {$ref: Mode}
+    required: [Mode]
   Command:
     properties:
-      verb: {type: string}
-      args: {type: array, items: {type: string}, default: []}
-    required: [verb]
+      Verb: {type: string}
+      Args: {type: array, items: {type: string}, default: []}
+    required: [Verb]

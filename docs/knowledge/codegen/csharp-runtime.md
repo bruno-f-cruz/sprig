@@ -11,7 +11,7 @@ timestamp: 2026-11-30T00:00:00Z
 
 | File | Contents |
 |---|---|
-| `Sprig/Messages.cs` | `IMessage` (`ReceivedAt`), `RawMessage`, `Message<T>`, `Event<T>`, `RpcCall<TReq, TRep>`, `Reply<T>`, `ErrorInfo`, `Exchange`, `RpcFault`, `RpcException`, `Empty`, `Heartbeat`, `Lifecycle`, `ClientInfo`, `ManagedChannels` |
+| `Sprig/Messages.cs` | `IMessage`, `RawMessage`, `Message<T>`, `Event<T>`, `RpcCall<TReq, TRep>`, `Reply<T>`, `ErrorInfo`, `Exchange`, `RpcFault`, `RpcException`, `Empty`, `Heartbeat`, `Lifecycle`, `ClientInfo`, `ManagedChannels` |
 | `Sprig/Protocol.cs` | `ProtocolInfo` (manifest JSON, spec YAML, endpoint types, operation/channel table) |
 | `Sprig/RpcServer.cs` | ROUTER + XPUB; `Claim`, pending table, schema checks, expiry, lifecycle, heartbeat status, `Clients`, farewell on dispose (`server_stopped`, stopping, flush) |
 | `Sprig/RpcClient.cs` | DEALER + SUB; `Send` (exactly one `Exchange`, errors as values), `Request`, `Publish`, `Events`; backlog that never sends a request whose caller gave up; describe check (`Fault`); `lost`; `Dropped(channel)`; `ClockOffset`; `_alive` keepalive |

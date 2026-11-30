@@ -22,6 +22,7 @@ import sprig
 from sprig import load_spec
 from sprig.codegen import cli
 from sprig.codegen.render import render_bonsai, render_python
+from sprig.spec import snake_case
 
 CASES = [
     (SPECS / "kitchen_sink.yml", "Tests.KitchenSink"),
@@ -45,7 +46,7 @@ def _check_golden(path: Path, text: str, update: bool) -> None:
 def test_golden(spec_path: Path, namespace: str, update_golden: bool) -> None:
     spec = load_spec(spec_path)
     source = spec_path.relative_to(ROOT).as_posix()
-    _check_golden(GOLDEN / f"{spec.protocol}.py", render_python(spec, source), update_golden)
+    _check_golden(GOLDEN / f"{snake_case(spec.protocol)}.py", render_python(spec, source), update_golden)
     _check_golden(
         GOLDEN / f"{spec.class_name}.Operators.Generated.cs", render_bonsai(spec, namespace, source), update_golden
     )
@@ -73,7 +74,7 @@ def test_generated_models_validate(kitchen) -> None:  # type: ignore[no-untyped-
     assert c.mode is k.Mode.IDLE and c.level is k.Level.MEDIUM and c.gains == [1.0, 1.0] and c.count == 3
     assert isinstance(c.target, k.Point)
     wire = c.model_dump(mode="json")
-    assert wire["blob"] == "AAE=" and wire["mode"] == "idle" and wire["level"] == 2
+    assert wire["Blob"] == "AAE=" and wire["Mode"] == "idle" and wire["Level"] == 2, "the spec's names on the wire"
     assert k.Configuration.model_validate(wire) == c
     for bad in [{"name": "ABC"}, {"name": ""}, {"count": 100}, {"gains": []}, {"gains": [-1.0]}, {"channel": "c"}]:
         with pytest.raises(ValidationError):
@@ -87,7 +88,7 @@ def test_generated_protocol_class(kitchen) -> None:  # type: ignore[no-untyped-d
     assert P.configure.request is kitchen.Configuration
     assert P.configure.errors == (kitchen.Rejected, kitchen.Busy)
     assert P.command.direction is sprig.Direction.CLIENT_TO_SERVER
-    assert set(P.__channels__) == {"heartbeat", "lifecycle", "readings", "status", "command"}
+    assert set(P.__channels__) == {"Heartbeat", "Lifecycle", "Readings", "Status", "Command"}
     assert P.spec().endpoints.zmq.rpc == 9100
 
 
@@ -113,16 +114,16 @@ def test_hostile_text_cannot_inject_code() -> None:
     text = textwrap.dedent(
         f"""\
         sprig: 1
-        protocol: evil
+        protocol: Evil
         version: 1.0.0
         description: {json.dumps(evil)}
         operations:
-          go: {{request: Thing, reply: Empty, description: {json.dumps(evil)}}}
+          Go: {{request: Thing, reply: Empty, description: {json.dumps(evil)}}}
         types:
           Thing:
             description: {json.dumps(evil)}
             properties:
-              x: {{type: string, default: {json.dumps(evil)}, description: {json.dumps(evil)}}}
+              X: {{type: string, default: {json.dumps(evil)}, description: {json.dumps(evil)}}}
         """
     )
     module = sprig.load(text)

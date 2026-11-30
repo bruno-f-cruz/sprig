@@ -24,9 +24,9 @@ namespace Sprig.Tests
         static IDisposable AnswerStart(RpcServer server)
         {
             var subscription = server.Messages.OfType<RawMessage>()
-                .Where(m => m.Kind == MessageKind.Request && m.Name == "start")
+                .Where(m => m.Kind == MessageKind.Request && m.Name == "Start")
                 .Subscribe(m => new Fip.StartCall(m).Reply(new Fip.StartReply { SessionId = "s1" }));
-            return new System.Reactive.Disposables.CompositeDisposable(subscription, server.Claim("start"));
+            return new System.Reactive.Disposables.CompositeDisposable(subscription, server.Claim("Start"));
         }
 
         [TestMethod]
@@ -37,8 +37,8 @@ namespace Sprig.Tests
             using (client)
             using (AnswerStart(server))
             {
-                var reply = client.Request("start", new Fip.StartRequest { FrameRateHz = 10 }).Timeout(TimeSpan.FromSeconds(5)).Wait();
-                Assert.AreEqual("s1", (string)((JObject)reply.Payload)["session_id"]);
+                var reply = client.Request("Start", new Fip.StartRequest { FrameRateHz = 10 }).Timeout(TimeSpan.FromSeconds(5)).Wait();
+                Assert.AreEqual("s1", (string)((JObject)reply.Payload)["SessionId"]);
                 Assert.AreEqual("fip", reply.Source);
             }
         }
@@ -50,11 +50,11 @@ namespace Sprig.Tests
             using (server)
             using (client)
             {
-                var notHandled = client.Send("stop", new Empty()).Timeout(TimeSpan.FromSeconds(5)).Wait();
+                var notHandled = client.Send("Stop", new Empty()).Timeout(TimeSpan.FromSeconds(5)).Wait();
                 Assert.AreEqual(ErrorCode.MethodNotFound, notHandled.Error.Code);
                 Assert.AreEqual(notHandled.Request.Id, notHandled.Reply.Id);
-                var claim = server.Claim("measure"); // claimed, never answered: the client times out
-                var timedOut = client.Send("measure", new Fip.MeasureRequest()).Timeout(TimeSpan.FromSeconds(5)).Wait();
+                var claim = server.Claim("Measure"); // claimed, never answered: the client times out
+                var timedOut = client.Send("Measure", new Fip.MeasureRequest()).Timeout(TimeSpan.FromSeconds(5)).Wait();
                 Assert.AreEqual(ErrorCode.Timeout, timedOut.Error.Code);
                 Assert.AreEqual("tests", timedOut.Reply.Source, "the client reported the timeout");
                 claim.Dispose();
@@ -68,7 +68,7 @@ namespace Sprig.Tests
             using (server)
             using (client)
             {
-                var error = Assert.ThrowsException<RpcException>(() => client.Request("stop", new Empty()).Timeout(TimeSpan.FromSeconds(5)).Wait());
+                var error = Assert.ThrowsException<RpcException>(() => client.Request("Stop", new Empty()).Timeout(TimeSpan.FromSeconds(5)).Wait());
                 Assert.AreEqual(ErrorCode.MethodNotFound, error.Code);
             }
         }
@@ -79,7 +79,7 @@ namespace Sprig.Tests
             var (server, client) = Pair();
             using (client)
             {
-                var states = client.Events(ManagedChannels.Lifecycle).Select(m => (string)((JObject)m.Payload)["state"]).Replay();
+                var states = client.Events(ManagedChannels.Lifecycle).Select(m => (string)((JObject)m.Payload)["State"]).Replay();
                 using (states.Connect())
                 {
                     Assert.AreEqual("started", states.Take(1).Timeout(TimeSpan.FromSeconds(5)).Wait());
@@ -99,7 +99,7 @@ namespace Sprig.Tests
             using (server)
             using (client)
             {
-                var messages = client.Events(ManagedChannels.Heartbeat).Select(m => (string)((JObject)m.Payload)["message"]).Replay();
+                var messages = client.Events(ManagedChannels.Heartbeat).Select(m => (string)((JObject)m.Payload)["Message"]).Replay();
                 using (messages.Connect())
                 {
                     messages.Take(1).Timeout(TimeSpan.FromSeconds(5)).Wait();
@@ -116,8 +116,8 @@ namespace Sprig.Tests
             var (server, client) = Pair(timeoutSeconds: 30);
             using (client)
             {
-                var claim = server.Claim("measure"); // claimed, never answered
-                var pending = client.Request("measure", new Fip.MeasureRequest()).Replay();
+                var claim = server.Claim("Measure"); // claimed, never answered
+                var pending = client.Request("Measure", new Fip.MeasureRequest()).Replay();
                 using (pending.Connect())
                 {
                     Thread.Sleep(300);
@@ -148,21 +148,6 @@ namespace Sprig.Tests
         }
 
         [TestMethod]
-        public void ReceivedAtAndClockOffset()
-        {
-            var (server, client) = Pair(heartbeatSeconds: 0.1);
-            using (server)
-            using (client)
-            {
-                var beat = client.Events(ManagedChannels.Heartbeat).Take(1).Timeout(TimeSpan.FromSeconds(5)).Wait();
-                Assert.IsTrue(beat.ReceivedAt >= beat.Timestamp.AddMilliseconds(-50), $"{beat.ReceivedAt:O} vs {beat.Timestamp:O}");
-                Thread.Sleep(500);
-                Assert.IsNotNull(client.ClockOffset);
-                Assert.IsTrue(Math.Abs(client.ClockOffset.Value.TotalSeconds) < 0.5, client.ClockOffset.ToString());
-            }
-        }
-
-        [TestMethod]
         public void RecorderWritesTheLayoutAndRefusesAnExistingFolder()
         {
             var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "sprig-rec-" + Guid.NewGuid().ToString("N"));
@@ -172,19 +157,19 @@ namespace Sprig.Tests
                 using (var recorder = Recorder.Attach(server, root))
                 using (AnswerStart(server))
                 {
-                    client.Request("start", new Fip.StartRequest { FrameRateHz = 5 }).Timeout(TimeSpan.FromSeconds(5)).Wait();
-                    server.Publish("state", new Fip.AcquisitionState { Running = true });
-                    Assert.AreEqual(System.IO.Path.Combine(root, "fip"), recorder.Path);
+                    client.Request("Start", new Fip.StartRequest { FrameRateHz = 5 }).Timeout(TimeSpan.FromSeconds(5)).Wait();
+                    server.Publish("State", new Fip.AcquisitionState { Running = true });
+                    Assert.AreEqual(System.IO.Path.Combine(root, "Fip"), recorder.Path);
                 }
                 server.Dispose();
             }
-            var folder = System.IO.Path.Combine(root, "fip");
+            var folder = System.IO.Path.Combine(root, "Fip");
             Assert.AreEqual(Fip.FipProtocolInfo.SpecYaml, System.IO.File.ReadAllText(System.IO.Path.Combine(folder, "protocol.yml")));
             var rpc = System.IO.File.ReadAllLines(System.IO.Path.Combine(folder, "rpc.jsonl"));
             Assert.IsTrue(rpc.Any(l => l.Contains("\"direction\":\"in\"") && l.Contains("\"kind\":\"request\"")));
             Assert.IsTrue(rpc.Any(l => l.Contains("\"direction\":\"out\"") && l.Contains("\"kind\":\"reply\"")));
-            Assert.IsTrue(System.IO.File.ReadAllText(System.IO.Path.Combine(folder, "state.jsonl")).Contains("\"running\":true"));
-            Assert.IsTrue(System.IO.File.ReadAllText(System.IO.Path.Combine(folder, "lifecycle.jsonl")).Contains("started"), "starts from the retained state");
+            Assert.IsTrue(System.IO.File.ReadAllText(System.IO.Path.Combine(folder, "State.jsonl")).Contains("\"Running\":true"));
+            Assert.IsTrue(System.IO.File.ReadAllText(System.IO.Path.Combine(folder, "Lifecycle.jsonl")).Contains("started"), "starts from the retained state");
             var again = Pair();
             using (again.server)
             using (again.client)
@@ -212,9 +197,9 @@ namespace Sprig.Tests
             var (server, client) = Pair();
             server.Dispose();
             client.Dispose();
-            Assert.ThrowsException<ObjectDisposedException>(() => server.Publish("state", new Fip.AcquisitionState()));
-            Assert.ThrowsException<ObjectDisposedException>(() => server.Claim("start"));
-            Assert.ThrowsException<ObjectDisposedException>(() => client.Publish("led_power", new Fip.LedPower()));
+            Assert.ThrowsException<ObjectDisposedException>(() => server.Publish("State", new Fip.AcquisitionState()));
+            Assert.ThrowsException<ObjectDisposedException>(() => server.Claim("Start"));
+            Assert.ThrowsException<ObjectDisposedException>(() => client.Publish("LedPower", new Fip.LedPower()));
             server.Dispose(); // idempotent
         }
     }

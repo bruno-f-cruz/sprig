@@ -79,9 +79,9 @@ namespace Sprig.Tests
         public void ParseRefusesWrongInputsAndNames()
         {
             Contains(Attempt(g => g.Chain(Server(g), new Fip.Parse { Type = "Frames" })), "goes from server to client");
-            Contains(Attempt(g => g.Chain(Server(g), new Fip.Parse { Type = "Stat" })), "fip has no 'Stat'");
+            Contains(Attempt(g => g.Chain(Server(g), new Fip.Parse { Type = "Stat" })), "Fip has no 'Stat'");
             Contains(Attempt(g => g.Chain(g.Add(new Bonsai.Reactive.Timer { DueTime = TimeSpan.Zero }), new Fip.Parse { Type = "Start" })),
-                     "Parse takes a fip server or client");
+                     "Parse takes a Fip server or client");
         }
 
         [TestMethod]
@@ -108,7 +108,7 @@ namespace Sprig.Tests
         public void OneParsePerOperationPerServer()
         {
             Contains(Attempt(g => { for (var i = 0; i < 2; i++) g.Answer(Server(g), new Fip.Parse { Type = "Start" }, TestGraph.Nested(new TryStart(), new StartAccepted())); }),
-                     "'start' is already parsed from this server");
+                     "'Start' is already parsed from this server");
         }
 
         [TestMethod]

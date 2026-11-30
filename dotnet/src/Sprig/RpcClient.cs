@@ -41,15 +41,14 @@ namespace Sprig
         readonly Dictionary<string, long> seq = new Dictionary<string, long>();
         readonly Dictionary<string, long> lastSeq = new Dictionary<string, long>();
         readonly Dictionary<string, long> dropped = new Dictionary<string, long>();
-        readonly Queue<double> offsets = new Queue<double>(); // seconds, under eventsGate
         DateTime nextAlive;
 
         /// <summary>Every message sent ("out") or received ("in"), for recorders.</summary>
-        internal event Action<string, JObject, DateTimeOffset> Tap;
+        internal event Action<string, JObject> Tap;
 
-        void Tapped(string direction, JObject message, DateTimeOffset at)
+        void Tapped(string direction, JObject message)
         {
-            try { Tap?.Invoke(direction, message, at); }
+            try { Tap?.Invoke(direction, message); }
             catch (Exception e) { Trace.TraceError($"{Name}: recorder failed: {e.Message}"); }
         }
         readonly Timer watchdog;
@@ -113,7 +112,7 @@ namespace Sprig
         void Verify()
         {
             var id = $"{Name}-describe-{Interlocked.Increment(ref nextId)}";
-            var body = Wire.Envelope(MessageKind.Request, "describe", Name, new JObject());
+            var body = Wire.Envelope(MessageKind.Request, ManagedChannels.Describe, Name, new JObject());
             body["id"] = id;
             lock (gate) pending[id] = Observer.Create<RawMessage>(OnDescribed);
             Send(body, id); // waits in the backlog until a server is connected
@@ -151,7 +150,7 @@ namespace Sprig
                 lock (eventsGate)
                 {
                     if (!latest.TryGetValue(ManagedChannels.Lifecycle, out var m)) return null;
-                    return (string)((JObject)m.Payload)["state"] == "started";
+                    return (string)((JObject)m.Payload)["State"] == "started";
                 }
             }
         }
@@ -196,12 +195,12 @@ namespace Sprig
                 var body = Wire.Envelope(MessageKind.Request, operation, Name, payload);
                 body["id"] = id;
                 var request = new RawMessage(body);
-                Tapped("out", body, request.ReceivedAt);
+                Tapped("out", body);
                 lock (gate)
                 {
                     pending[id] = Observer.Create<RawMessage>(reply =>
                     {
-                        observer.OnNext(new Exchange(request, reply, ErrorOf(reply), DateTimeOffset.UtcNow));
+                        observer.OnNext(new Exchange(request, reply, ErrorOf(reply)));
                         observer.OnCompleted();
                     });
                 }
@@ -212,7 +211,7 @@ namespace Sprig
                     var error = new ErrorInfo(ErrorCode.Timeout, $"no reply within {Timeout.TotalSeconds:0.###} s", null);
                     var made = Wire.Envelope(MessageKind.Error, operation, Name, new JObject { ["code"] = error.Code, ["message"] = error.Message });
                     made["id"] = id;
-                    observer.OnNext(new Exchange(request, new RawMessage(made), error, DateTimeOffset.UtcNow));
+                    observer.OnNext(new Exchange(request, new RawMessage(made), error));
                     observer.OnCompleted();
                 }, null, Timeout > TimeSpan.Zero ? Timeout : System.Threading.Timeout.InfiniteTimeSpan, System.Threading.Timeout.InfiniteTimeSpan);
                 return Disposable.Create(() => { timer.Dispose(); Take(id); });
@@ -247,7 +246,7 @@ namespace Sprig
             }
             var body = Wire.Envelope(MessageKind.Notification, channel, Name, payload);
             body["seq"] = n;
-            Tapped("out", body, DateTimeOffset.UtcNow);
+            Tapped("out", body);
             Send(body, null);
         }
 
@@ -320,7 +319,7 @@ namespace Sprig
             RawMessage reply;
             try { reply = new RawMessage(Wire.Parse(text)); }
             catch (JsonException) { return; }
-            if (reply.Name != "describe") Tapped("in", reply.Body, reply.ReceivedAt);
+            if (reply.Name != ManagedChannels.Describe) Tapped("in", reply.Body);
             var observer = reply.Id == null ? null : Take(reply.Id);
             observer?.OnNext(reply); // the request decides what an error reply means
         }
@@ -336,7 +335,7 @@ namespace Sprig
                 {
                     // The server re-sends retained values to each new subscriber; skip the ones already seen.
                     if (serverLifecycle != null && serverLifecycle.Seq == message.Seq && serverLifecycle.Source == message.Source) return;
-                    var restarted = serverLifecycle != null && (string)((JObject)serverLifecycle.Payload)["instance"] != (string)((JObject)message.Payload)["instance"];
+                    var restarted = serverLifecycle != null && (string)((JObject)serverLifecycle.Payload)["Instance"] != (string)((JObject)message.Payload)["Instance"];
                     serverLifecycle = message;
                     if (restarted) Verify(); // a restarted server may run another version
                     lastBeat = DateTime.UtcNow;
@@ -345,8 +344,6 @@ namespace Sprig
                 else if (message.Name == ManagedChannels.Heartbeat)
                 {
                     lastBeat = DateTime.UtcNow;
-                    offsets.Enqueue((message.ReceivedAt - message.Timestamp).TotalSeconds);
-                    while (offsets.Count > 30) offsets.Dequeue();
                     if (lost && serverLifecycle != null)
                     {
                         lost = false;
@@ -358,7 +355,7 @@ namespace Sprig
                     if (latest.TryGetValue(message.Name, out var last) && last.Seq == message.Seq && last.Source == message.Source) return;
                 }
                 CountGap(message);
-                Tapped("in", message.Body, message.ReceivedAt);
+                Tapped("in", message.Body);
                 Emit(message);
             }
         }
@@ -382,15 +379,6 @@ namespace Sprig
             events.OnNext(message);
         }
 
-        /// <summary>
-        /// Estimated local clock minus the server's, from heartbeat timestamps (it includes the shortest delivery delay
-        /// seen, so it is an upper bound). Null before the first heartbeat.
-        /// </summary>
-        public TimeSpan? ClockOffset
-        {
-            get { lock (eventsGate) return offsets.Count == 0 ? (TimeSpan?)null : TimeSpan.FromSeconds(offsets.Min()); }
-        }
-
         /// <summary>Watchdog tick: tells the server this client is alive, once per server heartbeat period.</summary>
         void KeepAlive()
         {
@@ -398,7 +386,7 @@ namespace Sprig
             lock (eventsGate)
             {
                 if (serverLifecycle == null || IsDisposed) return;
-                period = (double?)((JObject)serverLifecycle.Payload)["heartbeat_period_s"] ?? 0;
+                period = (double?)((JObject)serverLifecycle.Payload)["HeartbeatPeriodS"] ?? 0;
             }
             if (period <= 0 || DateTime.UtcNow < nextAlive) return;
             nextAlive = DateTime.UtcNow.AddSeconds(period);
@@ -413,12 +401,12 @@ namespace Sprig
             {
                 if (lost || serverLifecycle == null || IsDisposed) return;
                 var payload = (JObject)serverLifecycle.Payload;
-                var period = (double?)payload["heartbeat_period_s"] ?? 0;
-                if ((string)payload["state"] != "started" || period <= 0) return; // stopping on purpose is not lost
+                var period = (double?)payload["HeartbeatPeriodS"] ?? 0;
+                if ((string)payload["State"] != "started" || period <= 0) return; // stopping on purpose is not lost
                 if (DateTime.UtcNow - lastBeat <= TimeSpan.FromSeconds(MissedHeartbeats * period)) return;
                 lost = true;
                 var body = Wire.Envelope(MessageKind.Event, ManagedChannels.Lifecycle, Name,
-                    new Lifecycle { State = LifecycleState.Lost, Instance = (string)payload["instance"] ?? "", HeartbeatPeriodS = period });
+                    new Lifecycle { State = LifecycleState.Lost, Instance = (string)payload["Instance"] ?? "", HeartbeatPeriodS = period });
                 body["seq"] = serverLifecycle.Seq;
                 Emit(new RawMessage(body));
             }

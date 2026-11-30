@@ -1,6 +1,7 @@
 # Change Log
 
 ## 2026-11-30
+* **Names**: every spec name is PascalCase and goes on the wire as written; Python uses snake_case members and fields through `sprig.Model` aliases. Removed `received_at`, the clock offset and `expired` ([spec](concepts/spec.md), [messages](concepts/envelopes.md)).
 * **Name**: comrx is now sprig: PyPI `pysprig` (`import sprig`), NuGet `BFC.Sprig` and `BFC.Sprig.Bonsai`, spec key `sprig: 1`, `sprig.toml`; releases from `vX.Y.Z` / `vX.Y.Z-devW` tags with trusted publishing on both registries ([packaging](workflows/packaging.md)).
 * **bonsai.sgen**: found in the tool manifest or globally; when missing, `sprig generate` warns with install steps and still writes Python (`--check` fails); version other than 0.9.0 warns ([generation](codegen/generation.md)).
 * **YAML specs**: `protocol.yml` is the source; `sprig generate` and `sprig.load` share one template; default ports in the spec ([spec](concepts/spec.md), [generation](codegen/generation.md)).

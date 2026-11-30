@@ -905,7 +905,7 @@ requires-dist = [
     { name = "httpx", marker = "extra == 'http'", specifier = ">=0.27" },
     { name = "jinja2", specifier = ">=3.1" },
     { name = "jsonschema", specifier = ">=4.23" },
-    { name = "pydantic", specifier = ">=2.10" },
+    { name = "pydantic", specifier = ">=2.11" },
     { name = "pyyaml", specifier = ">=6" },
     { name = "pyzmq", specifier = ">=26" },
     { name = "uvicorn", marker = "extra == 'http'", specifier = ">=0.30" },

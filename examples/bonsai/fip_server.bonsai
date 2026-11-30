@@ -4,7 +4,7 @@
     <Nodes>
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="p1:CreateFipProtocolServer">
-          <p1:Name>fip</p1:Name>
+          <p1:Name>Fip</p1:Name>
           <p1:RpcAddress>tcp://*:6555</p1:RpcAddress>
           <p1:EventsAddress>tcp://*:6556</p1:EventsAddress>
           <p1:Timeout>PT10S</p1:Timeout>

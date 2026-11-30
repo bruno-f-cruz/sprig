@@ -29,9 +29,6 @@ namespace Sprig
         /// <summary>Who sent it: a server or client name.</summary>
         string Source { get; }
 
-        /// <summary>The receiver's clock when it arrived (for messages this process made, when they were made).</summary>
-        DateTimeOffset ReceivedAt { get; }
-
         object Payload { get; }
     }
 
@@ -55,7 +52,6 @@ namespace Sprig
             Id = (string)body["id"];
             Seq = (long?)body["seq"] ?? 0;
             Payload = body["payload"] ?? new JObject();
-            ReceivedAt = DateTimeOffset.UtcNow;
             Body = body;
         }
 
@@ -75,7 +71,6 @@ namespace Sprig
 
         public JToken Payload { get; }
         object IMessage.Payload => Payload;
-        public DateTimeOffset ReceivedAt { get; }
 
         internal RpcServer Server { get; set; }
         internal byte[] Identity { get; set; }
@@ -106,7 +101,6 @@ namespace Sprig
         public string Name => Raw.Name;
         public DateTimeOffset Timestamp => Raw.Timestamp;
         public string Source => Raw.Source;
-        public DateTimeOffset ReceivedAt => Raw.ReceivedAt;
         public T Payload { get; }
         object IMessage.Payload => Payload;
 
@@ -229,19 +223,17 @@ namespace Sprig
     /// <summary>One request sent by a client and what came back: the reply, or an error (reply or timeout).</summary>
     public sealed class Exchange
     {
-        internal Exchange(RawMessage request, RawMessage reply, ErrorInfo error, DateTimeOffset receivedAt)
+        internal Exchange(RawMessage request, RawMessage reply, ErrorInfo error)
         {
             Request = request;
             Reply = reply;
             Error = error;
-            ReceivedAt = receivedAt;
         }
 
         public RawMessage Request { get; }
         /// <summary>The reply or error reply; for a client-side timeout, an error message the client made.</summary>
         public RawMessage Reply { get; }
         public ErrorInfo Error { get; }
-        public DateTimeOffset ReceivedAt { get; }
     }
 
     /// <summary>An error reply, thrown by <c>Reply.RaiseFromError</c> (and <c>RpcClient.Request</c>).</summary>
@@ -269,8 +261,6 @@ namespace Sprig
         public const string InternalError = "internal_error";
         public const string Timeout = "timeout";
         public const string NoReply = "no_reply";
-        /// <summary>The request is older than the server's timeout: its caller has stopped waiting.</summary>
-        public const string Expired = "expired";
         /// <summary>The server stopped before answering.</summary>
         public const string ServerStopped = "server_stopped";
     }
@@ -278,10 +268,12 @@ namespace Sprig
     /// <summary>Names of the channels servers and clients manage themselves.</summary>
     public static class ManagedChannels
     {
-        public const string Heartbeat = "heartbeat";
-        public const string Lifecycle = "lifecycle";
+        public const string Heartbeat = "Heartbeat";
+        public const string Lifecycle = "Lifecycle";
         /// <summary>The notification idle clients send every heartbeat period. Internal: never a channel.</summary>
-        public const string Alive = "_alive";
+        public const string Alive = "_Alive";
+        /// <summary>The operation every server answers with its manifest.</summary>
+        public const string Describe = "Describe";
     }
 
     /// <summary>A client as a server last heard from it.</summary>
@@ -329,15 +321,15 @@ namespace Sprig
     /// <summary>The lifecycle channel every protocol carries. Servers and clients publish it themselves.</summary>
     public class Lifecycle
     {
-        [JsonProperty("state")]
+        [JsonProperty("State")]
         public LifecycleState State { get; set; }
 
         /// <summary>Unique per server run; a new value means the server restarted.</summary>
-        [JsonProperty("instance")]
+        [JsonProperty("Instance")]
         public string Instance { get; set; } = "";
 
         /// <summary>How often the server sends a heartbeat, in seconds; 0 for never.</summary>
-        [JsonProperty("heartbeat_period_s")]
+        [JsonProperty("HeartbeatPeriodS")]
         public double HeartbeatPeriodS { get; set; }
 
         public override string ToString() => $"Lifecycle {{ State = {State}, Instance = {Instance}, HeartbeatPeriodS = {HeartbeatPeriodS} }}";
@@ -346,10 +338,10 @@ namespace Sprig
     /// <summary>The heartbeat channel every protocol carries. The server re-sends the latest status every period.</summary>
     public class Heartbeat
     {
-        [JsonProperty("code")]
+        [JsonProperty("Code")]
         public HeartbeatCode Code { get; set; }
 
-        [JsonProperty("message")]
+        [JsonProperty("Message")]
         public string Message { get; set; } = "";
 
         public override string ToString() => $"Heartbeat {{ Code = {Code}, Message = {Message} }}";

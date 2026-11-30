@@ -22,8 +22,9 @@ import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from ..envelope import ErrorCode, Notification, Reply, dump, new_id, stamp
+from ..envelope import ErrorCode, Notification, Reply, dump, new_id
 from ..envelope import Request as RequestMessage
+from ..spec import DESCRIBE
 
 if t.TYPE_CHECKING:
     from ..server import Server
@@ -34,7 +35,6 @@ _STATUS = {
     ErrorCode.INTERNAL_ERROR: 500,
     ErrorCode.NO_REPLY: 500,
     ErrorCode.TIMEOUT: 504,
-    ErrorCode.EXPIRED: 408,
     ErrorCode.SERVER_STOPPED: 503,
 }
 
@@ -71,7 +71,7 @@ class HttpServerTransport:
                 source=request.headers.get("x-sprig-source", "http"),
                 payload=json.loads(body or b"{}"),
             )
-            task = asyncio.create_task(server.dispatch(stamp(dump(message))))
+            task = asyncio.create_task(server.dispatch(dump(message)))
             self._inflight.add(task)
             try:
                 reply = await task
@@ -109,7 +109,7 @@ class HttpServerTransport:
                 source=request.headers.get("x-sprig-source", "http"),
                 payload=await request.json(),
             )
-            await server.on_notification(stamp(dump(message)))
+            await server.on_notification(dump(message))
 
         return app
 
@@ -154,16 +154,16 @@ class HttpClientTransport:
         await self._http.aclose()
 
     async def request(self, envelope: dict[str, t.Any], timeout: float) -> dict[str, t.Any]:
-        if envelope["name"] == "describe":
+        if envelope["name"] == DESCRIBE:
             r = await self._http.get("/describe", timeout=timeout)
-            return dump(Reply[t.Any](name="describe", id=envelope["id"], source="http", payload=r.json()))
+            return dump(Reply[t.Any](name=DESCRIBE, id=envelope["id"], source="http", payload=r.json()))
         r = await self._http.post(
             f"/rpc/{envelope['name']}",
             json=envelope["payload"],
             headers={"x-sprig-id": envelope["id"], "x-sprig-source": envelope["source"]},
             timeout=timeout,
         )
-        return stamp(t.cast(dict[str, t.Any], r.json()))
+        return t.cast(dict[str, t.Any], r.json())
 
     async def notify(self, envelope: dict[str, t.Any]) -> None:
         r = await self._http.post(
@@ -177,4 +177,4 @@ class HttpClientTransport:
         async with self._http.stream("GET", f"/events/{channel}") as r:
             async for line in r.aiter_lines():
                 if line.startswith("data: "):
-                    yield stamp(json.loads(line[6:]))
+                    yield json.loads(line[6:])

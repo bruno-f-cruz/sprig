@@ -42,8 +42,8 @@ The server or client is always the last input. `Parse`, `Reply`, `Request` and `
 | Two `Parse` for one operation on one server; a second endpoint reaching an operator | error when started |
 | Request violates the spec's schema | `invalid_params` with each problem's path; invalid notifications dropped |
 | Inside throws / completes empty / too slow | declared error or `internal_error` / `no_reply` / `timeout` |
-| Request older than the timeout; workflow stops while it runs | `expired`; `server_stopped` |
-| No `Parse` for an operation | `method_not_found`; `handled: false` in `describe` |
+| Workflow stops while a request runs | `server_stopped` |
+| No `Parse` for an operation | `method_not_found`; `handled: false` in `Describe` |
 | Client connects to another protocol or major version | the client faults; its streams and requests fail with both versions named |
 
 `dotnet/tests/Sprig.Tests` asserts each.

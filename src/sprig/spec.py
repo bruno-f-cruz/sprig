@@ -22,11 +22,12 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationError, field_validator
 
 SPEC_FORMAT = 1
-RESERVED_NAMES = frozenset({"describe", "heartbeat", "lifecycle"})
+DESCRIBE, HEARTBEAT, LIFECYCLE = "Describe", "Heartbeat", "Lifecycle"
+ALIVE = "_Alive"  # internal notification: client liveness; never declared, never recorded
+RESERVED_NAMES = frozenset({DESCRIBE, HEARTBEAT, LIFECYCLE})
 
-_SNAKE = re.compile(r"^[a-z][a-z0-9_]*$")
 _PASCAL = re.compile(r"^[A-Z][A-Za-z0-9]*$")
-_IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_NAME = re.compile(r"^[A-Z][a-z0-9]*(?:[A-Z][a-z0-9]*)*$")  # no runs of capitals: converts to snake_case and back
 _SEMVER = re.compile(r"^\d+\.\d+\.\d+([-+][0-9A-Za-z.-]+)?$")
 
 # The JSON Schema subset generated code understands, per schema object.
@@ -112,8 +113,8 @@ class Spec(BaseModel):
     # -- derived ---------------------------------------------------------------------------------------------
     @property
     def class_name(self) -> str:
-        """The generated protocol class: ``fip`` -> ``FipProtocol``."""
-        return pascal_case(self.protocol) + "Protocol"
+        """The generated protocol class: ``Fip`` -> ``FipProtocol``."""
+        return self.protocol + "Protocol"
 
     @property
     def user_types(self) -> dict[str, dict[str, t.Any]]:
@@ -155,33 +156,33 @@ BUILTIN_TYPES: dict[str, dict[str, t.Any]] = {
     "Heartbeat": {
         "type": "object",
         "properties": {
-            "code": {"$ref": "#/$defs/HeartbeatCode", "default": 0},
-            "message": {"type": "string", "default": ""},
+            "Code": {"$ref": "#/$defs/HeartbeatCode", "default": 0},
+            "Message": {"type": "string", "default": ""},
         },
     },
     "LifecycleState": {"type": "string", "enum": ["started", "stopping", "lost"]},
     "Lifecycle": {
         "type": "object",
         "properties": {
-            "state": {"$ref": "#/$defs/LifecycleState"},
-            "instance": {
+            "State": {"$ref": "#/$defs/LifecycleState"},
+            "Instance": {
                 "type": "string",
                 "description": "Unique per server run; a new value means the server restarted",
             },
-            "heartbeat_period_s": {
+            "HeartbeatPeriodS": {
                 "type": "number",
                 "description": "How often the server sends a heartbeat; 0 for never",
             },
         },
-        "required": ["state", "instance", "heartbeat_period_s"],
+        "required": ["State", "Instance", "HeartbeatPeriodS"],
     },
 }
 
 BASE_CHANNELS: dict[str, ChannelSpec] = {
-    "heartbeat": ChannelSpec(
+    HEARTBEAT: ChannelSpec(
         payload="Heartbeat", retain_last=True, description="Health code and message, re-sent every heartbeat period"
     ),
-    "lifecycle": ChannelSpec(
+    LIFECYCLE: ChannelSpec(
         payload="Lifecycle",
         retain_last=True,
         description="Server started or stopping; clients add 'lost' when heartbeats stop",
@@ -192,9 +193,21 @@ BASE_CHANNELS: dict[str, ChannelSpec] = {
 # -- names ---------------------------------------------------------------------------------------------------
 
 
+def snake_case(name: str) -> str:
+    """A spec name in a Python identifier's form: ``FrameRateHz`` -> ``frame_rate_hz``, ``Led2Power`` -> ``led2_power``."""
+    return re.sub(r"(?<!^)(?=[A-Z])", "_", name).lower()
+
+
 def pascal_case(name: str) -> str:
-    """``frame_rate`` and ``FRAME_RATE`` -> ``FrameRate``."""
-    return "".join(part[:1].upper() + part[1:].lower() for part in re.split(r"[_\-]", name) if part)
+    """The inverse of ``snake_case``: ``frame_rate_hz`` -> ``FrameRateHz``."""
+    return "".join(part[:1].upper() + part[1:] for part in name.split("_") if part)
+
+
+def _name_problem(name: str) -> str | None:
+    if _NAME.match(name) and not re.search(r"[A-Z]{2}", name):
+        return None
+    hint = f"; try '{pascal_case(name.lower())}'" if re.match(r"^[A-Za-z][A-Za-z0-9_]*$", name) else ""
+    return f"'{name}' must be PascalCase, with acronyms written as words (HttpPort, not HTTPPort){hint}"
 
 
 # -- loading -------------------------------------------------------------------------------------------------
@@ -361,8 +374,8 @@ def _normalize_inline(schema: t.Any) -> t.Any:
 
 
 def _check(spec: Spec, lines: _Lines) -> None:
-    if not _SNAKE.match(spec.protocol):
-        raise lines.error(["protocol"], f"'{spec.protocol}' must be snake_case (lowercase letters, digits, _)")
+    if problem := _name_problem(spec.protocol):
+        raise lines.error(["protocol"], problem)
     if not _SEMVER.match(spec.version):
         raise lines.error(["version"], f"'{spec.version}' is not a semantic version like 1.2.0")
     for key, port in (
@@ -385,8 +398,8 @@ def _check(spec: Spec, lines: _Lines) -> None:
         for name in members:
             if name in BASE_CHANNELS and kind == "channels":
                 continue
-            if not _SNAKE.match(name):
-                raise lines.error([kind, name], f"'{name}' must be snake_case")
+            if problem := _name_problem(name):
+                raise lines.error([kind, name], problem)
             if name in RESERVED_NAMES:
                 raise lines.error([kind, name], f"'{name}' is reserved")
             if name in seen:
@@ -432,8 +445,12 @@ def _check_schema(spec: Spec, schema: t.Any, path: list[str | int], lines: _Line
         if not top:
             raise lines.error(path, "inline objects are not supported: declare the object under types and $ref it")
         for prop, sub in schema["properties"].items():
-            if not _IDENTIFIER.match(prop) or keyword.iskeyword(prop):
-                raise lines.error([*path, "properties", prop], f"'{prop}' is not a valid field name")
+            if problem := _name_problem(prop):
+                raise lines.error([*path, "properties", prop], problem)
+            if keyword.iskeyword(snake_case(prop)):
+                raise lines.error(
+                    [*path, "properties", prop], f"'{prop}' becomes the Python keyword '{snake_case(prop)}'"
+                )
             _check_schema(spec, sub, [*path, "properties", prop], lines)
         for req in schema.get("required", []):
             if req not in schema["properties"]:

@@ -8,7 +8,7 @@ from functools import cache
 
 import jinja2
 
-from ..spec import BASE_CHANNELS, BUILTIN_TYPES, Direction, Spec, pascal_case, spec_text
+from ..spec import BASE_CHANNELS, BUILTIN_TYPES, Direction, Spec, snake_case, spec_text
 from . import python
 
 TEMPLATES = jinja2.PackageLoader("sprig.codegen", "templates")
@@ -53,7 +53,7 @@ def environment() -> jinja2.Environment:
 
 def _user_members(spec: Spec, kind: str) -> list[tuple[str, t.Any]]:
     members = spec.operations if kind == "operations" else spec.channels
-    return [(n, m) for n, m in members.items() if n not in BASE_CHANNELS]
+    return [(snake_case(n), m) for n, m in members.items() if n not in BASE_CHANNELS]
 
 
 def render_python(spec: Spec, source: str) -> str:
@@ -83,7 +83,7 @@ def render_bonsai(spec: Spec, namespace: str, source: str) -> str:
     operations = [
         {
             "name": name,
-            "member": pascal_case(name),
+            "member": name,
             "request": cs_type(spec, op.request),
             "reply": cs_type(spec, op.reply),
             "errors": [cs_type(spec, e) for e in op.errors],
@@ -93,7 +93,7 @@ def render_bonsai(spec: Spec, namespace: str, source: str) -> str:
     channels = [
         {
             "name": name,
-            "member": pascal_case(name),
+            "member": name,
             "payload": cs_type(spec, ch.payload),
             "server_to_client": "true" if ch.direction is Direction.SERVER_TO_CLIENT else "false",
             "retain_last": "true" if ch.retain_last else "false",

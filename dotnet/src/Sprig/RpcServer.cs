@@ -19,7 +19,7 @@ namespace Sprig
     /// ZeroMQ server for one protocol. Requests and notifications arrive on a ROUTER socket;
     /// events leave on an XPUB socket so retained values can be re-sent when a client subscribes.
     /// All socket I/O runs on one NetMQ poller thread; other threads hand it messages through queues.
-    /// Every request gets exactly one response: a reply, an error, a timeout, method_not_found, expired,
+    /// Every request gets exactly one response: a reply, an error, a timeout, method_not_found,
     /// or server_stopped. Without user code it also announces <c>lifecycle</c> started/stopping and re-sends
     /// the heartbeat status every <see cref="HeartbeatPeriod"/>.
     /// Generated code derives one class per protocol (e.g. <c>FipProtocolServer</c>).
@@ -55,7 +55,7 @@ namespace Sprig
         Heartbeat status = new Heartbeat();
 
         /// <summary>Every message sent ("out") or received ("in"), for recorders.</summary>
-        internal event Action<string, JObject, DateTimeOffset> Tap;
+        internal event Action<string, JObject> Tap;
 
         /// <summary>The latest event of each retained channel, as on the wire (a recorder starts from them).</summary>
         internal List<JObject> RetainedEvents()
@@ -63,9 +63,9 @@ namespace Sprig
             lock (gate) return retained.Values.Select(m => Wire.Parse(m.Last.ConvertToString(Encoding.UTF8))).ToList();
         }
 
-        void Tapped(string direction, JObject message, DateTimeOffset at)
+        void Tapped(string direction, JObject message)
         {
-            try { Tap?.Invoke(direction, message, at); }
+            try { Tap?.Invoke(direction, message); }
             catch (Exception e) { Trace.TraceError($"{Name}: recorder failed: {e.Message}"); }
         }
         int disposed;
@@ -243,7 +243,7 @@ namespace Sprig
                 seq[channel] = ++n;
                 var evt = Wire.Envelope(MessageKind.Event, channel, Name, payload);
                 evt["seq"] = n;
-                Tapped("out", evt, DateTimeOffset.UtcNow);
+                Tapped("out", evt);
                 var message = new NetMQMessage();
                 message.Append(channel, Encoding.UTF8);
                 message.Append(evt.ToString(Formatting.None), Encoding.UTF8);
@@ -294,9 +294,9 @@ namespace Sprig
             }
             message.Server = this;
             message.Identity = identity;
-            if (!string.IsNullOrEmpty(message.Source)) lock (gate) lastSeen[message.Source] = message.ReceivedAt;
+            if (!string.IsNullOrEmpty(message.Source)) lock (gate) lastSeen[message.Source] = DateTimeOffset.UtcNow;
             if (message.Kind == MessageKind.Notification && message.Name == ManagedChannels.Alive) return; // a sign of life, nothing more
-            Tapped("in", message.Body, message.ReceivedAt);
+            Tapped("in", message.Body);
 
             if (message.Kind == MessageKind.Notification)
             {
@@ -309,22 +309,18 @@ namespace Sprig
             }
             if (message.Kind != MessageKind.Request) return;
 
-            if (message.Name == "describe")
+            if (message.Name == ManagedChannels.Describe)
             {
                 rpcOut.Enqueue(Response(identity, message.Id, message.Name, MessageKind.Reply, Describe()));
                 return;
             }
             JObject refusal = null;
-            var age = DateTimeOffset.UtcNow - message.Timestamp;
             lock (gate)
             {
                 if (!operations.Contains(message.Name))
                     refusal = Error(ErrorCode.MethodNotFound, $"no operation '{message.Name}'");
                 else if (!claimed.Contains(message.Name))
                     refusal = Error(ErrorCode.MethodNotFound, $"'{message.Name}' is not handled by the running workflow");
-                else if (Timeout > TimeSpan.Zero && message.Timestamp != DateTimeOffset.MinValue && age > Timeout)
-                    // Queued while the server was unreachable; the caller has given up, so do not act on it.
-                    refusal = Error(ErrorCode.Expired, $"request is {age.TotalSeconds:0.0} s old; timeout is {Timeout.TotalSeconds:0.###} s");
                 else if (validator.Validate(message.Payload, requestTypes[message.Name]) is var problems && problems.Count > 0)
                     refusal = Error(ErrorCode.InvalidParams, $"{message.Name}({requestTypes[message.Name]}): {string.Join("; ", problems)}");
                 else
@@ -379,7 +375,7 @@ namespace Sprig
         {
             var body = Wire.Envelope(kind, name, Name, payload);
             body["id"] = id;
-            Tapped("out", body, DateTimeOffset.UtcNow);
+            Tapped("out", body);
             var message = new NetMQMessage();
             message.Append(identity);
             message.Append(body.ToString(Formatting.None), Encoding.UTF8);

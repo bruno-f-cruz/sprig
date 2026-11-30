@@ -20,26 +20,26 @@ Transports: ZeroMQ (Python and Bonsai) and HTTP with server-sent events (Python)
 ```yaml
 # protocol.yml
 sprig: 1
-protocol: fip
+protocol: Fip
 version: 0.3.0
 endpoints:
   zmq: {rpc: 6555, events: 6556}       # default ports for servers and clients
 
 operations:
-  start: {request: StartRequest, reply: StartReply, errors: [AlreadyRunning]}
-  stop: {request: Empty, reply: StopReply, errors: [NotRunning]}
+  Start: {request: StartRequest, reply: StartReply, errors: [AlreadyRunning]}
+  Stop: {request: Empty, reply: StopReply, errors: [NotRunning]}
 
 channels:
-  frames: {payload: FrameStats}
-  led_power: {payload: LedPower, direction: client_to_server}
+  Frames: {payload: FrameStats}
+  LedPower: {payload: LedPower, direction: client_to_server}
 
-types:                                  # JSON Schema; `type: object` is implied
+types:                                  # JSON Schema; `type: object` is implied; every name is PascalCase
   StartRequest:
     properties:
-      frame_rate_hz: {type: number, default: 20.0, exclusiveMinimum: 0, maximum: 100}
+      FrameRateHz: {type: number, default: 20.0, exclusiveMinimum: 0, maximum: 100}
   StartReply:
-    properties: {session_id: {type: string}}
-    required: [session_id]
+    properties: {SessionId: {type: string}}
+    required: [SessionId]
   # ...
 ```
 
@@ -95,10 +95,10 @@ async with await connect("zmq://rig", FipProtocol) as fip:
         print(reply.error.code)
     session = reply.raise_from_error().session_id        # or raise RemoteError
     async for event in fip.listen(FipProtocol.frames):
-        print(event.seq, event.timestamp, event.received_at, event.payload.fps)
+        print(event.seq, event.timestamp, event.payload.fps)
 ```
 
-Handlers, payloads and replies are typed for mypy/pyright. A client without the generated code uses `client.module`, built from the server's manifest.
+Handlers, payloads and replies are typed for mypy/pyright. Python names are snake_case (`frame_rate_hz`, `FipProtocol.led_power`); the wire carries the spec's PascalCase names (`FrameRateHz`, `LedPower`). A client without the generated code uses `client.module`, built from the server's manifest.
 
 ## Bonsai
 
@@ -115,10 +115,10 @@ SubscribeSubject (Fip) -> Record (Path = D:\sessions)
 
 ## Built in, on both sides
 
-- `lifecycle` started/stopping from servers, `lost` from clients after 3 missed heartbeats; heartbeat status re-sent every period.
-- Every request gets exactly one response; `expired` for requests older than the timeout, `server_stopped` when a server stops first; clients never queue for an absent server.
+- `Lifecycle` started/stopping from servers, `lost` from clients after 3 missed heartbeats; heartbeat status re-sent every period.
+- Every request gets exactly one response; `server_stopped` when a server stops first; clients never queue for an absent server.
 - Servers check requests against the spec's schemas; clients check the server's protocol and major version.
-- `received_at` on every message, a clock-offset estimate, an internal table of live clients.
+- An internal table of live clients.
 - Recordings: `protocol.yml`, `session.json`, `rpc.jsonl`, one JSONL file per channel; `sprig.open_recording(path)` reads them typed from their own spec, from Python or Bonsai.
 
 ## Repository

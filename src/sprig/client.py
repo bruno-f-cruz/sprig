@@ -12,13 +12,11 @@ Values are checked against the manifest's JSON Schema before sending.
 from __future__ import annotations
 
 import asyncio
-import collections
 import contextlib
 import logging
 import types
 import typing as t
 from collections import defaultdict
-from datetime import datetime
 from urllib.parse import urlparse
 
 import jsonschema
@@ -37,14 +35,12 @@ from .envelope import (
     dump,
     new_id,
     parse_message,
-    utcnow,
 )
 
 __all__ = ["Client", "ParamsError", "RemoteError", "Subscription", "connect"]
 from .loader import load
 from .protocol import Channel, Direction, Protocol, Rpc
-from .server import ALIVE
-from .spec import Spec, load_spec
+from .spec import ALIVE, DESCRIBE, HEARTBEAT, LIFECYCLE, Spec, load_spec
 from .transports.zmq import ZmqClientTransport
 
 logger = logging.getLogger(__name__)
@@ -140,7 +136,6 @@ class _Monitor:
         self._last_beat = 0.0
         self.lost = False
         self._tasks: list[asyncio.Task[None]] = []
-        self._offsets: collections.deque[float] = collections.deque(maxlen=30)
 
     def start(self) -> None:
         self._tasks = [
@@ -185,7 +180,7 @@ class _Monitor:
         return asyncio.get_running_loop().time()
 
     async def _watch_lifecycle(self) -> None:
-        async for event in self._client._transport.events("lifecycle"):
+        async for event in self._client._transport.events(LIFECYCLE):
             last = self._server_latest
             if last is not None and (last["source"], last["seq"]) == (event["source"], event["seq"]):
                 continue  # retained value re-sent on reconnect
@@ -194,15 +189,10 @@ class _Monitor:
             self.lost = False
             self._emit(event)
 
-    @property
-    def clock_offset(self) -> float | None:
-        """Local clock minus the server's, plus the shortest delivery delay seen, in seconds (None before a heartbeat)."""
-        return min(self._offsets) if self._offsets else None
-
     def _period(self) -> float:
         """The server's heartbeat period; a short poll until its lifecycle says it (or if it sends none)."""
         server = self._server_latest
-        period = float(server["payload"]["heartbeat_period_s"]) if server else 0.0
+        period = float(server["payload"]["HeartbeatPeriodS"]) if server else 0.0
         return period if period > 0 else 0.25
 
     async def _keepalive(self) -> None:
@@ -215,12 +205,8 @@ class _Monitor:
                 await asyncio.wait_for(self._client._transport.notify(dump(note)), self._period())
 
     async def _watch_heartbeat(self) -> None:
-        async for event in self._client._transport.events("heartbeat"):
+        async for _event in self._client._transport.events(HEARTBEAT):
             self._last_beat = self._now()
-            sent, received = event.get("timestamp"), event.get("received_at")
-            if sent and received:
-                delta = datetime.fromisoformat(received) - datetime.fromisoformat(sent)
-                self._offsets.append(delta.total_seconds())
             if self.lost and self._server_latest is not None:
                 self.lost = False
                 self._emit(self._server_latest)  # the same instance is back
@@ -228,21 +214,21 @@ class _Monitor:
     async def _watchdog(self) -> None:
         while True:
             server = self._server_latest
-            period = float(server["payload"]["heartbeat_period_s"]) if server else 0.0
+            period = float(server["payload"]["HeartbeatPeriodS"]) if server else 0.0
             await asyncio.sleep(period / 2 if period > 0 else 0.5)
             if server is None or period <= 0 or self.lost:
                 continue
-            if server["payload"]["state"] != "started":
+            if server["payload"]["State"] != "started":
                 continue  # stopping on purpose is not lost
             if self._now() - self._last_beat > self._misses * period:
                 self.lost = True
                 self._emit(
                     dump(
                         Event[t.Any](
-                            name="lifecycle",
+                            name=LIFECYCLE,
                             seq=server["seq"],
                             source=self._client.name,
-                            payload={**server["payload"], "state": "lost"},
+                            payload={**server["payload"], "State": "lost"},
                         )
                     )
                 )
@@ -257,7 +243,7 @@ class Client:
         self.protocol = protocol
         self.timeout = timeout
         self.name = name
-        managed = "lifecycle" in manifest.channels and "heartbeat" in manifest.channels
+        managed = LIFECYCLE in manifest.channels and HEARTBEAT in manifest.channels
         self._monitor: _Monitor | None = _Monitor(self) if managed else None
         self._validator = _Validator(manifest)
         self._seq: dict[str, int] = defaultdict(int)
@@ -298,12 +284,7 @@ class Client:
             )
         else:
             typed = Reply[operation.reply].model_validate(dump(raw))  # type: ignore[name-defined]
-        typed.error, typed.request, typed.received_at, typed.declared = (
-            raw.error,
-            raw.request,
-            raw.received_at,
-            raw.declared,
-        )
+        typed.error, typed.request, typed.declared = raw.error, raw.request, raw.declared
         return t.cast(Reply[TRep], typed)
 
     def listen(self, channel: Channel[TPay]) -> Subscription[Event[TPay]]:
@@ -313,7 +294,7 @@ class Client:
         """
         self._check_channel(channel, Direction.SERVER_TO_CLIENT)
         model = Event[channel.payload]  # type: ignore[name-defined]
-        if channel.name == "lifecycle" and self._monitor is not None:
+        if channel.name == LIFECYCLE and self._monitor is not None:
             return Subscription(self._monitor.listen(), model.model_validate, dedupe=False)
         return Subscription(self._transport.events(channel.name), model.model_validate)
 
@@ -322,13 +303,7 @@ class Client:
         """True while the server's heartbeat arrives; False once lost or stopping; None before it is first seen."""
         if self._monitor is None or self._monitor.latest is None:
             return None
-        return bool(self._monitor.latest["payload"]["state"] == "started")
-
-    @property
-    def clock_offset(self) -> float | None:
-        """Estimated local clock minus the server's clock, in seconds, from heartbeat timestamps (it includes the
-        shortest delivery delay seen, so it is an upper bound). None before the first heartbeat."""
-        return self._monitor.clock_offset if self._monitor is not None else None
+        return bool(self._monitor.latest["payload"]["State"] == "started")
 
     @property
     def lifecycle(self) -> Lifecycle | None:
@@ -358,12 +333,9 @@ class Client:
             raw = await self._transport.request(dump(request), self.timeout)
         except TimeoutError:
             info = ErrorInfo(code=ErrorCode.TIMEOUT, message=f"no reply within {self.timeout} s")
-            return Reply[t.Any](
-                name=name, id=request.id, source=self.name, error=info, request=request, received_at=utcnow()
-            )
+            return Reply[t.Any](name=name, id=request.id, source=self.name, error=info, request=request)
         self._tapped("in", raw)
         message = parse_message(raw)
-        received_at = message.received_at or utcnow()
         if isinstance(message, ErrorReply):
             info = message.payload
             model = errors.get(info.code) if info.code in spec.errors else None
@@ -374,15 +346,12 @@ class Client:
                 source=message.source,
                 error=info,
                 request=request,
-                received_at=received_at,
                 declared=model.model_validate(info.data or {}) if model else None,
             )
         if not isinstance(message, Reply):
             info = ErrorInfo(code=ErrorCode.INTERNAL_ERROR, message=f"expected a reply, got {message.kind}")
-            return Reply[t.Any](
-                name=name, id=request.id, source=self.name, error=info, request=request, received_at=received_at
-            )
-        message.request, message.received_at = request, received_at
+            return Reply[t.Any](name=name, id=request.id, source=self.name, error=info, request=request)
+        message.request = request
         return message
 
     async def _notify(self, name: str, payload: dict[str, t.Any]) -> None:
@@ -433,7 +402,7 @@ async def connect(
     name = name or f"client-{new_id()[:6]}"
     await transport.open()
     try:
-        request = Request[t.Any](name="describe", source=name, payload={})
+        request = Request[t.Any](name=DESCRIBE, source=name, payload={})
         reply = parse_message(await transport.request(dump(request), timeout))
         manifest = load_spec(reply.payload, name=f"{url} manifest")
     except BaseException:

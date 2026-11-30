@@ -19,15 +19,15 @@ timestamp: 2026-11-30T00:00:00Z
 | `seq` | event, notification | per-channel counter |
 | `payload` | all | the model; for `error`: `{code, message, data}` |
 
-The payload type follows from `(kind, name)` through the [spec](spec.md). `name: "describe"` returns the manifest. `_alive` is an internal notification (client liveness).
+The payload type follows from `(kind, name)` through the [spec](spec.md). `name: "Describe"` returns the manifest. `_Alive` is an internal notification (client liveness). Header and error fields are lowercase; payload fields carry the spec's PascalCase names.
 
-Not on the wire: `received_at` (the receiver's clock, stamped by the transport on arrival) on every message; on client replies also `request`, `error`, `declared`.
+Not on the wire: on client replies, `request`, `error`, `declared`.
 
 ## Types
 
 | Python | C# |
 |---|---|
-| `Message[P]` (root, `received_at`) | `IMessage` (`ReceivedAt`) |
+| `Message[P]` (root) | `IMessage` |
 | `Request[P]` | `<Operation>Call : RpcCall<TReq, TRep>` (server side) |
 | `Reply[P]` (`request`, `error`, `ok`, `raise_from_error()`) | `Reply<T>` (`Request`, `Error`, `Ok`, `RaiseFromError()`) (client side) |
 | `ErrorInfo` (`code`, `message`, `data`, `as_(Model)`) | `ErrorInfo` (`Code`, `Message`, `Data`, `As<T>()`) |
@@ -38,12 +38,12 @@ Errors are values on clients: an error reply or a client-side timeout is a reply
 
 ## Error codes
 
-`method_not_found`, `invalid_params`, `internal_error`, `timeout`, `no_reply`, `expired` (older than the server's timeout), `server_stopped` (the server stopped first), or the declared error's type name (e.g. `AlreadyRunning`), whose `data` is the error model.
+`method_not_found`, `invalid_params`, `internal_error`, `timeout`, `no_reply`, `server_stopped` (the server stopped first), or the declared error's type name (e.g. `AlreadyRunning`), whose `data` is the error model.
 
 Framing per transport: [ZeroMQ](../transports/zmq.md), [HTTP](../transports/http.md).
 
 # Examples
 ```json
-{"kind": "event", "name": "frames", "seq": 1204, "source": "fip",
- "timestamp": "2026-11-29T10:02:14.510Z", "payload": {"fps": 29.9, "frames_acquired": 1204}}
+{"kind": "event", "name": "Frames", "seq": 1204, "source": "Fip",
+ "timestamp": "2026-11-29T10:02:14.510Z", "payload": {"Fps": 29.9, "FramesAcquired": 1204}}
 ```

@@ -4,7 +4,7 @@
     <Nodes>
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="p1:CreateBehaviorProtocolClient">
-          <p1:Name>behavior</p1:Name>
+          <p1:Name>Behavior</p1:Name>
           <p1:RpcAddress>tcp://localhost:7555</p1:RpcAddress>
           <p1:EventsAddress>tcp://localhost:7556</p1:EventsAddress>
           <p1:Timeout>PT10S</p1:Timeout>

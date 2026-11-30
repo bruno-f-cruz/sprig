@@ -49,7 +49,7 @@ namespace Examples.Fip
         /// <summary>
         /// Camera frame rate
         /// </summary>
-        [Newtonsoft.Json.JsonPropertyAttribute("frame_rate_hz")]
+        [Newtonsoft.Json.JsonPropertyAttribute("FrameRateHz")]
         [System.ComponentModel.DescriptionAttribute("Camera frame rate")]
         public double FrameRateHz
         {
@@ -111,7 +111,7 @@ namespace Examples.Fip
             _sessionId = other._sessionId;
         }
     
-        [Newtonsoft.Json.JsonPropertyAttribute("session_id", Required=Newtonsoft.Json.Required.Always)]
+        [Newtonsoft.Json.JsonPropertyAttribute("SessionId", Required=Newtonsoft.Json.Required.Always)]
         public string SessionId
         {
             get
@@ -172,7 +172,7 @@ namespace Examples.Fip
             _framesAcquired = other._framesAcquired;
         }
     
-        [Newtonsoft.Json.JsonPropertyAttribute("frames_acquired", Required=Newtonsoft.Json.Required.Always)]
+        [Newtonsoft.Json.JsonPropertyAttribute("FramesAcquired", Required=Newtonsoft.Json.Required.Always)]
         public int FramesAcquired
         {
             get
@@ -233,7 +233,7 @@ namespace Examples.Fip
             _sessionId = other._sessionId;
         }
     
-        [Newtonsoft.Json.JsonPropertyAttribute("session_id", Required=Newtonsoft.Json.Required.Always)]
+        [Newtonsoft.Json.JsonPropertyAttribute("SessionId", Required=Newtonsoft.Json.Required.Always)]
         public string SessionId
         {
             get
@@ -343,7 +343,7 @@ namespace Examples.Fip
             _durationS = other._durationS;
         }
     
-        [Newtonsoft.Json.JsonPropertyAttribute("led")]
+        [Newtonsoft.Json.JsonPropertyAttribute("Led")]
         public Led Led
         {
             get
@@ -359,7 +359,7 @@ namespace Examples.Fip
         /// <summary>
         /// How long to average
         /// </summary>
-        [Newtonsoft.Json.JsonPropertyAttribute("duration_s")]
+        [Newtonsoft.Json.JsonPropertyAttribute("DurationS")]
         [System.ComponentModel.DescriptionAttribute("How long to average")]
         public double DurationS
         {
@@ -428,7 +428,7 @@ namespace Examples.Fip
             _meanCounts = other._meanCounts;
         }
     
-        [Newtonsoft.Json.JsonPropertyAttribute("led", Required=Newtonsoft.Json.Required.Always)]
+        [Newtonsoft.Json.JsonPropertyAttribute("Led", Required=Newtonsoft.Json.Required.Always)]
         public Led Led
         {
             get
@@ -441,7 +441,7 @@ namespace Examples.Fip
             }
         }
     
-        [Newtonsoft.Json.JsonPropertyAttribute("duration_s", Required=Newtonsoft.Json.Required.Always)]
+        [Newtonsoft.Json.JsonPropertyAttribute("DurationS", Required=Newtonsoft.Json.Required.Always)]
         public double DurationS
         {
             get
@@ -454,7 +454,7 @@ namespace Examples.Fip
             }
         }
     
-        [Newtonsoft.Json.JsonPropertyAttribute("mean_counts", Required=Newtonsoft.Json.Required.Always)]
+        [Newtonsoft.Json.JsonPropertyAttribute("MeanCounts", Required=Newtonsoft.Json.Required.Always)]
         public double MeanCounts
         {
             get
@@ -520,7 +520,7 @@ namespace Examples.Fip
             _framesAcquired = other._framesAcquired;
         }
     
-        [Newtonsoft.Json.JsonPropertyAttribute("fps", Required=Newtonsoft.Json.Required.Always)]
+        [Newtonsoft.Json.JsonPropertyAttribute("Fps", Required=Newtonsoft.Json.Required.Always)]
         public double Fps
         {
             get
@@ -533,7 +533,7 @@ namespace Examples.Fip
             }
         }
     
-        [Newtonsoft.Json.JsonPropertyAttribute("frames_acquired", Required=Newtonsoft.Json.Required.Always)]
+        [Newtonsoft.Json.JsonPropertyAttribute("FramesAcquired", Required=Newtonsoft.Json.Required.Always)]
         public int FramesAcquired
         {
             get
@@ -595,7 +595,7 @@ namespace Examples.Fip
             _running = other._running;
         }
     
-        [Newtonsoft.Json.JsonPropertyAttribute("running", Required=Newtonsoft.Json.Required.Always)]
+        [Newtonsoft.Json.JsonPropertyAttribute("Running", Required=Newtonsoft.Json.Required.Always)]
         public bool Running
         {
             get
@@ -659,7 +659,7 @@ namespace Examples.Fip
             _powerPercent = other._powerPercent;
         }
     
-        [Newtonsoft.Json.JsonPropertyAttribute("led", Required=Newtonsoft.Json.Required.Always)]
+        [Newtonsoft.Json.JsonPropertyAttribute("Led", Required=Newtonsoft.Json.Required.Always)]
         public Led Led
         {
             get
@@ -672,7 +672,7 @@ namespace Examples.Fip
             }
         }
     
-        [Newtonsoft.Json.JsonPropertyAttribute("power_percent", Required=Newtonsoft.Json.Required.Always)]
+        [Newtonsoft.Json.JsonPropertyAttribute("PowerPercent", Required=Newtonsoft.Json.Required.Always)]
         public double PowerPercent
         {
             get

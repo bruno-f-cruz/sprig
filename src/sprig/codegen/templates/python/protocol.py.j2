@@ -7,9 +7,9 @@ import enum  # noqa: F401
 import typing as t  # noqa: F401
 from datetime import datetime  # noqa: F401
 
-from pydantic import BaseModel, Field  # noqa: F401
+from pydantic import Field  # noqa: F401
 
-from sprig import BaseProtocol, Bytes, Channel, Direction, Rpc, channel, rpc  # noqa: F401
+from sprig import BaseProtocol, Bytes, Channel, Direction, Model, Rpc, channel, rpc  # noqa: F401
 {%- if module.imports %}
 from sprig import {{ module.imports | join(", ") }}
 {%- endif %}
@@ -28,7 +28,7 @@ class {{ e.name }}({{ e.base }}):
 {% endfor %}
 {%- for m in module.models %}
 
-class {{ m.name }}(BaseModel):
+class {{ m.name }}(Model):
 {%- if m.description %}
     """{{ m.description | docstring }}"""
 {%- endif %}

@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import enum
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
-from .protocol import Channel, Protocol, channel
+from .protocol import Channel, Model, Protocol, channel
+from .spec import LIFECYCLE
 
 
 class HeartbeatCode(enum.IntEnum):
@@ -16,7 +17,7 @@ class HeartbeatCode(enum.IntEnum):
     CRITICAL = 3
 
 
-class Heartbeat(BaseModel):
+class Heartbeat(Model):
     code: HeartbeatCode = HeartbeatCode.OK
     message: str = ""
 
@@ -27,7 +28,7 @@ class LifecycleState(enum.StrEnum):
     LOST = "lost"  # added by a client when heartbeats stop arriving
 
 
-class Lifecycle(BaseModel):
+class Lifecycle(Model):
     state: LifecycleState
     instance: str = Field(description="Unique per server run; a new value means the server restarted")
     heartbeat_period_s: float = Field(description="How often the server sends a heartbeat; 0 for never")
@@ -43,4 +44,4 @@ class BaseProtocol(Protocol):
 
 
 # Published by the server itself; user code cannot publish to these.
-SERVER_MANAGED = frozenset({"lifecycle"})
+SERVER_MANAGED = frozenset({LIFECYCLE})

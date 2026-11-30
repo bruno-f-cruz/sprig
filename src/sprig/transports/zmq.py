@@ -17,8 +17,6 @@ from urllib.parse import urlparse
 import zmq
 import zmq.asyncio
 
-from ..envelope import stamp
-
 if t.TYPE_CHECKING:
     from ..server import Server
 
@@ -78,8 +76,6 @@ class ZmqServerTransport:
             frames = await self._router.recv_multipart()
             identity, body = frames[0], frames[-1]
             msg = json.loads(body)
-            if isinstance(msg, dict):
-                stamp(msg)
             task = asyncio.create_task(self._handle(identity, msg))
             if isinstance(msg, dict) and msg.get("kind") == "request":
                 self._inflight[task] = (identity, str(msg.get("id", "?")), str(msg.get("name", "?")))
@@ -168,7 +164,7 @@ class ZmqClientTransport:
                 while True:
                     topic, body = await sub.recv_multipart()
                     if topic.decode() == channel:  # SUB filters by prefix; keep exact matches only
-                        yield stamp(json.loads(body))
+                        yield json.loads(body)
             finally:
                 sub.close(0)
 
@@ -176,7 +172,7 @@ class ZmqClientTransport:
 
     async def _read_loop(self) -> None:
         while True:
-            reply = stamp(json.loads(await self._dealer.recv()))
+            reply = json.loads(await self._dealer.recv())
             fut = self._pending.get(str(reply.get("id")))
             if fut is not None and not fut.done():
                 fut.set_result(reply)

@@ -1,5 +1,5 @@
 sprig: 1
-protocol: behavior
+protocol: Behavior
 version: 0.3.0
 description: Dynamic foraging behavior task. The example server is plain Python.
 
@@ -8,31 +8,31 @@ endpoints:
   http: {port: 8090}
 
 operations:
-  start:
+  Start:
     request: Empty
     reply: StartTaskReply
     description: Start the task
-  stop:
+  Stop:
     request: Empty
     reply: StopTaskReply
     errors: [TaskNotRunning]
     description: Stop the task
 
 channels:
-  state: {payload: TaskState, retain_last: true, description: Whether the task is running}
-  trial: {payload: TrialOutcome, description: One event per completed trial}
+  State: {payload: TaskState, retain_last: true, description: Whether the task is running}
+  Trial: {payload: TrialOutcome, description: One event per completed trial}
 
 types:
   StartTaskReply:
     properties:
-      session_id: {type: string}
-    required: [session_id]
+      SessionId: {type: string}
+    required: [SessionId]
 
   StopTaskReply:
     properties:
-      trials: {type: integer}
-      rewards: {type: integer}
-    required: [trials, rewards]
+      Trials: {type: integer}
+      Rewards: {type: integer}
+    required: [Trials, Rewards]
 
   TaskNotRunning: {}
 
@@ -41,12 +41,12 @@ types:
 
   TrialOutcome:
     properties:
-      trial: {type: integer}
-      choice: {$ref: Choice}
-      rewarded: {type: boolean}
-    required: [trial, choice, rewarded]
+      Trial: {type: integer}
+      Choice: {$ref: Choice}
+      Rewarded: {type: boolean}
+    required: [Trial, Choice, Rewarded]
 
   TaskState:
     properties:
-      running: {type: boolean}
-    required: [running]
+      Running: {type: boolean}
+    required: [Running]

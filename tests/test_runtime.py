@@ -22,7 +22,7 @@ from examples.behavior.behavior import (
 )
 from examples.fip.fip import FipProtocol, Led, MeasureReply, MeasureRequest, StartReply, StartRequest
 from sprig import Empty, ErrorCode, ParamsError, RemoteError, Request, RpcFault, Server, connect
-from sprig.envelope import dump, utcnow
+from sprig.envelope import dump
 from sprig.transports import ZmqServerTransport
 
 
@@ -64,7 +64,7 @@ async def test_typed_calls_events_and_declared_errors(behavior: tuple[Server, st
     async with await connect(url, BehaviorProtocol) as client:
         assert (await client.listen(BehaviorProtocol.state).first(timeout=3)).payload == TaskState(running=False)
         reply = await client.invoke(BehaviorProtocol.start, Empty())
-        assert reply.payload == StartTaskReply(session_id="s1") and reply.source == "behavior"
+        assert reply.payload == StartTaskReply(session_id="s1") and reply.source == "Behavior"
         trials = client.listen(BehaviorProtocol.trial)
         await asyncio.sleep(0.2)
         await server.publish(BehaviorProtocol.trial, TrialOutcome(trial=1, choice=Choice.LEFT, rewarded=True))
@@ -80,8 +80,7 @@ async def test_error_replies_are_values(behavior: tuple[Server, str]) -> None:
         assert not reply.ok and reply.payload is None
         assert reply.error is not None and reply.error.code == "TaskNotRunning"
         assert isinstance(reply.error.as_(TaskNotRunning), TaskNotRunning)
-        assert reply.request is not None and reply.request.name == "stop" and reply.request.id == reply.id
-        assert reply.received_at is not None and reply.received_at >= reply.request.timestamp
+        assert reply.request is not None and reply.request.name == "Stop" and reply.request.id == reply.id
         with pytest.raises(RemoteError) as info:
             reply.raise_from_error()
         assert info.value.code == "TaskNotRunning" and isinstance(info.value.error, TaskNotRunning)
@@ -119,7 +118,7 @@ async def test_values_are_checked_before_sending() -> None:
     await server.start(ZmqServerTransport(f"tcp://*:{rpc}", f"tcp://*:{events}"))
     try:
         async with await connect(f"zmq://localhost:{rpc}", FipProtocol) as fip:
-            with pytest.raises(ParamsError, match="frame_rate_hz"):
+            with pytest.raises(ParamsError, match="FrameRateHz"):
                 await fip.invoke(FipProtocol.start, StartRequest.model_construct(frame_rate_hz=500))
     finally:
         await server.stop()
@@ -132,7 +131,7 @@ async def test_port_comes_from_the_spec() -> None:
     try:
         assert server.manifest().bound["zmq.rpc"] == "tcp://*:7555"
         async with await connect("zmq://localhost", BehaviorProtocol) as client:
-            assert client.manifest.protocol == "behavior"
+            assert client.manifest.protocol == "Behavior"
     finally:
         await server.stop()
 
@@ -203,29 +202,15 @@ async def test_server_stopped_answers_a_running_request() -> None:
         assert reply.error is not None and reply.error.code == ErrorCode.SERVER_STOPPED
 
 
-async def test_requests_older_than_the_timeout_expire(behavior: tuple[Server, str]) -> None:
+async def test_the_wire_carries_the_spec_names(behavior: tuple[Server, str]) -> None:
     _, url = behavior
     dealer = zmq.asyncio.Context.instance().socket(zmq.DEALER)
     dealer.connect(url.replace("zmq://", "tcp://"))
-    old = Request(name="start", source="old", payload={})
-    old.timestamp = utcnow().replace(year=utcnow().year - 1)
-    await dealer.send(json.dumps(dump(old)).encode())
+    await dealer.send(json.dumps(dump(Request(name="Start", source="raw", payload={}))).encode())
     reply = json.loads(await asyncio.wait_for(dealer.recv(), 5))
     dealer.close(0)
-    assert reply["kind"] == "error" and reply["payload"]["code"] == ErrorCode.EXPIRED
-
-
-async def test_received_at_and_clock_offset(behavior: tuple[Server, str]) -> None:
-    _, url = behavior
-    async with await connect(url, BehaviorProtocol) as client:
-        state = await client.listen(BehaviorProtocol.state).first(timeout=3)
-        assert state.received_at is not None and state.received_at >= state.timestamp
-        reply = await client.invoke(BehaviorProtocol.start, Empty())
-        assert reply.received_at is not None and reply.received_at >= reply.timestamp
-        await client.listen(BehaviorProtocol.heartbeat).first(timeout=3)
-        await asyncio.sleep(0.5)
-        offset = client.clock_offset
-        assert offset is not None and abs(offset) < 0.5, "same machine: the offset is about the delivery delay"
+    assert reply["kind"] == "reply" and reply["name"] == "Start"
+    assert reply["payload"] == {"SessionId": "s1"}, "fields go on the wire as the spec spells them"
 
 
 async def test_server_knows_which_clients_are_alive() -> None:
@@ -252,9 +237,9 @@ async def test_unhandled_operations_are_allowed() -> None:
     try:
         async with await connect(f"zmq://localhost:{rpc}", FipProtocol) as fip:
             assert {n: o.handled for n, o in fip.manifest.operations.items()} == {
-                "start": True,
-                "stop": False,
-                "measure": False,
+                "Start": True,
+                "Stop": False,
+                "Measure": False,
             }
             reply = await fip.invoke(FipProtocol.stop, Empty())
             assert reply.error is not None and reply.error.code == ErrorCode.METHOD_NOT_FOUND

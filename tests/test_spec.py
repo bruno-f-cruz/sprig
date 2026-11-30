@@ -8,9 +8,9 @@ import pytest
 from conftest import ROOT, SPECS
 
 from sprig import SpecError, load_spec
-from sprig.spec import BASE_CHANNELS, BUILTIN_TYPES, Direction
+from sprig.spec import BASE_CHANNELS, BUILTIN_TYPES, Direction, pascal_case, snake_case
 
-HEAD = "sprig: 1\nprotocol: demo\nversion: 1.0.0\n"
+HEAD = "sprig: 1\nprotocol: Demo\nversion: 1.0.0\n"
 
 
 def spec(body: str = "") -> str:
@@ -18,53 +18,56 @@ def spec(body: str = "") -> str:
 
 
 ERRORS = [
-    ("protocol: Demo\n", "protocol: 'Demo' must be snake_case"),
+    ("protocol: demo_rig\n", "protocol: 'demo_rig' must be PascalCase, with acronyms written as words"),
+    ("protocol: HTTPRig\n", "protocol: 'HTTPRig' must be PascalCase"),
     ("version: one\n", "version: 'one' is not a semantic version"),
     ("sprig: 7\n", "spec format 7 is not supported"),
     (
-        "operations:\n  startTask: {request: Empty, reply: Empty}\n",
-        "demo.yml:5: operations.startTask: 'startTask' must be snake_case",
+        "operations:\n  start_task: {request: Empty, reply: Empty}\n",
+        "demo.yml:5: operations.start_task: 'start_task' must be PascalCase, "
+        + "with acronyms written as words (HttpPort, not HTTPPort); try 'StartTask'",
     ),
-    ("operations:\n  describe: {request: Empty, reply: Empty}\n", "operations.describe: 'describe' is reserved"),
+    ("operations:\n  Describe: {request: Empty, reply: Empty}\n", "operations.Describe: 'Describe' is reserved"),
     (
-        "channels:\n  heartbeat: {payload: Empty}\n",
-        "channels.heartbeat: 'heartbeat' is reserved: every protocol carries it",
+        "channels:\n  Heartbeat: {payload: Empty}\n",
+        "channels.Heartbeat: 'Heartbeat' is reserved: every protocol carries it",
     ),
-    ("operations:\n  go: {request: Nope, reply: Empty}\n", "operations.go.request: no type 'Nope'"),
+    ("operations:\n  Go: {request: Nope, reply: Empty}\n", "operations.Go.request: no type 'Nope'"),
     (
-        "operations:\n  go: {request: Empty, reply: Empty, errors: [Missing]}\n",
-        "operations.go.errors.0: no type 'Missing'",
+        "operations:\n  Go: {request: Empty, reply: Empty, errors: [Missing]}\n",
+        "operations.Go.errors.0: no type 'Missing'",
     ),
     (
-        "operations:\n  go: {request: Empty, reply: Empty}\nchannels:\n  go: {payload: Empty}\n",
-        "'go' is both an operation and a channel",
+        "operations:\n  Go: {request: Empty, reply: Empty}\nchannels:\n  Go: {payload: Empty}\n",
+        "'Go' is both an operation and a channel",
     ),
     ("types:\n  bad_name: {}\n", "types.bad_name: type names are PascalCase"),
     (
-        "types:\n  Empty: {properties: {x: {type: number}}}\n",
+        "types:\n  Empty: {properties: {X: {type: number}}}\n",
         "types.Empty: 'Empty' is built in and cannot be redefined",
     ),
     (
-        "types:\n  A:\n    properties:\n      x: {type: number, multipleOf: 2}\n",
-        "types.A.properties.x.multipleOf: 'multipleOf' is not supported",
+        "types:\n  A:\n    properties:\n      X: {type: number, multipleOf: 2}\n",
+        "types.A.properties.X.multipleOf: 'multipleOf' is not supported",
     ),
     (
-        "types:\n  A:\n    properties:\n      x: {type: number, default: 500, maximum: 100}\n",
+        "types:\n  A:\n    properties:\n      X: {type: number, default: 500, maximum: 100}\n",
         "default 500 does not match its schema",
     ),
-    ("types:\n  A:\n    properties:\n      x: {properties: {y: {type: number}}}\n", "inline objects are not supported"),
-    ("types:\n  A:\n    properties:\n      x: {$ref: Nope}\n", "types.A.properties.x.$ref: no type 'Nope'"),
-    ("types:\n  A:\n    properties:\n      x: {type: string, format: uuid}\n", "format 'uuid' is not supported"),
-    ("types:\n  A:\n    properties:\n      class: {type: string}\n", "'class' is not a valid field name"),
-    ("types:\n  A:\n    properties: {x: {type: number}}\n    required: [y]\n", "'y' is required but not a property"),
+    ("types:\n  A:\n    properties:\n      X: {properties: {Y: {type: number}}}\n", "inline objects are not supported"),
+    ("types:\n  A:\n    properties:\n      X: {$ref: Nope}\n", "types.A.properties.X.$ref: no type 'Nope'"),
+    ("types:\n  A:\n    properties:\n      X: {type: string, format: uuid}\n", "format 'uuid' is not supported"),
+    ("types:\n  A:\n    properties:\n      Class: {type: string}\n", "'Class' becomes the Python keyword 'class'"),
+    ("types:\n  A:\n    properties:\n      frame_rate: {type: number}\n", "try 'FrameRate'"),
+    ("types:\n  A:\n    properties: {X: {type: number}}\n    required: [Y]\n", "'Y' is required but not a property"),
     (
-        "types:\n  Mode: {enum: [a, b]}\noperations:\n  go: {request: Mode, reply: Empty}\n",
+        "types:\n  Mode: {enum: [a, b]}\noperations:\n  Go: {request: Mode, reply: Empty}\n",
         "'Mode' must be an object type",
     ),
     ("endpoints:\n  zmq: {rpc: 5555, events: 5555}\n", "endpoints.zmq: rpc and events need different ports"),
     ("endpoints:\n  zmq: {rpc: 70000}\n", "port 70000 is outside 1-65535"),
     (
-        "channels:\n  frames: {payload: Empty, description: rate, about 2 Hz}\n",
+        "channels:\n  Frames: {payload: Empty, description: rate, about 2 Hz}\n",
         "unknown key 'about 2 Hz' (in {...} flow style",
     ),
     ("operations: [a, b]\n", "operations"),
@@ -95,23 +98,23 @@ def test_normalization() -> None:
         spec(
             """
             operations:
-              go: {request: Thing, reply: Empty}
+              Go: {request: Thing, reply: Empty}
             types:
               Thing:
                 properties:
-                  mode: {$ref: Mode}
+                  Mode: {$ref: Mode}
               Mode: {enum: [a, b]}
               Bare: {}
             """
         )
     )
     assert s.types["Thing"]["type"] == "object"
-    assert s.types["Thing"]["properties"]["mode"] == {"$ref": "#/$defs/Mode"}
+    assert s.types["Thing"]["properties"]["Mode"] == {"$ref": "#/$defs/Mode"}
     assert s.types["Mode"]["type"] == "string"
     assert s.types["Bare"] == {"type": "object", "properties": {}}
     assert set(BUILTIN_TYPES) <= set(s.types)
     assert list(s.channels)[:2] == list(BASE_CHANNELS)
-    assert s.channels["heartbeat"].retain_last
+    assert s.channels["Heartbeat"].retain_last
     assert s.endpoints.zmq.rpc == 5555 and s.endpoints.zmq.events == 5556 and s.endpoints.http.port == 8080
     assert s.class_name == "DemoProtocol"
     assert set(s.user_types) == {"Thing", "Mode", "Bare"}
@@ -133,7 +136,7 @@ def test_normalized_spec_loads_back_unchanged() -> None:
 def test_runtime_fields_do_not_change_the_digest() -> None:
     s = load_spec(ROOT / "examples" / "fip" / "protocol.yml")
     served = s.model_copy(deep=True)
-    served.operations["start"].handled = True
+    served.operations["Start"].handled = True
     served.bound["zmq.rpc"] = "tcp://*:1"
     assert served.digest() == s.digest()
 
@@ -147,5 +150,10 @@ def test_manifest_from_another_version_keeps_our_base_types() -> None:
 def test_directions_and_defaults_of_examples() -> None:
     fip = load_spec(ROOT / "examples" / "fip" / "protocol.yml")
     assert fip.endpoints.zmq.rpc == 6555
-    assert fip.channels["led_power"].direction is Direction.CLIENT_TO_SERVER
-    assert fip.operations["start"].errors == ["AlreadyRunning"]
+    assert fip.channels["LedPower"].direction is Direction.CLIENT_TO_SERVER
+    assert fip.operations["Start"].errors == ["AlreadyRunning"]
+
+
+@pytest.mark.parametrize("name", ["FrameRateHz", "Led2Power", "X", "SessionId", "Fps"])
+def test_names_convert_to_snake_case_and_back(name: str) -> None:
+    assert pascal_case(snake_case(name)) == name

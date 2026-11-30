@@ -9,7 +9,7 @@ import re
 import typing as t
 from dataclasses import dataclass, field
 
-from ..spec import BASE_CHANNELS, BUILTIN_TYPES, Spec
+from ..spec import BASE_CHANNELS, BUILTIN_TYPES, Spec, snake_case
 
 # Types the sprig runtime ships; generated modules import them instead of redefining them.
 RUNTIME_TYPES = {
@@ -154,7 +154,7 @@ def _model(name: str, schema: dict[str, t.Any], types: dict[str, dict[str, t.Any
     model = ModelClass(name=name, description=schema.get("description"))
     required = set(schema.get("required", []))
     for prop, sub in schema.get("properties", {}).items():
-        model.fields.append(_field(prop, sub, prop in required, types))
+        model.fields.append(_field(snake_case(prop), sub, prop in required, types))
     return model
 
 

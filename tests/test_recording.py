@@ -41,23 +41,23 @@ async def _session(tmp_path: Path, record: str) -> Path:
 @pytest.mark.parametrize("side", ["server", "client"])
 async def test_recording_round_trip(tmp_path: Path, side: str) -> None:
     path = await _session(tmp_path, side)
-    assert path == tmp_path / "behavior", "the folder is named after the protocol"
+    assert path == tmp_path / "Behavior", "the folder is named after the protocol"
     rec = open_recording(path)
     assert (path / "protocol.yml").read_text(encoding="utf-8") == SPEC, "the exact spec the code was generated from"
-    assert rec.session["side"] == side and rec.session["protocol"] == "behavior"
+    assert rec.session["side"] == side and rec.session["protocol"] == "Behavior"
     assert rec.runs()[0][1] is not None, "stopped time written on close"
 
-    trials = list(rec.channel("trial"))
+    trials = list(rec.channel("Trial"))
     assert len(trials) == 1 and isinstance(trials[0].payload, rec.module.TrialOutcome)
-    assert trials[0].payload.choice == "right" and trials[0].received_at is not None
-    assert any(e.payload.running for e in rec.channel("state"))
-    assert any(e.payload.state == "started" for e in rec.channel("lifecycle"))
+    assert trials[0].payload.choice == "right"
+    assert any(e.payload.running for e in rec.channel("State"))
+    assert any(e.payload.state == "started" for e in rec.channel("Lifecycle"))
 
     rpc = list(rec.rpc())
-    kinds = [(d, m.kind.value, m.name) for d, m in rpc if m.name != "describe"]
+    kinds = [(d, m.kind.value, m.name) for d, m in rpc if m.name != "Describe"]
     out_, in_ = ("in", "out") if side == "server" else ("out", "in")
-    assert (out_, "request", "start") in kinds and (in_, "reply", "start") in kinds
-    assert (in_, "error", "stop") in kinds, "error replies are recorded"
+    assert (out_, "request", "Start") in kinds and (in_, "reply", "Start") in kinds
+    assert (in_, "error", "Stop") in kinds, "error replies are recorded"
 
 
 async def test_existing_folder_is_refused_unless_append(tmp_path: Path) -> None:
@@ -67,11 +67,11 @@ async def test_existing_folder_is_refused_unless_append(tmp_path: Path) -> None:
     rec = Recorder(tmp_path, append=True)
     rec._open(BehaviorProtocol.spec(), "server", "x", {}, None)  # type: ignore[arg-type]
     await rec.close()
-    assert len(json.loads((tmp_path / "behavior" / "session.json").read_text())["runs"]) == 2
+    assert len(json.loads((tmp_path / "Behavior" / "session.json").read_text())["runs"]) == 2
 
 
 async def test_a_torn_last_line_is_skipped(tmp_path: Path) -> None:
     path = await _session(tmp_path, "server")
     with (path / "trial.jsonl").open("a", encoding="utf-8") as handle:
-        handle.write('{"direction": "out", "received_at": "2026-')  # the recorder died mid-write
-    assert len(list(open_recording(path).channel("trial"))) == 1
+        handle.write('{"direction": "out", "message": {"ki')  # the recorder died mid-write
+    assert len(list(open_recording(path).channel("Trial"))) == 1

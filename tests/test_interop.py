@@ -21,7 +21,7 @@ from examples.behavior.behavior import BehaviorProtocol, TaskState
 from examples.behavior.task import BehaviorTask
 from examples.fip.fip import AlreadyRunning, FipProtocol, Led, LedPower, MeasureRequest, StartRequest
 from sprig import Empty, ErrorCode, RemoteError, Request, Server, connect, open_recording
-from sprig.envelope import dump, utcnow
+from sprig.envelope import dump
 from sprig.transports import ZmqServerTransport
 
 pytestmark = pytest.mark.interop
@@ -47,15 +47,15 @@ async def raw_request(url: str, name: str, payload: dict[str, t.Any], **header: 
 async def test_describe_reports_what_the_workflow_handles(bonsai_fip: FipHost) -> None:
     async with await connect(bonsai_fip.url, FipProtocol) as fip:
         m = fip.manifest
-        assert (m.protocol, m.version) == ("fip", "0.3.0")
-        assert {n: o.handled for n, o in m.operations.items()} == {"start": True, "stop": True, "measure": True}
+        assert (m.protocol, m.version) == ("Fip", "0.3.0")
+        assert {n: o.handled for n, o in m.operations.items()} == {"Start": True, "Stop": True, "Measure": True}
         assert m.digest() == FipProtocol.spec().digest(), "C# and Python serve the same spec"
 
 
 async def test_replies_and_declared_errors(bonsai_fip: FipHost) -> None:
     async with await connect(bonsai_fip.url, FipProtocol) as fip:
         started = await fip.invoke(FipProtocol.start, StartRequest(frame_rate_hz=30))
-        assert started.payload.session_id.startswith("fip-") and started.source == "fip"
+        assert started.payload.session_id.startswith("fip-") and started.source == "Fip"
         again = await fip.invoke(FipProtocol.start, StartRequest())
         assert again.error is not None and again.error.code == "AlreadyRunning"
         assert again.error.as_(AlreadyRunning).session_id == started.payload.session_id
@@ -98,7 +98,7 @@ async def test_one_reply_operator_answers_requests_concurrently(bonsai_fip: FipH
 
 
 async def test_malformed_and_unknown_requests(bonsai_fip: FipHost) -> None:
-    bad = await raw_request(bonsai_fip.url, "start", {"frame_rate_hz": "fast"})
+    bad = await raw_request(bonsai_fip.url, "Start", {"FrameRateHz": "fast"})
     assert bad["kind"] == "error" and bad["payload"]["code"] == ErrorCode.INVALID_PARAMS
     unknown = await raw_request(bonsai_fip.url, "reset", {})
     assert unknown["payload"]["code"] == ErrorCode.METHOD_NOT_FOUND
@@ -106,13 +106,13 @@ async def test_malformed_and_unknown_requests(bonsai_fip: FipHost) -> None:
 
 async def test_constraints_are_enforced_by_the_bonsai_server(bonsai_fip: FipHost) -> None:
     """Requests that skip client-side checks are refused by the server with the same schema."""
-    too_fast = await raw_request(bonsai_fip.url, "start", {"frame_rate_hz": 500})  # maximum: 100
+    too_fast = await raw_request(bonsai_fip.url, "Start", {"FrameRateHz": 500})  # maximum: 100
     assert too_fast["payload"]["code"] == ErrorCode.INVALID_PARAMS
-    assert "frame_rate_hz: 500 must be at most 100" in too_fast["payload"]["message"]
-    bad_led = await raw_request(bonsai_fip.url, "measure", {"led": "purple"})
-    assert 'led: "purple" is not one of ["green","red","uv"]' in bad_led["payload"]["message"]
-    missing = await raw_request(bonsai_fip.url, "measure", {"duration_s": 0})  # exclusiveMinimum: 0
-    assert "duration_s: 0 must be greater than 0" in missing["payload"]["message"]
+    assert "FrameRateHz: 500 must be at most 100" in too_fast["payload"]["message"]
+    bad_led = await raw_request(bonsai_fip.url, "Measure", {"Led": "purple"})
+    assert 'Led: "purple" is not one of ["green","red","uv"]' in bad_led["payload"]["message"]
+    missing = await raw_request(bonsai_fip.url, "Measure", {"DurationS": 0})  # exclusiveMinimum: 0
+    assert "DurationS: 0 must be greater than 0" in missing["payload"]["message"]
 
 
 async def test_invalid_notifications_are_dropped(bonsai_fip: FipHost) -> None:
@@ -123,22 +123,15 @@ async def test_invalid_notifications_are_dropped(bonsai_fip: FipHost) -> None:
         dealer.connect(bonsai_fip.url.replace("zmq://", "tcp://"))
         bad = {
             "kind": "notification",
-            "name": "led_power",
+            "name": "LedPower",
             "source": "raw",
             "seq": 1,
-            "payload": {"led": "green", "power_percent": 500},
+            "payload": {"Led": "green", "PowerPercent": 500},
         }
         await dealer.send(json.dumps(bad).encode())
         dealer.close(0)
         with pytest.raises(TimeoutError):
             await heartbeats.first(lambda h: "LED" in h.payload.message, timeout=2)
-
-
-async def test_requests_older_than_the_timeout_expire(bonsai_fip: FipHost) -> None:
-    reply = await raw_request(bonsai_fip.url, "start", {}, timestamp=utcnow().replace(year=utcnow().year - 1))
-    assert reply["payload"]["code"] == ErrorCode.EXPIRED
-    async with await connect(bonsai_fip.url, FipProtocol) as fip:
-        assert (await fip.listen(FipProtocol.state).first(timeout=5)).payload.running is False, "nothing was started"
 
 
 async def test_stopping_the_workflow_answers_running_requests_and_says_stopping(framework: str) -> None:
@@ -193,15 +186,15 @@ async def test_a_bonsai_recording_reads_back_in_python(framework: str, tmp_path:
             await asyncio.sleep(0.3)
     finally:
         await asyncio.to_thread(host.stop)
-    rec = open_recording(tmp_path / "fip")
+    rec = open_recording(tmp_path / "Fip")
     assert rec.session["recorder"].startswith("bonsai") and rec.session["side"] == "server"
-    assert (tmp_path / "fip" / "protocol.yml").read_text(encoding="utf-8") == FipProtocol.spec()._source_text
-    frames = list(rec.channel("frames"))
+    assert (tmp_path / "Fip" / "protocol.yml").read_text(encoding="utf-8") == FipProtocol.spec()._source_text
+    frames = list(rec.channel("Frames"))
     assert frames and all(isinstance(f.payload, rec.module.FrameStats) and f.payload.fps == 20 for f in frames)
-    assert any(e.payload.state == "started" for e in rec.channel("lifecycle"))
+    assert any(e.payload.state == "started" for e in rec.channel("Lifecycle"))
     kinds = [(d, m.kind.value, m.name) for d, m in rec.rpc()]
-    assert ("in", "request", "start") in kinds and ("out", "reply", "start") in kinds
-    assert ("out", "error", "start") in kinds and ("out", "reply", "stop") in kinds
+    assert ("in", "request", "Start") in kinds and ("out", "reply", "Start") in kinds
+    assert ("out", "error", "Start") in kinds and ("out", "reply", "Stop") in kinds
 
 
 # -- Bonsai client -> Python server ----------------------------------------------------------------------------
@@ -223,7 +216,7 @@ async def test_bonsai_client_refuses_another_major_version(framework: str) -> No
         host.stop()
     finally:
         await server.stop()
-    assert any("The server speaks behavior 9.0.0; this client is behavior 0.3.0" in line for line in host.lines), (
+    assert any("The server speaks Behavior 9.0.0; this client is Behavior 0.3.0" in line for line in host.lines), (
         host.lines
     )
 
@@ -245,12 +238,12 @@ async def test_bonsai_client_drives_a_python_server(framework: str) -> None:
         )
         await asyncio.to_thread(host.proc.wait, 30)
         out = "\n".join(host.lines)
-        assert "behavior" in server.clients, "the Bonsai client was seen (requests and _alive)"
+        assert "Behavior" in server.clients, "the Bonsai client was seen (requests and _alive)"
     finally:
         await server.stop()
-    assert "lifecycle lifecycle(Lifecycle { State = Started" in out
+    assert "lifecycle Lifecycle(Lifecycle { State = Started" in out
     assert "start -> StartTaskReply { SessionId = df-1 }" in out, "RaiseFromError emits the payload"
-    assert "trial trial(TrialOutcome { Trial = 1" in out
+    assert "trial Trial(TrialOutcome { Trial = 1" in out
     assert "stop -> StopTaskReply { Trials = " in out
-    assert "stop again -> stop error TaskNotRunning: the task is not running" in out, "an error reply is a value"
-    assert "workflow error: stop: TaskNotRunning" in out, "RaiseFromError raises it"
+    assert "stop again -> Stop error TaskNotRunning: the task is not running" in out, "an error reply is a value"
+    assert "workflow error: Stop: TaskNotRunning" in out, "RaiseFromError raises it"

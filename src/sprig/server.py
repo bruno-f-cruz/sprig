@@ -27,7 +27,7 @@ from .envelope import (
     utcnow,
 )
 from .protocol import Channel, Direction, Protocol, ProtocolError, Rpc
-from .spec import Spec
+from .spec import ALIVE, DESCRIBE, HEARTBEAT, LIFECYCLE, Spec
 
 logger = logging.getLogger(__name__)
 
@@ -55,9 +55,6 @@ class ServerTransport(t.Protocol):
     def endpoints(self) -> dict[str, str]: ...
 
 
-ALIVE = "_alive"
-"""The notification idle clients send every heartbeat period. Internal: never a channel, never shown to handlers."""
-
 MISSED_HEARTBEATS = 3
 """Heartbeat periods of silence before a server marks a client gone (and a client marks a server lost)."""
 
@@ -73,8 +70,8 @@ class ClientInfo:
 
 class Server:
     """Serves a protocol. For protocols built on ``BaseProtocol`` it also, without user code: announces
-    ``lifecycle`` started/stopping, re-sends the heartbeat status every ``heartbeat_period`` seconds, rejects
-    requests older than ``timeout`` (``expired``), and answers requests still running at stop (``server_stopped``).
+    ``lifecycle`` started/stopping, re-sends the heartbeat status every ``heartbeat_period`` seconds, and answers requests still running at stop
+    (``server_stopped``).
     """
 
     def __init__(
@@ -141,8 +138,8 @@ class Server:
             await tr.start(self)
             self._transports.append(tr)
         if self._managed:
-            await self._publish("lifecycle", self._lifecycle(LifecycleState.STARTED))
-            await self._publish("heartbeat", self._status)
+            await self._publish(LIFECYCLE, self._lifecycle(LifecycleState.STARTED))
+            await self._publish(HEARTBEAT, self._status)
             if self.heartbeat_period > 0:
                 self._heartbeat_task = asyncio.create_task(self._heartbeat_loop())
 
@@ -151,14 +148,14 @@ class Server:
             self._heartbeat_task.cancel()
             self._heartbeat_task = None
         if self._managed and self._transports:
-            await self._publish("lifecycle", self._lifecycle(LifecycleState.STOPPING))
+            await self._publish(LIFECYCLE, self._lifecycle(LifecycleState.STOPPING))
         for tr in self._transports:
             await tr.stop()  # answers requests still running with server_stopped, flushes, closes
         self._transports.clear()
 
     @property
     def _managed(self) -> bool:
-        return "lifecycle" in self.protocol.__channels__ and "heartbeat" in self.protocol.__channels__
+        return LIFECYCLE in self.protocol.__channels__ and HEARTBEAT in self.protocol.__channels__
 
     def _lifecycle(self, state: LifecycleState) -> Lifecycle:
         return Lifecycle(state=state, instance=self.instance, heartbeat_period_s=self.heartbeat_period)
@@ -166,7 +163,7 @@ class Server:
     async def _heartbeat_loop(self) -> None:
         while True:
             await asyncio.sleep(self.heartbeat_period)
-            await self._publish("heartbeat", self._status)
+            await self._publish(HEARTBEAT, self._status)
 
     @property
     def clients(self) -> dict[str, ClientInfo]:
@@ -216,7 +213,7 @@ class Server:
             return self._error(
                 getattr(req, "id", "?"), req.name, ErrorCode.INVALID_PARAMS, f"expected a request, got {req.kind}"
             )
-        if req.name == "describe":
+        if req.name == DESCRIBE:
             return dump(
                 Reply(name=req.name, id=req.id, source=self.name, payload=self.manifest().model_dump(mode="json"))
             )
@@ -224,12 +221,6 @@ class Server:
         handler = self._handlers.get(req.name)
         if op is None or handler is None:
             return self._error(req.id, req.name, ErrorCode.METHOD_NOT_FOUND, f"no operation '{req.name}'")
-        age = (utcnow() - req.timestamp).total_seconds()
-        if self.timeout > 0 and age > self.timeout:
-            # Queued while the server was unreachable; the caller has given up, so do not act on it.
-            return self._error(
-                req.id, req.name, ErrorCode.EXPIRED, f"request is {age:.1f} s old; timeout is {self.timeout} s"
-            )
         try:
             typed = req.model_copy(update={"payload": op.request.model_validate(req.payload)})
         except ValidationError as e:
@@ -276,7 +267,7 @@ class Server:
     async def _publish(self, name: str, payload: BaseModel | dict[str, t.Any]) -> None:
         ch = self.protocol.__channels__[name]
         model = payload if isinstance(payload, ch.payload) else ch.payload.model_validate(payload)
-        if ch.name == "heartbeat":
+        if ch.name == HEARTBEAT:
             self._status = t.cast(Heartbeat, model)  # the status the heartbeat loop keeps re-sending
         self._seq[ch.name] += 1
         event = dump(Event(name=ch.name, seq=self._seq[ch.name], source=self.name, payload=model))
