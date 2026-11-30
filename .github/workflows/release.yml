@@ -1,0 +1,68 @@
+# Publishes comrx to PyPI and ComRx + Bonsai.ComRx to NuGet.org when a GitHub release is published.
+# The release tag is the version for all three packages: v0.1.0 -> 0.1.0.
+#
+# One-time setup:
+#   PyPI:  add a trusted publisher for this repository and workflow (environment "pypi"); no token needed.
+#   NuGet: add the repository secret NUGET_API_KEY (scoped to push ComRx and Bonsai.ComRx).
+name: release
+on:
+  release:
+    types: [published]
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - id: version
+        shell: pwsh
+        run: |
+          $v = "${{ github.event.release.tag_name }}".TrimStart("v")
+          if ($v -notmatch '^\d+\.\d+\.\d+([-+].+)?$') { throw "tag must be vX.Y.Z, got ${{ github.event.release.tag_name }}" }
+          "version=$v" >> $env:GITHUB_OUTPUT
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: 8.x}
+      - uses: astral-sh/setup-uv@v6
+        with: {python-version: '3.13'}
+      - run: dotnet tool restore
+      - run: uv sync --all-extras
+      - run: uv run comrx generate --check
+      - run: dotnet build dotnet/ComRx.slnx -c Release -p:Version=${{ steps.version.outputs.version }}
+      - run: dotnet test dotnet/ComRx.slnx -c Release --no-build
+      - run: uv run pytest -m "interop or not interop"
+      - run: dotnet pack dotnet/ComRx.slnx -c Release --no-build -p:Version=${{ steps.version.outputs.version }} -o dist/nuget
+      - run: uv build -o dist/python
+      - name: Wheel version matches the tag
+        shell: pwsh
+        run: if (!(Get-ChildItem dist/python/comrx-${{ steps.version.outputs.version }}-*.whl)) { throw "wheel version != tag" }
+      - uses: actions/upload-artifact@v4
+        with: {name: dist, path: dist}
+
+  pypi:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write  # trusted publishing
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: dist, path: dist}
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with: {packages-dir: dist/python}
+
+  nuget:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: dist, path: dist}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: 8.x}
+      - run: dotnet nuget push "dist/nuget/*.nupkg" --api-key "${{ secrets.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate

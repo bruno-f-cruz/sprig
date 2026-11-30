@@ -270,7 +270,7 @@ class Client:
         """True while the server's heartbeat arrives; False once lost or stopping; None before it is first seen."""
         if self._monitor is None or self._monitor.latest is None:
             return None
-        return self._monitor.latest["payload"]["state"] == "started"
+        return bool(self._monitor.latest["payload"]["state"] == "started")
 
     @property
     def lifecycle(self) -> Lifecycle | None:

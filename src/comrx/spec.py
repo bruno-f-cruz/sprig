@@ -325,7 +325,7 @@ def _normalize_schema(schema: t.Any) -> dict[str, t.Any]:
     if schema is None:
         schema = {}
     if not isinstance(schema, dict):
-        return schema  # reported by _check
+        return t.cast(dict[str, t.Any], schema)  # not a mapping: reported by _check
     out = {k: _normalize_value(k, v) for k, v in schema.items()}
     if "type" not in out and "$ref" not in out and "enum" not in out and "oneOf" not in out:
         out["type"] = "object"

@@ -50,7 +50,7 @@ class HttpServerTransport:
         return {"http": f"http://{self.host}:{self.port}"}
 
     def _app(self, server: Server) -> FastAPI:
-        app = FastAPI(title=server.protocol.__protocol_name__)
+        app = FastAPI(title=server.protocol.__protocol_name__ or server.name)
 
         @app.get("/describe")
         async def describe() -> dict[str, t.Any]:

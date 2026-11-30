@@ -1,0 +1,66 @@
+name: ci
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_GENERATE_ASPNET_CERTIFICATE: false
+
+jobs:
+  python:
+    name: Python ${{ matrix.python }} (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ['3.11', '3.13']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}  # hatch-vcs derives the version from tags
+      - uses: astral-sh/setup-uv@v6
+        with: {python-version: '${{ matrix.python }}'}
+      - run: uv sync --all-extras
+      - run: uv run ruff check src scripts tests examples
+      - run: uv run ruff format --check src scripts tests examples
+      - run: uv run mypy src/comrx
+      - run: uv run pytest
+
+  dotnet-and-interop:
+    name: .NET, generated code and Python<->Bonsai
+    runs-on: windows-latest  # net472 needs Windows
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: 8.x}
+      - uses: astral-sh/setup-uv@v6
+        with: {python-version: '3.13'}
+      - run: dotnet tool restore
+      - run: uv sync --all-extras
+      - name: Generated code is up to date
+        run: uv run comrx generate --check
+      - run: dotnet build dotnet/ComRx.slnx -c Release
+      - name: Test .NET Framework 4.7.2
+        run: dotnet test dotnet/ComRx.slnx -c Release --no-build -f net472
+      - name: Test .NET 8
+        run: dotnet test dotnet/ComRx.slnx -c Release --no-build -f net8.0
+      - name: Python <-> Bonsai (net472 and net8.0)
+        run: uv run pytest -m interop
+      - name: Exported workflows are up to date
+        shell: pwsh
+        run: |
+          dotnet/tests/ComRx.Interop/bin/Release/net8.0/ComRx.Interop export examples/bonsai
+          git diff --exit-code -- examples/bonsai/*.bonsai
+      - name: Pack
+        run: |
+          dotnet pack dotnet/ComRx.slnx -c Release --no-build -o dist
+          uv build -o dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: dist/*

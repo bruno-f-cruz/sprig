@@ -161,7 +161,7 @@ def _model(name: str, schema: dict[str, t.Any], types: dict[str, dict[str, t.Any
 def annotation(schema: dict[str, t.Any]) -> str:
     """The Python type of a property, item or union member schema."""
     if "$ref" in schema:
-        return schema["$ref"].removeprefix("#/$defs/")
+        return str(schema["$ref"]).removeprefix("#/$defs/")
     if "oneOf" in schema:
         return " | ".join(dict.fromkeys(_constrained(s) for s in schema["oneOf"]))
     kind = schema.get("type")
