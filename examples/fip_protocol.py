@@ -42,9 +42,21 @@ class AcquisitionState(BaseModel):
     running: bool
 
 
-class FipProtocol(BaseProtocol, name="fip", version="0.2.0"):
+class MeasureRequest(BaseModel):
+    led: str = Field(default="green", description="green | red | uv")
+    duration_s: float = Field(default=1.0, gt=0, le=10, description="How long to average")
+
+
+class MeasureReply(BaseModel):
+    led: str
+    duration_s: float
+    mean_counts: float
+
+
+class FipProtocol(BaseProtocol, name="fip", version="0.3.0"):
     start: Rpc[StartRequest, StartReply] = rpc(errors=[AlreadyRunning], description="Start acquisition")
     stop: Rpc[Empty, StopReply] = rpc(errors=[NotRunning], description="Stop acquisition")
+    measure: Rpc[MeasureRequest, MeasureReply] = rpc(description="Average one LED's signal; takes duration_s")
     state: Channel[AcquisitionState] = channel(retain_last=True, description="Whether acquisition is running")
     frames: Channel[FrameStats] = channel(description="Acquisition rate, ~2 Hz")
     led_power: Channel[LedPower] = channel(direction=Direction.CLIENT_TO_SERVER, description="Set LED power")

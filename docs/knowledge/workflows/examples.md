@@ -7,7 +7,7 @@ tags: [examples, fip, behavior, bonsai]
 timestamp: 2026-11-30T00:00:00Z
 ---
 
-- `examples/fip_protocol.py`: `FipProtocol` - `start` (error `AlreadyRunning`), `stop` (error `NotRunning`), retained `state`, `frames`, client-to-server `led_power`.
+- `examples/fip_protocol.py`: `FipProtocol` - `start` (error `AlreadyRunning`), `stop` (error `NotRunning`), `measure` (slow; shows concurrent replies), retained `state`, `frames`, client-to-server `led_power`.
 - `examples/behavior_protocol.py`: `BehaviorProtocol` - `start`, `stop` (error `TaskNotRunning`), retained `state`, `trial`. Served by Python (`scripts/servers.py`, `scripts/behavior_server.py`).
 
 ## examples/bonsai
@@ -16,9 +16,11 @@ Laid out like Aind.Behavior.VrForaging: workflows next to an `Extensions` folder
 
 | File | Contents |
 |---|---|
-| `fip_server.bonsai` | `CreateFipProtocolServer`; `Reply(Operation = Start)`; `Parse(Type = Stop)` -> `Reply`; `Parse(Type = LedPower)` -> `SetLed` -> `Publish(Heartbeat)`; timers publishing heartbeat, state, frames |
-| `behavior_client.bonsai` | `CreateBehaviorProtocolClient`; `Parse` for trial and state; timed `Request(start)`, `Request(stop)`, and a second `stop` that raises `TaskNotRunning` |
-| `Extensions/Rig.cs` | `SimulatedCamera`, `TryStart`/`TryStop` with accepted/rejected branches, heartbeat/state/frame makers, `Print` |
+| `fip_server.bonsai` | `CreateFipProtocolServer` -> `ResourceSubject(Fip)`; `Parse(Start)`, `Parse(Stop)`, `Parse(Measure)` each -> `Reply`; `Parse(LedPower)` -> `SetLed` -> `Publish(Heartbeat)`; timers publishing heartbeat, state, frames |
+| `behavior_client.bonsai` | `CreateBehaviorProtocolClient` -> `ResourceSubject(Behavior)`; `Parse` for trial and state; timed `Request(start)`, `Request(stop)`, and a second `stop` that raises `TaskNotRunning` |
+| `Extensions/Rig.cs` | `SimulatedCamera`, `TryStart`/`TryStop` with accepted/rejected branches, `Measure` (replies after `duration_s`), heartbeat/state/frame makers, `Print` |
+
+`scripts/demo_bonsai.py` sends three overlapping `measure` requests and checks that they come back in completion order, in the time of the longest.
 
 Both `.bonsai` files are written by `BonsaiHost export` from the graphs the demos run.
 

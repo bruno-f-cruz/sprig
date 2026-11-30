@@ -71,6 +71,49 @@
       "title": "LedPower",
       "type": "object"
     },
+    "MeasureReply": {
+      "properties": {
+        "led": {
+          "title": "Led",
+          "type": "string"
+        },
+        "duration_s": {
+          "title": "Duration S",
+          "type": "number"
+        },
+        "mean_counts": {
+          "title": "Mean Counts",
+          "type": "number"
+        }
+      },
+      "required": [
+        "led",
+        "duration_s",
+        "mean_counts"
+      ],
+      "title": "MeasureReply",
+      "type": "object"
+    },
+    "MeasureRequest": {
+      "properties": {
+        "led": {
+          "default": "green",
+          "description": "green | red | uv",
+          "title": "Led",
+          "type": "string"
+        },
+        "duration_s": {
+          "default": 1.0,
+          "description": "How long to average",
+          "exclusiveMinimum": 0,
+          "maximum": 10,
+          "title": "Duration S",
+          "type": "number"
+        }
+      },
+      "title": "MeasureRequest",
+      "type": "object"
+    },
     "NotRunning": {
       "properties": {},
       "title": "NotRunning",

@@ -8,12 +8,13 @@ Events streamed by the workflow (state, frames, heartbeat changes) print as they
 import asyncio
 import sys
 import threading
+import typing as t
 
 import servers  # noqa: F401  (selector event loop on Windows)
 from pydantic import ValidationError
 
-from comrx import Client, Empty, RemoteError, connect
-from examples.fip_protocol import FipProtocol, LedPower, StartRequest
+from comrx import Client, Empty, RemoteError, Reply, connect
+from examples.fip_protocol import FipProtocol, LedPower, MeasureRequest, StartRequest
 
 URL = "zmq://localhost:6555"
 MENU = """
@@ -21,7 +22,10 @@ MENU = """
   2  stop
   3  led_power   (asks for LED and power)
   4  describe
+  5  measure     (asks for LED and duration; slow, so fire several and watch them overlap)
   q  quit
+
+Requests run in the background: you can send the next one before the last reply arrives.
 """
 PROMPT = "> "
 
@@ -85,14 +89,35 @@ async def connect_when_ready() -> Client:
             print("  still waiting...")
 
 
-async def run(fip: Client, choice: str, lines: asyncio.Queue[str | None]) -> None:
+async def report(label: str, request: t.Awaitable[Reply[t.Any]]) -> None:
+    """Await one request in the background and print its outcome."""
+    try:
+        show(f"{label} -> {(await request).payload}")
+    except RemoteError as e:
+        show(f"{label} -> error {e.code}: {e.error}")
+    except TimeoutError:
+        show(f"{label} -> timed out")
+
+
+async def run(fip: Client, choice: str, lines: asyncio.Queue[str | None], background: set[asyncio.Task[None]]) -> None:
+    def send(label: str, request: t.Awaitable[Reply[t.Any]]) -> None:
+        task = asyncio.create_task(report(label, request))
+        background.add(task)
+        task.add_done_callback(background.discard)
+        show(f"{label} sent")
+
     if choice == "1":
         rate = float(await ask(lines, "frame rate (Hz)", "20"))
-        started = await fip.invoke(FipProtocol.start, StartRequest(frame_rate_hz=rate))
-        show(f"start -> {started.payload}")
+        send("start", fip.invoke(FipProtocol.start, StartRequest(frame_rate_hz=rate)))
     elif choice == "2":
-        stopped = await fip.invoke(FipProtocol.stop, Empty())
-        show(f"stop -> {stopped.payload}")
+        send("stop", fip.invoke(FipProtocol.stop, Empty()))
+    elif choice == "5":
+        led = await ask(lines, "led (green | red | uv)", "green")
+        duration = float(await ask(lines, "duration (s)", "3"))
+        send(
+            f"measure {led} {duration:g} s",
+            fip.invoke(FipProtocol.measure, MeasureRequest(led=led, duration_s=duration)),
+        )
     elif choice == "3":
         led = await ask(lines, "led (green | red | uv)", "green")
         power = float(await ask(lines, "power %", "50"))
@@ -115,6 +140,7 @@ async def main() -> None:
         print(f"connected to {m.protocol} {m.version}")
         print(MENU)
         watcher = asyncio.create_task(watch(fip))
+        background: set[asyncio.Task[None]] = set()
         sys.stdout.write(PROMPT)
         sys.stdout.flush()
         try:
@@ -124,18 +150,16 @@ async def main() -> None:
                     sys.stdout.flush()
                     continue
                 try:
-                    await run(fip, choice, lines)
-                except RemoteError as e:
-                    show(f"error -> {e.code}: {e.error}")
+                    await run(fip, choice, lines, background)
                 except ValidationError as e:
                     show("invalid input: " + "; ".join(f"{err['loc'][0]}: {err['msg']}" for err in e.errors()))
                 except ValueError as e:
                     show(f"invalid input: {e}")
-                except TimeoutError:
-                    show("timed out")
         except EOFError:
             pass
         finally:
+            if background:
+                await asyncio.wait(background, timeout=15)  # let replies still in flight arrive
             watcher.cancel()
 
 

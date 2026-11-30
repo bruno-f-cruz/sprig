@@ -51,8 +51,9 @@ The `fip_interactive.py` menu:
 - `2` stop
 - `3` led_power, which asks for the LED and power
 - `4` describe
+- `5` measure, which asks for the LED and duration
 - `q` quit
 
-Stdin is read on a daemon thread, and streamed events print above the prompt. State and heartbeat print only when they change. Bonsai.exe relaunches itself with `--no-boot`, so `demo.ps1` stops Bonsai by matching the workflow name in process command lines.
+Requests run as background tasks, so several can be in flight. Stdin is read on a daemon thread, and streamed events print above the prompt. State and heartbeat print only when they change. Bonsai.exe relaunches itself with `--no-boot`, so `demo.ps1` stops Bonsai by matching the workflow name in process command lines.
 
 Transcripts are in `generated/transcripts/`.

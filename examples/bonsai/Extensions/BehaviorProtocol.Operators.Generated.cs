@@ -18,6 +18,7 @@ namespace Examples.DynamicForaging
         public const string ManifestJson = @"{""manifest_version"": 1, ""protocol"": ""dynamic-foraging"", ""version"": ""0.2.0"", ""operations"": {""start"": {""request"": ""Empty"", ""reply"": ""StartTaskReply"", ""errors"": [], ""description"": ""Start the task""}, ""stop"": {""request"": ""Empty"", ""reply"": ""StopTaskReply"", ""errors"": [""TaskNotRunning""], ""description"": ""Stop the task""}}, ""channels"": {""heartbeat"": {""payload"": ""Heartbeat"", ""direction"": ""server_to_client"", ""retain_last"": true, ""description"": ""Health code and a free-text message""}, ""state"": {""payload"": ""TaskState"", ""direction"": ""server_to_client"", ""retain_last"": true, ""description"": ""Whether the task is running""}, ""trial"": {""payload"": ""TrialOutcome"", ""direction"": ""server_to_client"", ""retain_last"": false, ""description"": ""One event per completed trial""}}, ""types"": {""Empty"": {""description"": ""No parameters or no result."", ""properties"": {}, ""title"": ""Empty"", ""type"": ""object""}, ""Heartbeat"": {""properties"": {""code"": {""$ref"": ""#/$defs/HeartbeatCode"", ""default"": 0}, ""message"": {""default"": """", ""title"": ""Message"", ""type"": ""string""}}, ""title"": ""Heartbeat"", ""type"": ""object""}, ""HeartbeatCode"": {""enum"": [0, 1, 2, 3], ""title"": ""HeartbeatCode"", ""type"": ""integer"", ""x-enumNames"": [""Ok"", ""Warning"", ""Error"", ""Critical""]}, ""StartTaskReply"": {""properties"": {""session_id"": {""title"": ""Session Id"", ""type"": ""string""}}, ""required"": [""session_id""], ""title"": ""StartTaskReply"", ""type"": ""object""}, ""StopTaskReply"": {""properties"": {""trials"": {""title"": ""Trials"", ""type"": ""integer""}, ""rewards"": {""title"": ""Rewards"", ""type"": ""integer""}}, ""required"": [""trials"", ""rewards""], ""title"": ""StopTaskReply"", ""type"": ""object""}, ""TaskNotRunning"": {""properties"": {}, ""title"": ""TaskNotRunning"", ""type"": ""object""}, ""TaskState"": {""properties"": {""running"": {""title"": ""Running"", ""type"": ""boolean""}}, ""required"": [""running""], ""title"": ""TaskState"", ""type"": ""object""}, ""TrialOutcome"": {""properties"": {""trial"": {""title"": ""Trial"", ""type"": ""integer""}, ""choice"": {""title"": ""Choice"", ""type"": ""string""}, ""rewarded"": {""title"": ""Rewarded"", ""type"": ""boolean""}}, ""required"": [""trial"", ""choice"", ""rewarded""], ""title"": ""TrialOutcome"", ""type"": ""object""}}, ""endpoints"": {}}";
 
         public static readonly ProtocolInfo Instance = new ProtocolInfo(Name, Version, ManifestJson,
+            typeof(BehaviorProtocolServer), typeof(BehaviorProtocolClient),
             new[]
             {
                 new OperationInfo("start", "Start", typeof(StartCall), typeof(Empty), typeof(StartTaskReply)),
@@ -25,9 +26,9 @@ namespace Examples.DynamicForaging
             },
             new[]
             {
-                new ChannelInfo("heartbeat", "Heartbeat", typeof(global::ComRx.Heartbeat), true),
-                new ChannelInfo("state", "State", typeof(TaskState), true),
-                new ChannelInfo("trial", "Trial", typeof(TrialOutcome), true),
+                new ChannelInfo("heartbeat", "Heartbeat", typeof(global::ComRx.Heartbeat), true, true),
+                new ChannelInfo("state", "State", typeof(TaskState), true, true),
+                new ChannelInfo("trial", "Trial", typeof(TrialOutcome), true, false),
             });
     }
 
@@ -47,14 +48,10 @@ namespace Examples.DynamicForaging
         Trial,
     }
 
-    [Description("A request or channel message of dynamic-foraging.")]
-    public enum BehaviorProtocolMessage
+    /// <summary>The dynamic-foraging operations and channels Parse can select, plus empty for every message.</summary>
+    public class BehaviorProtocolMessageNames : MessageNameConverter
     {
-        Start,
-        Stop,
-        Heartbeat,
-        State,
-        Trial,
+        protected override ProtocolInfo Protocol { get { return BehaviorProtocolInfo.Instance; } }
     }
 
     /// <summary>A 'start' request. Answer it with Reply.</summary>
@@ -65,18 +62,23 @@ namespace Examples.DynamicForaging
     }
 
     /// <summary>A 'stop' request. Answer it with Reply.</summary>
-    [RpcOperation("stop")]
+    [RpcOperation("stop", typeof(TaskNotRunning))]
     public sealed class StopCall : RpcCall<Empty, StopTaskReply>
     {
         public StopCall(RawMessage message) : base(message) { }
     }
 
-    [Description("Serves dynamic-foraging 0.2.0 over ZeroMQ and emits every incoming request and notification.")]
-    [WorkflowElementCategory(ElementCategory.Source)]
-    public class CreateBehaviorProtocolServer : Source<IMessage>
+    /// <summary>A running dynamic-foraging server. Feed it to Parse, Request or Publish.</summary>
+    public sealed class BehaviorProtocolServer : RpcServer
     {
-        IObservable<IMessage> shared;
+        public BehaviorProtocolServer(string name, string rpcAddress, string eventsAddress, TimeSpan timeout)
+            : base(BehaviorProtocolInfo.Instance, name, rpcAddress, eventsAddress, timeout) { }
+    }
 
+    [Description("Serves dynamic-foraging 0.2.0 over ZeroMQ. Emits the server once; keep it in a ResourceSubject.")]
+    [WorkflowElementCategory(ElementCategory.Source)]
+    public class CreateBehaviorProtocolServer : Source<BehaviorProtocolServer>
+    {
         public CreateBehaviorProtocolServer()
         {
             Name = "dynamic-foraging";
@@ -85,7 +87,7 @@ namespace Examples.DynamicForaging
             Timeout = TimeSpan.FromSeconds(10);
         }
 
-        [Description("Name the other operators use to find this connection.")]
+        [Description("The name this endpoint signs its messages with.")]
         public string Name { get; set; }
         public string RpcAddress { get; set; }
         public string EventsAddress { get; set; }
@@ -101,19 +103,23 @@ namespace Examples.DynamicForaging
             set { Timeout = System.Xml.XmlConvert.ToTimeSpan(value); }
         }
 
-        public override IObservable<IMessage> Generate()
+        public override IObservable<BehaviorProtocolServer> Generate()
         {
-            if (shared == null) shared = RpcServer.Serve(Name, BehaviorProtocolInfo.ManifestJson, RpcAddress, EventsAddress, Timeout);
-            return shared;
+            return Observable.Defer(() => Observable.Return(new BehaviorProtocolServer(Name, RpcAddress, EventsAddress, Timeout)));
         }
     }
 
-    [Description("Connects to a dynamic-foraging server over ZeroMQ and emits every event it publishes.")]
-    [WorkflowElementCategory(ElementCategory.Source)]
-    public class CreateBehaviorProtocolClient : Source<IMessage>
+    /// <summary>A running dynamic-foraging client. Feed it to Parse, Request or Publish.</summary>
+    public sealed class BehaviorProtocolClient : RpcClient
     {
-        IObservable<IMessage> shared;
+        public BehaviorProtocolClient(string name, string rpcAddress, string eventsAddress, TimeSpan timeout)
+            : base(BehaviorProtocolInfo.Instance, name, rpcAddress, eventsAddress, timeout) { }
+    }
 
+    [Description("Connects to a dynamic-foraging server over ZeroMQ. Emits the client once; keep it in a ResourceSubject.")]
+    [WorkflowElementCategory(ElementCategory.Source)]
+    public class CreateBehaviorProtocolClient : Source<BehaviorProtocolClient>
+    {
         public CreateBehaviorProtocolClient()
         {
             Name = "dynamic-foraging";
@@ -122,7 +128,7 @@ namespace Examples.DynamicForaging
             Timeout = TimeSpan.FromSeconds(10);
         }
 
-        [Description("Name the other operators use to find this connection.")]
+        [Description("The name this endpoint signs its messages with.")]
         public string Name { get; set; }
         public string RpcAddress { get; set; }
         public string EventsAddress { get; set; }
@@ -138,44 +144,26 @@ namespace Examples.DynamicForaging
             set { Timeout = System.Xml.XmlConvert.ToTimeSpan(value); }
         }
 
-        public override IObservable<IMessage> Generate()
+        public override IObservable<BehaviorProtocolClient> Generate()
         {
-            if (shared == null) shared = RpcClient.Connect(Name, RpcAddress, EventsAddress, Timeout);
-            return shared;
+            return Observable.Defer(() => Observable.Return(new BehaviorProtocolClient(Name, RpcAddress, EventsAddress, Timeout)));
         }
     }
 
-    [Description("Keeps the selected dynamic-foraging request or channel messages and gives them their type.")]
+    [Description("Subscribes to a dynamic-foraging server or client: every message, one operation's requests, or one channel.")]
     public class Parse : ParseBuilder
     {
-        [Description("The request or channel to keep.")]
-        public BehaviorProtocolMessage Type { get; set; }
+        [Description("An operation (server: claims it and emits its requests) or a channel. Empty: every message.")]
+        [TypeConverter(typeof(BehaviorProtocolMessageNames))]
+        public string Type { get; set; }
 
         protected override ProtocolInfo Protocol { get { return BehaviorProtocolInfo.Instance; } }
-        protected override string Selected { get { return Type.ToString(); } }
+        protected override string Selected { get { return Type; } }
     }
 
-    [Description("Answers one dynamic-foraging operation with the workflow inside.")]
-    public class Reply : ReplyBuilder
-    {
-        public Reply() { Server = "dynamic-foraging"; }
-
-        public Reply(Bonsai.Expressions.ExpressionBuilderGraph workflow) : base(workflow) { }
-
-        protected override void CopySelection(ReplyBuilder original) { Operation = ((Reply)original).Operation; }
-
-        [Description("The operation to answer. Not needed when the input is a parsed request.")]
-        public BehaviorProtocolOperation Operation { get; set; }
-
-        protected override ProtocolInfo Protocol { get { return BehaviorProtocolInfo.Instance; } }
-        protected override string Selected { get { return Operation == BehaviorProtocolOperation.Unspecified ? null : Operation.ToString(); } }
-    }
-
-    [Description("Sends dynamic-foraging requests and emits the replies.")]
+    [Description("Sends dynamic-foraging requests through a client (two inputs: client, requests) and emits the replies.")]
     public class Request : RequestBuilder
     {
-        public Request() { Client = "dynamic-foraging"; }
-
         [Description("Needed only when several operations take the input type.")]
         public BehaviorProtocolOperation Operation { get; set; }
 
@@ -183,11 +171,9 @@ namespace Examples.DynamicForaging
         protected override string Selected { get { return Operation == BehaviorProtocolOperation.Unspecified ? null : Operation.ToString(); } }
     }
 
-    [Description("Publishes on a dynamic-foraging channel.")]
+    [Description("Publishes on a dynamic-foraging channel (two inputs: server or client, values).")]
     public class Publish : PublishBuilder
     {
-        public Publish() { Connection = "dynamic-foraging"; }
-
         [Description("The channel to publish on.")]
         public BehaviorProtocolChannel Channel { get; set; }
 

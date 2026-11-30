@@ -11,18 +11,18 @@ timestamp: 2026-11-30T00:00:00Z
 
 | File | Contents |
 |---|---|
-| `Messages.cs` | `IMessage`, `RawMessage`, `Message<T>`, `Event<T>`, `RpcCall<TReq, TRep>`, `RpcFault`, `RpcException`, `Heartbeat` |
-| `RpcServer.cs` | ROUTER + XPUB. `Claim(op)` (one per operation), pending table with per-request timeout (zero waits forever), first response wins, retained events, `describe` with `handled` |
-| `RpcClient.cs` | DEALER + SUB. `Request(op, payload)` with timeout, `Publish(channel, payload)` |
-| `Endpoints.cs` | name registry for servers and clients; names must be unique |
-| `Operators.cs` | `ParseBuilder`, `ReplyBuilder` (a `WorkflowExpressionBuilder`), `RequestBuilder`, `PublishBuilder`, `Raise` |
+| `Messages.cs` | `IMessage`, `IEndpoint`, `RawMessage`, `Message<T>`, `Event<T>`, `RpcCall<TReq, TRep>`, `RpcOperationAttribute` (name and declared errors), `RpcFault`, `RpcException`, `Heartbeat` |
+| `RpcServer.cs` | Abstract; generated `<P>Server` derives from it. ROUTER + XPUB. `Claim(op)` (one per operation), pending table with per-request timeout (zero waits forever), first response wins, retained events, `describe` with `handled`. Idempotent `Dispose`. |
+| `RpcClient.cs` | Abstract; generated `<P>Client` derives from it. DEALER + SUB. Concurrent `Request(op, payload)` with timeout, `Publish(channel, payload)`, `Events(channel)` replaying the latest retained value. |
+| `Operators.cs` | `ProtocolInfo`, `MessageNameConverter`, `ParseBuilder`, `Reply` (a `WorkflowExpressionBuilder`), `RequestBuilder` and `PublishBuilder` (two inputs), `Raise` |
 
 JSON is read with date parsing off, so timestamps and date-like strings stay text. `byte[]` is base64.
 
 ## Bonsai specifics
 
-- `Reply` and `Publish` attach when their named server or client registers: Bonsai connects a shared source only after every branch has subscribed.
-- Bonsai clones nested operators before running a workflow and keeps only `Name` and `Description`. `ReplyBuilder`'s clone constructor finds the original `Reply` through the inner operators both share and copies `Operation`, `Server`, `MaxConcurrency` and `RaiseErrors`.
+- Bonsai connects a node with several outputs only after all of them subscribe. `Request` and `Publish` subscribe to both inputs at once, so the endpoint and the values can come from the same `SubscribeSubject`.
+- `ResourceSubject` is an AsyncSubject: it emits once its source completes. The `Create` sources emit the endpoint and complete; the subject disposes it when the workflow stops.
+- Bonsai copies nested operators with `Activator.CreateInstance(type, workflow)` and keeps only `Name`, `Description` and `InstanceNumber`, so `Reply` has no settings.
 - .NET Framework's `XmlSerializer` cannot read `TimeSpan`; generated sources serialize `Timeout` through a string `TimeoutXml` property, as Bonsai's own operators do.
 - Extensions compile as C# 5 against the `PackageReference`s in `Extensions.csproj` next to the workflow.
 

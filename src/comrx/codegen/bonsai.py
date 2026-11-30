@@ -1,15 +1,17 @@
 """Generate Bonsai/C# code for a protocol.
 
 Payload types come from bonsai.sgen, run on the protocol's shared ``$defs`` (minus the base
-types the ComRx runtime ships once, such as ``Heartbeat``). Operators are thin subclasses of
-the generic ones in ComRx, each adding a property that picks an operation or channel:
+types the ComRx runtime ships once, such as ``Heartbeat``). Per protocol:
 
-- ``Create<Protocol>Server`` / ``Create<Protocol>Client``   sources of every incoming message
-- ``Parse``     picks a request or channel and gives messages their type
-- ``Reply``     nested; answers one operation (``Operation``, or inferred from a parsed request)
-- ``Request``   client side; sends requests, emits replies
-- ``Publish``   sends on a channel
+- ``<Protocol>Server`` / ``<Protocol>Client``   the endpoint classes
+- ``Create<Protocol>Server`` / ``Create<Protocol>Client``   sources: emit one endpoint and complete
+  (keep it in a ResourceSubject, which disposes it when the workflow stops)
+- ``Parse``     subscribes to an endpoint: everything, one operation's requests, or one channel
+- ``Request``   sends requests through a client, emits replies
+- ``Publish``   sends on a channel through a server or client
 - one ``<Operation>Call`` class per operation, so a parsed request's type names its operation
+
+``Reply`` and ``Raise`` are in the ComRx runtime: Reply needs nothing but its input type.
 """
 
 from __future__ import annotations
@@ -81,9 +83,12 @@ def generate_operators(protocol: type[Protocol], namespace: str) -> str:
     w("    {")
     w(f'        public const string Name = "{name}";')
     w(f'        public const string Version = "{manifest.version}";')
-    w(f"        public const string ManifestJson = {_verbatim(json.dumps(manifest.model_dump(mode='json', exclude_none=True)))};")
+    w(
+        f"        public const string ManifestJson = {_verbatim(json.dumps(manifest.model_dump(mode='json', exclude_none=True)))};"
+    )
     w("")
     w("        public static readonly ProtocolInfo Instance = new ProtocolInfo(Name, Version, ManifestJson,")
+    w(f"            typeof({cls}Server), typeof({cls}Client),")
     w("            new[]")
     w("            {")
     for op in ops:
@@ -97,7 +102,10 @@ def generate_operators(protocol: type[Protocol], namespace: str) -> str:
     w("            {")
     for ch in chans:
         s2c = "true" if ch.direction is Direction.SERVER_TO_CLIENT else "false"
-        w(f'                new ChannelInfo("{ch.name}", "{pascal_case(ch.name)}", typeof({_cs(ch.payload)}), {s2c}),')
+        retain = "true" if ch.retain_last else "false"
+        w(
+            f'                new ChannelInfo("{ch.name}", "{pascal_case(ch.name)}", typeof({_cs(ch.payload)}), {s2c}, {retain}),'
+        )
     w("            });")
     w("    }")
     w("")
@@ -105,37 +113,43 @@ def generate_operators(protocol: type[Protocol], namespace: str) -> str:
     # selectors
     enum(f"{cls}Operation", f"An operation of {name}.", [pascal_case(o.name) for o in ops], True)
     enum(f"{cls}Channel", f"A channel of {name}.", [pascal_case(c.name) for c in chans], False)
-    enum(
-        f"{cls}Message",
-        f"A request or channel message of {name}.",
-        [pascal_case(o.name) for o in ops] + [pascal_case(c.name) for c in chans],
-        False,
-    )
+    w(f"    /// <summary>The {name} operations and channels Parse can select, plus empty for every message.</summary>")
+    w(f"    public class {cls}MessageNames : MessageNameConverter")
+    w("    {")
+    w(f"        protected override ProtocolInfo Protocol {{ get {{ return {cls}Info.Instance; }} }}")
+    w("    }")
+    w("")
 
     # call classes
     for op in ops:
         p = pascal_case(op.name)
+        errors = "".join(f", typeof({_cs(e)})" for e in op.errors)
         w(f"    /// <summary>A '{op.name}' request. Answer it with Reply.</summary>")
-        w(f'    [RpcOperation("{op.name}")]')
+        w(f'    [RpcOperation("{op.name}"{errors})]')
         w(f"    public sealed class {p}Call : RpcCall<{_cs(op.request)}, {_cs(op.reply)}>")
         w("    {")
         w(f"        public {p}Call(RawMessage message) : base(message) {{ }}")
         w("    }")
         w("")
 
-    # sources
-    for side, base_call, addr_host in (("Server", "RpcServer.Serve", "*"), ("Client", "RpcClient.Connect", "localhost")):
+    # endpoints and their sources
+    for side, base_cls, addr_host in (("Server", "RpcServer", "*"), ("Client", "RpcClient", "localhost")):
+        w(f"    /// <summary>A running {name} {side.lower()}. Feed it to Parse, Request or Publish.</summary>")
+        w(f"    public sealed class {cls}{side} : {base_cls}")
+        w("    {")
+        w(f"        public {cls}{side}(string name, string rpcAddress, string eventsAddress, TimeSpan timeout)")
+        w(f"            : base({cls}Info.Instance, name, rpcAddress, eventsAddress, timeout) {{ }}")
+        w("    }")
+        w("")
         doc = (
-            f"Serves {name} {manifest.version} over ZeroMQ and emits every incoming request and notification."
+            f"Serves {name} {manifest.version} over ZeroMQ. Emits the server once; keep it in a ResourceSubject."
             if side == "Server"
-            else f"Connects to a {name} server over ZeroMQ and emits every event it publishes."
+            else f"Connects to a {name} server over ZeroMQ. Emits the client once; keep it in a ResourceSubject."
         )
         w(f'    [Description("{doc}")]')
         w("    [WorkflowElementCategory(ElementCategory.Source)]")
-        w(f"    public class Create{cls}{side} : Source<IMessage>")
+        w(f"    public class Create{cls}{side} : Source<{cls}{side}>")
         w("    {")
-        w("        IObservable<IMessage> shared;")
-        w("")
         w(f"        public Create{cls}{side}()")
         w("        {")
         w(f'            Name = "{name}";')
@@ -144,7 +158,7 @@ def generate_operators(protocol: type[Protocol], namespace: str) -> str:
         w("            Timeout = TimeSpan.FromSeconds(10);")
         w("        }")
         w("")
-        w('        [Description("Name the other operators use to find this connection.")]')
+        w('        [Description("The name this endpoint signs its messages with.")]')
         w("        public string Name { get; set; }")
         w("        public string RpcAddress { get; set; }")
         w("        public string EventsAddress { get; set; }")
@@ -160,49 +174,69 @@ def generate_operators(protocol: type[Protocol], namespace: str) -> str:
         w("            set { Timeout = System.Xml.XmlConvert.ToTimeSpan(value); }")
         w("        }")
         w("")
-        w("        public override IObservable<IMessage> Generate()")
+        w(f"        public override IObservable<{cls}{side}> Generate()")
         w("        {")
-        if side == "Server":
-            w(f"            if (shared == null) shared = {base_call}(Name, {cls}Info.ManifestJson, RpcAddress, EventsAddress, Timeout);")
-        else:
-            w(f"            if (shared == null) shared = {base_call}(Name, RpcAddress, EventsAddress, Timeout);")
-        w("            return shared;")
+        w(
+            f"            return Observable.Defer(() => Observable.Return(new {cls}{side}(Name, RpcAddress, EventsAddress, Timeout)));"
+        )
         w("        }")
         w("    }")
         w("")
 
     # builders
-    def builder(class_name: str, base: str, doc: str, prop: str, enum_type: str, prop_doc: str, unspecified: bool, conn: str | None) -> None:
+    w(
+        f'    [Description("Subscribes to a {name} server or client: every message, one operation\'s requests, or one channel.")]'
+    )
+    w("    public class Parse : ParseBuilder")
+    w("    {")
+    w(
+        '        [Description("An operation (server: claims it and emits its requests) or a channel. Empty: every message.")]'
+    )
+    w(f"        [TypeConverter(typeof({cls}MessageNames))]")
+    w("        public string Type { get; set; }")
+    w("")
+    w(f"        protected override ProtocolInfo Protocol {{ get {{ return {cls}Info.Instance; }} }}")
+    w("        protected override string Selected { get { return Type; } }")
+    w("    }")
+    w("")
+
+    def builder(
+        class_name: str, base: str, doc: str, prop: str, enum_type: str, prop_doc: str, unspecified: bool
+    ) -> None:
         w(f'    [Description("{doc}")]')
         w(f"    public class {class_name} : {base}")
         w("    {")
-        if conn:
-            w(f'        public {class_name}() {{ {conn} = "{name}"; }}')
-            w("")
-        if base == "ReplyBuilder":
-            w(f"        public {class_name}(Bonsai.Expressions.ExpressionBuilderGraph workflow) : base(workflow) {{ }}")
-            w("")
-            w(f"        protected override void CopySelection(ReplyBuilder original) {{ {prop} = (({class_name})original).{prop}; }}")
-            w("")
         w(f'        [Description("{prop_doc}")]')
         w(f"        public {enum_type} {prop} {{ get; set; }}")
         w("")
         w(f"        protected override ProtocolInfo Protocol {{ get {{ return {cls}Info.Instance; }} }}")
         if unspecified:
-            w(f"        protected override string Selected {{ get {{ return {prop} == {enum_type}.Unspecified ? null : {prop}.ToString(); }} }}")
+            w(
+                f"        protected override string Selected {{ get {{ return {prop} == {enum_type}.Unspecified ? null : {prop}.ToString(); }} }}"
+            )
         else:
             w(f"        protected override string Selected {{ get {{ return {prop}.ToString(); }} }}")
         w("    }")
         w("")
 
-    builder("Parse", "ParseBuilder", f"Keeps the selected {name} request or channel messages and gives them their type.",
-            "Type", f"{cls}Message", "The request or channel to keep.", False, None)
-    builder("Reply", "ReplyBuilder", f"Answers one {name} operation with the workflow inside.",
-            "Operation", f"{cls}Operation", "The operation to answer. Not needed when the input is a parsed request.", True, "Server")
-    builder("Request", "RequestBuilder", f"Sends {name} requests and emits the replies.",
-            "Operation", f"{cls}Operation", "Needed only when several operations take the input type.", True, "Client")
-    builder("Publish", "PublishBuilder", f"Publishes on a {name} channel.",
-            "Channel", f"{cls}Channel", "The channel to publish on.", False, "Connection")
+    builder(
+        "Request",
+        "RequestBuilder",
+        f"Sends {name} requests through a client (two inputs: client, requests) and emits the replies.",
+        "Operation",
+        f"{cls}Operation",
+        "Needed only when several operations take the input type.",
+        True,
+    )
+    builder(
+        "Publish",
+        "PublishBuilder",
+        f"Publishes on a {name} channel (two inputs: server or client, values).",
+        "Channel",
+        f"{cls}Channel",
+        "The channel to publish on.",
+        False,
+    )
     w("}")
     return "\n".join(out) + "\n"
 

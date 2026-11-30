@@ -17,6 +17,7 @@ using ComRx;
 using Examples.Rig;
 using Fip = Examples.Fip;
 using Df = Examples.DynamicForaging;
+using Node = Bonsai.Dag.Node<Bonsai.Expressions.ExpressionBuilder, Bonsai.Expressions.ExpressionBuilderArgument>;
 
 var mode = args.Length > 0 && !args[0].StartsWith("tcp") ? args[0] : "serve";
 var rest = args.Length > 0 && !args[0].StartsWith("tcp") ? args.Skip(1).ToArray() : args;
@@ -35,50 +36,55 @@ static class Workflows
     public const string FipRpc = "tcp://*:6555", FipEvents = "tcp://*:6556";
     public const string BehaviorRpc = "tcp://localhost:7555", BehaviorEvents = "tcp://localhost:7556";
 
-    // CreateFipProtocolServer
-    //   -> Reply(Operation = Start) { TryStart -> StartAccepted -> output; TryStart -> StartRejected -> Raise }
-    //   -> Parse(Type = Stop) -> Reply { TryStop -> StopAccepted -> output; TryStop -> StopRejected -> Raise }
-    //   -> Parse(Type = LedPower) -> SetLed -> Publish(Channel = Heartbeat)
-    // Timer(1 s)   -> MakeHeartbeat -> Publish(Channel = Heartbeat); MakeState -> Publish(Channel = State)
-    // Timer(0.5 s) -> MakeFrames -> Publish(Channel = Frames)
+    // CreateFipProtocolServer -> ResourceSubject(Fip)
+    // Fip -> Parse(Start)   -> Reply { TryStart -> StartAccepted -> output; TryStart -> StartRejected -> Raise }
+    // Fip -> Parse(Stop)    -> Reply { TryStop -> StopAccepted -> output; TryStop -> StopRejected -> Raise }
+    // Fip -> Parse(Measure) -> Reply { Measure -> output }   (slow; requests overlap)
+    // Fip -> Parse(LedPower) -> SetLed -> Publish(Heartbeat) <- Fip
+    // Timer(1 s)   -> MakeHeartbeat -> Publish(Heartbeat) <- Fip;  MakeState -> Publish(State) <- Fip
+    // Timer(0.5 s) -> MakeFrames -> Publish(Frames) <- Fip
     public static ExpressionBuilderGraph FipServer(string rpc, string events)
     {
         var g = new Graph();
-        var server = g.Add(new Fip.CreateFipProtocolServer { RpcAddress = rpc, EventsAddress = events });
+        g.Chain(g.Add(new Fip.CreateFipProtocolServer { RpcAddress = rpc, EventsAddress = events }), new Bonsai.Reactive.ResourceSubject { Name = "Fip" });
+        Node FipSubject() => g.Add(new SubscribeSubject { Name = "Fip" });
 
-        var start = g.Add(Nested(new Fip.Reply { Operation = Fip.FipProtocolOperation.Start }, new TryStart(), new StartAccepted(), new StartRejected()));
-        g.Edge(server, start);
-        g.Chain(start, new Print { Label = "start ->" });
+        g.Chain(FipSubject(), new Fip.Parse { Type = "Start" }, Nested(new TryStart(), new StartAccepted(), new StartRejected()), new Print { Label = "start ->" });
+        g.Chain(FipSubject(), new Fip.Parse { Type = "Stop" }, Nested(new TryStop(), new StopAccepted(), new StopRejected()), new Print { Label = "stop ->" });
+        g.Chain(FipSubject(), new Fip.Parse { Type = "Measure" }, Nested(new Measure()), new Print { Label = "measure ->" });
 
-        var stop = g.Add(Nested(new Fip.Reply(), new TryStop(), new StopAccepted(), new StopRejected()));
-        g.Edge(g.Chain(server, new Fip.Parse { Type = Fip.FipProtocolMessage.Stop }), stop);
-        g.Chain(stop, new Print { Label = "stop ->" });
-
-        g.Chain(server, new Fip.Parse { Type = Fip.FipProtocolMessage.LedPower }, new SetLed(),
-                new Print { Label = "led_power ->" }, new Fip.Publish { Channel = Fip.FipProtocolChannel.Heartbeat });
+        var fip = FipSubject();
+        g.Publish(fip, g.Chain(fip, new Fip.Parse { Type = "LedPower" }, new SetLed(), new Print { Label = "led_power ->" }),
+                  new Fip.Publish { Channel = Fip.FipProtocolChannel.Heartbeat });
 
         var second = g.Add(new Bonsai.Reactive.Timer { DueTime = TimeSpan.Zero, Period = TimeSpan.FromSeconds(1) });
-        g.Chain(second, new MakeHeartbeat(), new Fip.Publish { Channel = Fip.FipProtocolChannel.Heartbeat });
-        g.Chain(second, new MakeState(), new Fip.Publish { Channel = Fip.FipProtocolChannel.State });
-        g.Chain(g.Add(new Bonsai.Reactive.Timer { DueTime = TimeSpan.Zero, Period = TimeSpan.FromMilliseconds(500) }),
-                new MakeFrames(), new Fip.Publish { Channel = Fip.FipProtocolChannel.Frames });
+        g.Publish(FipSubject(), g.Chain(second, new MakeHeartbeat()), new Fip.Publish { Channel = Fip.FipProtocolChannel.Heartbeat });
+        g.Publish(FipSubject(), g.Chain(second, new MakeState()), new Fip.Publish { Channel = Fip.FipProtocolChannel.State });
+        var frames = g.Chain(g.Add(new Bonsai.Reactive.Timer { DueTime = TimeSpan.Zero, Period = TimeSpan.FromMilliseconds(500) }), new MakeFrames());
+        g.Publish(FipSubject(), frames, new Fip.Publish { Channel = Fip.FipProtocolChannel.Frames });
         return g.Workflow;
     }
 
-    // CreateBehaviorProtocolClient -> Parse(Type = Trial) -> Print
-    //                              -> Parse(Type = State) -> Print
-    // Timer(0.3 s) -> MakeEmpty -> Request(Operation = Start) -> Print
-    // Timer(1.6 s) -> MakeEmpty -> Request(Operation = Stop)  -> Print
-    // Timer(2.0 s) -> MakeEmpty -> Request(Operation = Stop)  -> error: TaskNotRunning, stops the workflow
+    // CreateBehaviorProtocolClient -> ResourceSubject(Behavior)
+    // Behavior -> Parse(Trial) -> Print
+    // Behavior -> Parse(State) -> Print
+    // Timer(0.3 s) -> MakeEmpty -> Request(Operation = Start) <- Behavior -> Print
+    // Timer(1.6 s) -> MakeEmpty -> Request(Operation = Stop)  <- Behavior -> Print
+    // Timer(2.0 s) -> MakeEmpty -> Request(Operation = Stop)  <- Behavior -> error: TaskNotRunning, stops the workflow
     public static ExpressionBuilderGraph BehaviorClient(string rpc, string events)
     {
         var g = new Graph();
-        var client = g.Add(new Df.CreateBehaviorProtocolClient { RpcAddress = rpc, EventsAddress = events });
-        g.Chain(client, new Df.Parse { Type = Df.BehaviorProtocolMessage.Trial }, new Print { Label = "trial" });
-        g.Chain(client, new Df.Parse { Type = Df.BehaviorProtocolMessage.State }, new Print { Label = "state" });
+        g.Chain(g.Add(new Df.CreateBehaviorProtocolClient { RpcAddress = rpc, EventsAddress = events }), new Bonsai.Reactive.ResourceSubject { Name = "Behavior" });
+        Node Behavior() => g.Add(new SubscribeSubject { Name = "Behavior" });
+
+        g.Chain(Behavior(), new Df.Parse { Type = "Trial" }, new Print { Label = "trial" });
+        g.Chain(Behavior(), new Df.Parse { Type = "State" }, new Print { Label = "state" });
         foreach (var (at, op) in new[] { (0.3, Df.BehaviorProtocolOperation.Start), (1.6, Df.BehaviorProtocolOperation.Stop), (2.0, Df.BehaviorProtocolOperation.Stop) })
-            g.Chain(g.Add(new Bonsai.Reactive.Timer { DueTime = TimeSpan.FromSeconds(at) }), new MakeEmpty(),
-                    new Df.Request { Operation = op }, new Print { Label = $"{op.ToString().ToLowerInvariant()} ->" });
+        {
+            var empty = g.Chain(g.Add(new Bonsai.Reactive.Timer { DueTime = TimeSpan.FromSeconds(at) }), new MakeEmpty());
+            var request = g.Publish(Behavior(), empty, new Df.Request { Operation = op });
+            g.Chain(request, new Print { Label = $"{op.ToString().ToLowerInvariant()} ->" });
+        }
         return g.Workflow;
     }
 
@@ -108,12 +114,12 @@ static class Workflows
             var path = Path.Combine(directory, name);
             File.WriteAllText(path, xml + Environment.NewLine);
 
-            // Read it back and build it, resolving Extensions types to this assembly.
+            // Read it back and build it the way the editor does, resolving Extensions types to this assembly.
             var local = File.ReadAllText(path).Replace("assembly=Extensions\"", $"assembly={typeof(Workflows).Assembly.GetName().Name}\"");
             using (var reader = XmlReader.Create(new StringReader(local)))
             {
                 var loaded = (WorkflowBuilder)WorkflowBuilder.Serializer.Deserialize(reader);
-                loaded.Workflow.Build();
+                loaded.Workflow.ToInspectableGraph().Build();
                 Console.WriteLine($"wrote {path}: {loaded.Workflow.Count} nodes, reloads and builds");
             }
         }
@@ -122,52 +128,55 @@ static class Workflows
     public static void Checks()
     {
         const string rpc = "tcp://*:6655", events = "tcp://*:6656";
-        Attempt("Reply's inside outputs the request instead of StartReply", () =>
+        Node Server(Graph g)
         {
-            var g = new Graph();
-            var reply = new Fip.Reply { Operation = Fip.FipProtocolOperation.Start };
-            var input = reply.Workflow.Add(new WorkflowInputBuilder());
-            reply.Workflow.AddEdge(input, reply.Workflow.Add(new WorkflowOutputBuilder()), new ExpressionBuilderArgument(0));
-            g.Edge(g.Add(new Fip.CreateFipProtocolServer { RpcAddress = rpc, EventsAddress = events }), g.Add(reply));
-            return g;
+            if (!g.Workflow.Any(n => n.Value is Bonsai.Reactive.ResourceSubject))
+                g.Chain(g.Add(new Fip.CreateFipProtocolServer { RpcAddress = rpc, EventsAddress = events }), new Bonsai.Reactive.ResourceSubject { Name = "Fip" });
+            return g.Add(new SubscribeSubject { Name = "Fip" });
+        }
+
+        Attempt("Parse(Stop) -> Reply whose inside handles start", g =>
+            g.Chain(Server(g), new Fip.Parse { Type = "Stop" }, Nested(new TryStart(), new StartAccepted())));
+        Attempt("Reply's inside outputs the request instead of StartReply", g =>
+        {
+            var reply = new Reply();
+            reply.Workflow.AddEdge(reply.Workflow.Add(new WorkflowInputBuilder()), reply.Workflow.Add(new WorkflowOutputBuilder()), new ExpressionBuilderArgument(0));
+            g.Chain(Server(g), new Fip.Parse { Type = "Start" }, reply);
         });
-        Attempt("Reply on raw messages without Operation", () =>
+        Attempt("Reply fed the server directly, without Parse", g =>
+            g.Chain(Server(g), Nested(new TryStart(), new StartAccepted())));
+        Attempt("Parse(Frames) on the server: frames go server to client", g =>
+            g.Chain(Server(g), new Fip.Parse { Type = "Frames" }));
+        Attempt("Parse(Stat): no such operation or channel", g =>
+            g.Chain(Server(g), new Fip.Parse { Type = "Stat" }));
+        Attempt("Parse on a number", g =>
+            g.Chain(g.Add(new Bonsai.Reactive.Timer { DueTime = TimeSpan.Zero }), new Fip.Parse { Type = "Start" }));
+        Attempt("Publish(Frames) fed a number", g =>
+            g.Publish(Server(g), g.Add(new Bonsai.Reactive.Timer { DueTime = TimeSpan.Zero }), new Fip.Publish { Channel = Fip.FipProtocolChannel.Frames }));
+        Attempt("Publish(LedPower) from the server: led_power goes client to server", g =>
+            g.Publish(Server(g), g.Chain(g.Add(new Bonsai.Reactive.Timer { DueTime = TimeSpan.Zero }), new MakeHeartbeat()), new Fip.Publish { Channel = Fip.FipProtocolChannel.LedPower }));
+        Attempt("Request with Empty, which both start and stop take", g =>
         {
-            var g = new Graph();
-            g.Chain(g.Add(new Fip.CreateFipProtocolServer { RpcAddress = rpc, EventsAddress = events }),
-                    Nested(new Fip.Reply(), new TryStart(), new StartAccepted()));
-            return g;
+            var client = g.Add(new Df.CreateBehaviorProtocolClient());
+            g.Publish(client, g.Chain(g.Add(new Bonsai.Reactive.Timer { DueTime = TimeSpan.Zero }), new MakeEmpty()), new Df.Request());
         });
-        Attempt("Publish(Channel = Frames) fed a number", () =>
+        Attempt("two Parse(Start) on one server", g =>
         {
-            var g = new Graph();
-            g.Chain(g.Add(new Bonsai.Reactive.Timer { DueTime = TimeSpan.Zero }), new Fip.Publish { Channel = Fip.FipProtocolChannel.Frames });
-            return g;
-        });
-        Attempt("Request with Empty, which both start and stop take", () =>
-        {
-            var g = new Graph();
-            g.Chain(g.Add(new Bonsai.Reactive.Timer { DueTime = TimeSpan.Zero }), new MakeEmpty(), new Df.Request());
-            return g;
-        });
-        Attempt("two Reply operators for start", () =>
-        {
-            var g = new Graph();
-            var server = g.Add(new Fip.CreateFipProtocolServer { RpcAddress = rpc, EventsAddress = events });
             for (var i = 0; i < 2; i++)
-                g.Edge(server, g.Add(Nested(new Fip.Reply { Operation = Fip.FipProtocolOperation.Start }, new TryStart(), new StartAccepted())));
-            return g;
+                g.Chain(Server(g), new Fip.Parse { Type = "Start" }, Nested(new TryStart(), new StartAccepted()));
         });
     }
 
-    static void Attempt(string title, Func<Graph> build)
+    static void Attempt(string title, Action<Graph> build)
     {
         Console.WriteLine($"--- {title}");
         try
         {
+            var g = new Graph();
+            build(g);
             var error = new ManualResetEventSlim();
             string message = null;
-            using (build().Workflow.ToInspectableGraph().BuildObservable().Subscribe(_ => { }, e => { message = e.Message; error.Set(); }))
+            using (g.Workflow.ToInspectableGraph().BuildObservable().Subscribe(_ => { }, e => { message = Innermost(e).Message; error.Set(); }))
                 error.Wait(TimeSpan.FromSeconds(1));
             Console.WriteLine(message == null ? "    (no error)" : $"    when started: {message}");
         }
@@ -180,11 +189,13 @@ static class Workflows
     static Exception Innermost(Exception e) => e.InnerException == null ? e : Innermost(e.InnerException);
 
     /// <summary>A Reply whose inside is: input -> attempt -> accepted -> output, and attempt -> rejected -> Raise.</summary>
-    static ExpressionBuilder Nested(WorkflowExpressionBuilder reply, object attempt, object accepted, object rejected = null)
+    static Reply Nested(object attempt, object accepted = null, object rejected = null)
     {
+        var reply = new Reply();
         var w = new Graph(reply.Workflow);
         var tried = w.Chain(w.Add(new WorkflowInputBuilder()), attempt);
-        w.Chain(tried, accepted, new WorkflowOutputBuilder());
+        if (accepted != null) w.Chain(tried, accepted, new WorkflowOutputBuilder());
+        else w.Chain(tried, new WorkflowOutputBuilder());
         if (rejected != null) w.Chain(tried, rejected, new Raise());
         return reply;
     }
@@ -197,13 +208,13 @@ sealed class Graph
 
     public ExpressionBuilderGraph Workflow { get; }
 
-    public Node<ExpressionBuilder, ExpressionBuilderArgument> Add(object element) =>
+    public Node Add(object element) =>
         Workflow.Add(element as ExpressionBuilder ?? new CombinatorBuilder { Combinator = element });
 
-    public void Edge(Node<ExpressionBuilder, ExpressionBuilderArgument> from, Node<ExpressionBuilder, ExpressionBuilderArgument> to) =>
-        Workflow.AddEdge(from, to, new ExpressionBuilderArgument(0));
+    public void Edge(Node from, Node to, int index = 0) =>
+        Workflow.AddEdge(from, to, new ExpressionBuilderArgument(index));
 
-    public Node<ExpressionBuilder, ExpressionBuilderArgument> Chain(Node<ExpressionBuilder, ExpressionBuilderArgument> from, params object[] elements)
+    public Node Chain(Node from, params object[] elements)
     {
         foreach (var element in elements)
         {
@@ -212,5 +223,14 @@ sealed class Graph
             from = node;
         }
         return from;
+    }
+
+    /// <summary>A two-input operator (Publish, Request): the endpoint first, the values second.</summary>
+    public Node Publish(Node endpoint, Node values, object element)
+    {
+        var node = Add(element);
+        Edge(endpoint, node, 0);
+        Edge(values, node, 1);
+        return node;
     }
 }

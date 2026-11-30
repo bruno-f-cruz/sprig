@@ -96,22 +96,29 @@ Handlers, payloads and replies are checked by mypy/pyright against the protocol.
 
 ## Bonsai
 
+```text
+CreateFipProtocolServer -> ResourceSubject (Fip)
+SubscribeSubject (Fip) -> Parse (Type = Start) -> Reply { ... -> StartReply }
+SubscribeSubject (Fip) -> Parse (Type = LedPower) -> SetLed -> Publish (Channel = Heartbeat)
+SubscribeSubject (Fip) ---------------------------------------^
+```
+
 | Operator | Does |
 |---|---|
-| `Create<P>Server` | Serves the protocol; emits every incoming request and notification as `IMessage`. Request timeout (10 s default). |
-| `Create<P>Client` | Connects to a server; emits every event as `IMessage`. |
-| `Parse` (`Type`) | Keeps one request or channel and types it: `StartCall`, `Event<LedPower>`. |
-| `Reply` (`Operation`) | Nested. Runs the inside once per request; the first value it outputs is the reply. On a parsed request, `Operation` is not needed. |
+| `Create<P>Server` | Serves the protocol. Emits the server (`<P>Server`) once and completes; keep it in a `ResourceSubject`, which disposes it when the workflow stops. Request timeout (10 s default). |
+| `Create<P>Client` | Connects to a server. Emits the client (`<P>Client`) once, same pattern. |
+| `Parse` (`Type`) | Takes a server or client and subscribes. `Type` empty: every message, as `IMessage`. An operation (server only): claims it and emits its requests as `StartCall`. A channel: emits `Event<LedPower>`. |
+| `Reply` | Nested, no properties. Takes requests from `Parse`; the operation comes from the input type. Runs the inside once per request; the first value it outputs is the reply. |
 | `Raise` | Inside a `Reply`: sends the input value back as a declared error. |
-| `Request` (`Operation`) | Sends each input as a request, emits `Message<TReply>`. `Operation` is needed only when several operations take the input type. Error replies raise `RpcException`. |
-| `Publish` (`Channel`) | Sends each input on the channel. |
+| `Request` (`Operation`) | Two inputs: a client and the requests. Emits `Message<TReply>`. `Operation` is needed only when several operations take the input type. Error replies raise `RpcException`. |
+| `Publish` (`Channel`) | Two inputs: a server or client, and the values. Sends each value on the channel. |
 
 Guarantees:
 
-- The inside of a `Reply` must output the operation's reply type, or the workflow does not build.
-- One `Reply` per operation. A second one fails when the workflow starts.
-- Every request gets exactly one response: the reply, an error (exceptions become `internal_error`, `Raise` sends the declared error), `no_reply`, `timeout`, or `method_not_found` when no `Reply` handles it.
-- Requests to one `Reply` are queued (`MaxConcurrency = 1`) and run off the socket thread. `RaiseErrors` also propagates handler errors out of the `Reply`.
+- Wrong types do not build: the inside of a `Reply` must output the operation's reply type; `Publish` values must be the channel's payload; `Parse` and `Publish` refuse a channel in the wrong direction.
+- One `Parse` per operation per server. A second one fails when the workflow starts.
+- Every request gets exactly one response: the reply, an error (exceptions become `internal_error`, `Raise` sends the declared error), `no_reply`, `timeout`, or `method_not_found` when nothing parses it.
+- Requests run concurrently: `Reply` starts the inside for each request as it arrives, off the socket thread, and replies as each finishes. `Request` sends without waiting for earlier replies. Errors go to the caller and do not stop the `Reply`.
 
 ### Bonsai example
 
@@ -132,7 +139,7 @@ Bonsai compiles `Extensions` as C# 5; generated code is C# 5, and `Extensions.cs
 scripts/demo.ps1           # opens fip_server.bonsai started, plus a keyboard-driven Python client
 ```
 
-The client menu: `1` start (asks for a frame rate), `2` stop, `3` led_power (asks for LED and power), `4` describe, `q` quit. State, frames and heartbeat changes streamed by the workflow print as they arrive. Closing the client stops Bonsai. `-Headless` runs Bonsai without the editor.
+The client menu: `1` start (asks for a frame rate), `2` stop, `3` led_power (asks for LED and power), `4` describe, `5` measure (asks for LED and duration), `q` quit. Requests run in the background, so several measures overlap. State, frames and heartbeat changes streamed by the workflow print as they arrive. Closing the client stops Bonsai. `-Headless` runs Bonsai without the editor.
 
 ```sh
 .bonsai/Bonsai.exe examples/bonsai/fip_server.bonsai   # press Start, then a scripted client:

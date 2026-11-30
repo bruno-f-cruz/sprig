@@ -122,6 +122,20 @@ namespace Examples.Rig
     [Description("Keeps rejected stops.")]
     public class StopRejected : RejectedBase<Fip.StopReply, Fip.NotRunning> { }
 
+    [Description("Averages a simulated LED signal for the requested duration, then replies. Requests overlap.")]
+    public class Measure : Transform<Fip.MeasureCall, Fip.MeasureReply>
+    {
+        public override IObservable<Fip.MeasureReply> Process(IObservable<Fip.MeasureCall> source)
+        {
+            return source.SelectMany(call => Observable.Timer(TimeSpan.FromSeconds(call.Payload.DurationS)).Select(x => new Fip.MeasureReply
+            {
+                Led = call.Payload.Led,
+                DurationS = call.Payload.DurationS,
+                MeanCounts = 1000 + 10 * call.Payload.Led.Length + call.Payload.DurationS
+            }));
+        }
+    }
+
     [Description("Applies an LED power message and reports it as a heartbeat message.")]
     public class SetLed : Transform<Event<Fip.LedPower>, Heartbeat>
     {

@@ -32,6 +32,14 @@ namespace ComRx
         object Payload { get; }
     }
 
+    /// <summary>A running server or client that can publish on a channel.</summary>
+    public interface IEndpoint
+    {
+        string Name { get; }
+        ProtocolInfo Protocol { get; }
+        void Publish(string channel, object payload);
+    }
+
     /// <summary>A message as received, before <c>Parse</c> gives its payload a type.</summary>
     public sealed class RawMessage : IMessage
     {
@@ -122,14 +130,20 @@ namespace ComRx
         public bool Fail(string code, string message, object data) => Raw.Server.Fail(Raw, code, message, data);
     }
 
-    /// <summary>Names the operation a generated call class belongs to.</summary>
+    /// <summary>Names the operation a generated call class belongs to, and the errors it declares.</summary>
     [AttributeUsage(AttributeTargets.Class)]
     public sealed class RpcOperationAttribute : Attribute
     {
-        public RpcOperationAttribute(string name) => Name = name;
-        public string Name { get; }
+        public RpcOperationAttribute(string name, params Type[] errors)
+        {
+            Name = name;
+            Errors = errors ?? Type.EmptyTypes;
+        }
 
-        internal static string Of(Type type) => type.GetCustomAttribute<RpcOperationAttribute>()?.Name;
+        public string Name { get; }
+        public Type[] Errors { get; }
+
+        internal static RpcOperationAttribute Of(Type type) => type.GetCustomAttribute<RpcOperationAttribute>();
     }
 
     /// <summary>Thrown by <c>Raise</c> to return a declared error from inside a <c>Reply</c>.</summary>

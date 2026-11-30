@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reactive.Disposables;
 using System.Reactive.Linq;
 using System.Reactive.Subjects;
@@ -14,24 +15,31 @@ namespace ComRx
 {
     /// <summary>
     /// ZeroMQ client for one protocol: DEALER for requests and notifications, SUB for events.
-    /// All socket I/O runs on one NetMQ poller thread.
+    /// All socket I/O runs on one NetMQ poller thread. Requests run concurrently, matched to replies by id.
+    /// Generated code derives one class per protocol (e.g. <c>BehaviorProtocolClient</c>).
     /// </summary>
-    public sealed class RpcClient : IEndpoint, IDisposable
+    public abstract class RpcClient : IEndpoint, IDisposable
     {
         readonly DealerSocket dealer = new DealerSocket();
         readonly SubscriberSocket sub = new SubscriberSocket();
         readonly NetMQQueue<NetMQMessage> outgoing = new NetMQQueue<NetMQMessage>();
         readonly NetMQPoller poller;
-        readonly Subject<IMessage> messages = new Subject<IMessage>();
+        readonly Subject<RawMessage> events = new Subject<RawMessage>();
+        readonly HashSet<string> retainLast;
+        readonly Dictionary<string, RawMessage> latest = new Dictionary<string, RawMessage>();
         readonly Dictionary<string, IObserver<RawMessage>> pending = new Dictionary<string, IObserver<RawMessage>>();
         readonly Dictionary<string, long> seq = new Dictionary<string, long>();
         readonly object gate = new object();
+        readonly object eventsGate = new object();
         long nextId;
+        int disposed;
 
-        public RpcClient(string name, string rpcAddress, string eventsAddress, TimeSpan timeout)
+        protected RpcClient(ProtocolInfo protocol, string name, string rpcAddress, string eventsAddress, TimeSpan timeout)
         {
-            Name = name;
+            Protocol = protocol;
+            Name = string.IsNullOrEmpty(name) ? protocol.Name : name;
             Timeout = timeout;
+            retainLast = new HashSet<string>(protocol.Channels.Where(c => c.RetainLast).Select(c => c.Name));
             dealer.Options.Linger = TimeSpan.Zero;
             dealer.Connect(rpcAddress);
             sub.Options.Linger = TimeSpan.Zero;
@@ -44,27 +52,28 @@ namespace ComRx
             poller.RunAsync();
         }
 
+        /// <summary>The name this client signs its messages with.</summary>
         public string Name { get; }
+
+        public ProtocolInfo Protocol { get; }
+
         public TimeSpan Timeout { get; }
 
-        /// <summary>Every event from the server, untyped. <c>Parse</c> types them.</summary>
-        public IObservable<IMessage> Messages => messages;
-
-        /// <summary>Creates a client when subscribed, shares it, and disposes it with the last subscription.</summary>
-        public static IObservable<IMessage> Connect(string name, string rpcAddress, string eventsAddress, TimeSpan timeout)
+        /// <summary>
+        /// Events on <paramref name="channel"/>, or on every channel if it is null. A retained channel starts with
+        /// its latest value, so subscribing late still gives the current state.
+        /// </summary>
+        public IObservable<RawMessage> Events(string channel)
         {
-            return Observable.Create<IMessage>(observer =>
+            return Observable.Create<RawMessage>(observer =>
             {
-                var client = new RpcClient(name, rpcAddress, eventsAddress, timeout);
-                Endpoints.Register(client);
-                var subscription = client.messages.Subscribe(observer);
-                return Disposable.Create(() =>
+                lock (eventsGate)
                 {
-                    subscription.Dispose();
-                    Endpoints.Unregister(client);
-                    client.Dispose();
-                });
-            }).Publish().RefCount();
+                    foreach (var pair in latest)
+                        if (channel == null || pair.Key == channel) observer.OnNext(pair.Value);
+                    return events.Where(m => channel == null || m.Name == channel).Subscribe(observer);
+                }
+            });
         }
 
         /// <summary>Sends one request; emits the reply, or fails with <see cref="RpcException"/>.</summary>
@@ -134,18 +143,30 @@ namespace ComRx
 
         void OnEvent(NetMQMessage frames)
         {
-            try { messages.OnNext(new RawMessage(Wire.Parse(frames.Last.ConvertToString(Encoding.UTF8)))); }
-            catch (JsonException) { }
+            RawMessage message;
+            try { message = new RawMessage(Wire.Parse(frames.Last.ConvertToString(Encoding.UTF8))); }
+            catch (JsonException) { return; }
+            lock (eventsGate)
+            {
+                if (retainLast.Contains(message.Name))
+                {
+                    // The server re-sends retained values to each new subscriber; skip the ones already seen.
+                    if (latest.TryGetValue(message.Name, out var last) && last.Seq == message.Seq && last.Source == message.Source) return;
+                    latest[message.Name] = message;
+                }
+                events.OnNext(message);
+            }
         }
 
         public void Dispose()
         {
+            if (Interlocked.Exchange(ref disposed, 1) == 1) return;
             poller.Stop();
             poller.Dispose();
             dealer.Dispose();
             sub.Dispose();
             outgoing.Dispose();
-            messages.OnCompleted();
+            events.OnCompleted();
         }
     }
 }

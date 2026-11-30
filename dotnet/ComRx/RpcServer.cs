@@ -19,8 +19,9 @@ namespace ComRx
     /// events leave on an XPUB socket so retained values can be re-sent when a client subscribes.
     /// All socket I/O runs on one NetMQ poller thread; other threads hand it messages through queues.
     /// Every request gets exactly one response: a reply, an error, a timeout, or method_not_found.
+    /// Generated code derives one class per protocol (e.g. <c>FipProtocolServer</c>).
     /// </summary>
-    public sealed class RpcServer : IEndpoint, IDisposable
+    public abstract class RpcServer : IEndpoint, IDisposable
     {
         readonly RouterSocket router = new RouterSocket();
         readonly XPublisherSocket xpub = new XPublisherSocket();
@@ -39,12 +40,14 @@ namespace ComRx
         readonly Dictionary<string, NetMQMessage> retained = new Dictionary<string, NetMQMessage>();
         readonly Timer unclaimedCheck;
         readonly object gate = new object();
+        int disposed;
 
-        public RpcServer(string name, string manifestJson, string rpcAddress, string eventsAddress, TimeSpan timeout)
+        protected RpcServer(ProtocolInfo protocol, string name, string rpcAddress, string eventsAddress, TimeSpan timeout)
         {
-            Name = name;
+            Protocol = protocol;
+            Name = string.IsNullOrEmpty(name) ? protocol.Name : name;
             Timeout = timeout;
-            manifest = Wire.Parse(manifestJson);
+            manifest = Wire.Parse(protocol.ManifestJson);
             manifest["endpoints"] = new JObject { ["zmq.rpc"] = rpcAddress, ["zmq.events"] = eventsAddress };
             foreach (var op in ((JObject)manifest["operations"]).Properties()) operations.Add(op.Name);
             foreach (var ch in ((JObject)manifest["channels"]).Properties())
@@ -54,9 +57,20 @@ namespace ComRx
                 if ((bool?)ch.Value["retain_last"] == true) retainLast.Add(ch.Name);
             }
 
-            router.Bind(rpcAddress);
             xpub.Options.XPubVerbose = true;
-            xpub.Bind(eventsAddress);
+            try
+            {
+                Bind(router, rpcAddress);
+                Bind(xpub, eventsAddress);
+            }
+            catch
+            {
+                router.Dispose();
+                xpub.Dispose();
+                rpcOut.Dispose();
+                eventsOut.Dispose();
+                throw;
+            }
             router.ReceiveReady += (s, e) => OnMessage(e.Socket.ReceiveMultipartMessage());
             xpub.ReceiveReady += (s, e) => OnSubscription(e.Socket.ReceiveFrameBytes());
             rpcOut.ReceiveReady += (s, e) => { while (e.Queue.TryDequeue(out var m, TimeSpan.Zero)) router.SendMultipartMessage(m); };
@@ -66,41 +80,24 @@ namespace ComRx
             unclaimedCheck = new Timer(_ => ReportUnclaimed(), null, TimeSpan.FromSeconds(1), System.Threading.Timeout.InfiniteTimeSpan);
         }
 
+        /// <summary>The name this server signs its messages with.</summary>
         public string Name { get; }
+
+        public ProtocolInfo Protocol { get; }
 
         /// <summary>How long a request may wait for its reply before the caller gets a timeout error. Zero or less waits forever.</summary>
         public TimeSpan Timeout { get; }
 
-        /// <summary>Every incoming request and notification, untyped. <c>Parse</c> and <c>Reply</c> type them.</summary>
+        /// <summary>Every incoming request of a claimed operation, and every notification, untyped.</summary>
         public IObservable<IMessage> Messages => messages;
 
-        /// <summary>Operations no <c>Reply</c> has claimed.</summary>
+        /// <summary>Operations nothing has claimed.</summary>
         public IReadOnlyCollection<string> Unclaimed
         {
             get { lock (gate) return operations.Where(op => !claimed.Contains(op)).ToList(); }
         }
 
-        /// <summary>
-        /// Creates a server when subscribed, shares it between subscribers, and disposes it when the
-        /// last subscription ends.
-        /// </summary>
-        public static IObservable<IMessage> Serve(string name, string manifestJson, string rpcAddress, string eventsAddress, TimeSpan timeout)
-        {
-            return Observable.Create<IMessage>(observer =>
-            {
-                var server = new RpcServer(name, manifestJson, rpcAddress, eventsAddress, timeout);
-                Endpoints.Register(server);
-                var subscription = server.messages.Subscribe(observer);
-                return Disposable.Create(() =>
-                {
-                    subscription.Dispose();
-                    Endpoints.Unregister(server);
-                    server.Dispose();
-                });
-            }).Publish().RefCount();
-        }
-
-        /// <summary>Makes the caller the only handler of <paramref name="operation"/> until disposed.</summary>
+        /// <summary>Makes the caller the only receiver of <paramref name="operation"/>'s requests until disposed.</summary>
         public IDisposable Claim(string operation)
         {
             lock (gate)
@@ -109,9 +106,19 @@ namespace ComRx
                     throw new InvalidOperationException($"{Name} has no operation '{operation}'.");
                 if (!claimed.Add(operation))
                     throw new InvalidOperationException(
-                        $"Reply for '{operation}' is already active. Each operation can have only one Reply, and a Reply cannot run in more than one place at once.");
+                        $"'{operation}' is already parsed from this server. Each operation can have only one Parse per server, so that one Reply answers it.");
             }
             return Disposable.Create(() => { lock (gate) claimed.Remove(operation); });
+        }
+
+        static void Bind(NetMQSocket socket, string address)
+        {
+            try { socket.Bind(address); }
+            catch (NetMQException e)
+            {
+                throw new InvalidOperationException(
+                    $"Cannot bind {address}: {e.Message}. Another server may be using it, or a previous run's server was not disposed (keep the server in a ResourceSubject, which disposes it when the workflow stops).", e);
+            }
         }
 
         public void Publish(string channel, object payload)
@@ -221,7 +228,7 @@ namespace ComRx
         {
             var unclaimed = Unclaimed;
             if (unclaimed.Count > 0)
-                Trace.TraceWarning($"{Name}: no Reply for {string.Join(", ", unclaimed)}; callers get method_not_found");
+                Trace.TraceWarning($"{Name}: no Parse for {string.Join(", ", unclaimed)}; callers get method_not_found");
         }
 
         void OnSubscription(byte[] frame)
@@ -256,6 +263,7 @@ namespace ComRx
 
         public void Dispose()
         {
+            if (Interlocked.Exchange(ref disposed, 1) == 1) return;
             unclaimedCheck.Dispose();
             lock (gate)
             {
