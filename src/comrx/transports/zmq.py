@@ -177,6 +177,6 @@ class ZmqClientTransport:
     async def _read_loop(self) -> None:
         while True:
             reply = stamp(json.loads(await self._dealer.recv()))
-            fut = self._pending.get(reply.get("id"))
+            fut = self._pending.get(str(reply.get("id")))
             if fut is not None and not fut.done():
                 fut.set_result(reply)
