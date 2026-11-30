@@ -12,6 +12,67 @@ namespace Examples.Fip
     [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0)")]
     [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
     [Bonsai.CombinatorAttribute(MethodName="Generate")]
+    public partial class AcquisitionState
+    {
+    
+        private bool _running;
+    
+        public AcquisitionState()
+        {
+        }
+    
+        protected AcquisitionState(AcquisitionState other)
+        {
+            _running = other._running;
+        }
+    
+        [Newtonsoft.Json.JsonPropertyAttribute("running", Required=Newtonsoft.Json.Required.Always)]
+        public bool Running
+        {
+            get
+            {
+                return _running;
+            }
+            set
+            {
+                _running = value;
+            }
+        }
+    
+        public System.IObservable<AcquisitionState> Generate()
+        {
+            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new AcquisitionState(this)));
+        }
+    
+        public System.IObservable<AcquisitionState> Generate<TSource>(System.IObservable<TSource> source)
+        {
+            return System.Reactive.Linq.Observable.Select(source, _ => new AcquisitionState(this));
+        }
+    
+        protected virtual bool PrintMembers(System.Text.StringBuilder stringBuilder)
+        {
+            stringBuilder.Append("Running = " + _running);
+            return true;
+        }
+    
+        public override string ToString()
+        {
+            System.Text.StringBuilder stringBuilder = new System.Text.StringBuilder();
+            stringBuilder.Append(GetType().Name);
+            stringBuilder.Append(" { ");
+            if (PrintMembers(stringBuilder))
+            {
+                stringBuilder.Append(" ");
+            }
+            stringBuilder.Append("}");
+            return stringBuilder.ToString();
+        }
+    }
+
+
+    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0)")]
+    [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
+    [Bonsai.CombinatorAttribute(MethodName="Generate")]
     public partial class AlreadyRunning
     {
     
@@ -199,107 +260,6 @@ namespace Examples.Fip
     [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0)")]
     [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
     [Bonsai.CombinatorAttribute(MethodName="Generate")]
-    public partial class Heartbeat
-    {
-    
-        private HeartbeatStatus _status;
-    
-        private bool _running;
-    
-        public Heartbeat()
-        {
-            _status = HeartbeatStatus.Ok;
-        }
-    
-        protected Heartbeat(Heartbeat other)
-        {
-            _status = other._status;
-            _running = other._running;
-        }
-    
-        [Newtonsoft.Json.JsonPropertyAttribute("status")]
-        public HeartbeatStatus Status
-        {
-            get
-            {
-                return _status;
-            }
-            set
-            {
-                _status = value;
-            }
-        }
-    
-        /// <summary>
-        /// True while an experiment is running
-        /// </summary>
-        [Newtonsoft.Json.JsonPropertyAttribute("running", Required=Newtonsoft.Json.Required.Always)]
-        [System.ComponentModel.DescriptionAttribute("True while an experiment is running")]
-        public bool Running
-        {
-            get
-            {
-                return _running;
-            }
-            set
-            {
-                _running = value;
-            }
-        }
-    
-        public System.IObservable<Heartbeat> Generate()
-        {
-            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new Heartbeat(this)));
-        }
-    
-        public System.IObservable<Heartbeat> Generate<TSource>(System.IObservable<TSource> source)
-        {
-            return System.Reactive.Linq.Observable.Select(source, _ => new Heartbeat(this));
-        }
-    
-        protected virtual bool PrintMembers(System.Text.StringBuilder stringBuilder)
-        {
-            stringBuilder.Append("Status = " + _status + ", ");
-            stringBuilder.Append("Running = " + _running);
-            return true;
-        }
-    
-        public override string ToString()
-        {
-            System.Text.StringBuilder stringBuilder = new System.Text.StringBuilder();
-            stringBuilder.Append(GetType().Name);
-            stringBuilder.Append(" { ");
-            if (PrintMembers(stringBuilder))
-            {
-                stringBuilder.Append(" ");
-            }
-            stringBuilder.Append("}");
-            return stringBuilder.ToString();
-        }
-    }
-
-
-    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0)")]
-    public enum HeartbeatStatus
-    {
-    
-        [System.Runtime.Serialization.EnumMemberAttribute(Value="0")]
-        Ok = 0,
-    
-        [System.Runtime.Serialization.EnumMemberAttribute(Value="1")]
-        Warning = 1,
-    
-        [System.Runtime.Serialization.EnumMemberAttribute(Value="2")]
-        Error = 2,
-    
-        [System.Runtime.Serialization.EnumMemberAttribute(Value="3")]
-        Critical = 3,
-    }
-
-
-    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0)")]
-    [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
-    [Bonsai.CombinatorAttribute(MethodName="Generate")]
     public partial class LedPower
     {
     
@@ -376,106 +336,6 @@ namespace Examples.Fip
             stringBuilder.Append("}");
             return stringBuilder.ToString();
         }
-    }
-
-
-    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0)")]
-    [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
-    [Bonsai.CombinatorAttribute(MethodName="Generate")]
-    public partial class LogEntry
-    {
-    
-        private LogLevel _level;
-    
-        private string _message;
-    
-        public LogEntry()
-        {
-            _level = LogLevel.Info;
-        }
-    
-        protected LogEntry(LogEntry other)
-        {
-            _level = other._level;
-            _message = other._message;
-        }
-    
-        [Newtonsoft.Json.JsonPropertyAttribute("level")]
-        public LogLevel Level
-        {
-            get
-            {
-                return _level;
-            }
-            set
-            {
-                _level = value;
-            }
-        }
-    
-        [Newtonsoft.Json.JsonPropertyAttribute("message", Required=Newtonsoft.Json.Required.Always)]
-        public string Message
-        {
-            get
-            {
-                return _message;
-            }
-            set
-            {
-                _message = value;
-            }
-        }
-    
-        public System.IObservable<LogEntry> Generate()
-        {
-            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new LogEntry(this)));
-        }
-    
-        public System.IObservable<LogEntry> Generate<TSource>(System.IObservable<TSource> source)
-        {
-            return System.Reactive.Linq.Observable.Select(source, _ => new LogEntry(this));
-        }
-    
-        protected virtual bool PrintMembers(System.Text.StringBuilder stringBuilder)
-        {
-            stringBuilder.Append("Level = " + _level + ", ");
-            stringBuilder.Append("Message = " + _message);
-            return true;
-        }
-    
-        public override string ToString()
-        {
-            System.Text.StringBuilder stringBuilder = new System.Text.StringBuilder();
-            stringBuilder.Append(GetType().Name);
-            stringBuilder.Append(" { ");
-            if (PrintMembers(stringBuilder))
-            {
-                stringBuilder.Append(" ");
-            }
-            stringBuilder.Append("}");
-            return stringBuilder.ToString();
-        }
-    }
-
-
-    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0)")]
-    public enum LogLevel
-    {
-    
-        [System.Runtime.Serialization.EnumMemberAttribute(Value="50")]
-        Critical = 50,
-    
-        [System.Runtime.Serialization.EnumMemberAttribute(Value="40")]
-        Error = 40,
-    
-        [System.Runtime.Serialization.EnumMemberAttribute(Value="30")]
-        Warning = 30,
-    
-        [System.Runtime.Serialization.EnumMemberAttribute(Value="20")]
-        Info = 20,
-    
-        [System.Runtime.Serialization.EnumMemberAttribute(Value="10")]
-        Debug = 10,
     }
 
 
@@ -729,6 +589,11 @@ namespace Examples.Fip
             return System.Reactive.Linq.Observable.Select(source, value => Newtonsoft.Json.JsonConvert.SerializeObject(value, formatting));
         }
 
+        public System.IObservable<string> Process(System.IObservable<AcquisitionState> source)
+        {
+            return Process<AcquisitionState>(source);
+        }
+
         public System.IObservable<string> Process(System.IObservable<AlreadyRunning> source)
         {
             return Process<AlreadyRunning>(source);
@@ -744,19 +609,9 @@ namespace Examples.Fip
             return Process<FrameStats>(source);
         }
 
-        public System.IObservable<string> Process(System.IObservable<Heartbeat> source)
-        {
-            return Process<Heartbeat>(source);
-        }
-
         public System.IObservable<string> Process(System.IObservable<LedPower> source)
         {
             return Process<LedPower>(source);
-        }
-
-        public System.IObservable<string> Process(System.IObservable<LogEntry> source)
-        {
-            return Process<LogEntry>(source);
         }
 
         public System.IObservable<string> Process(System.IObservable<NotRunning> source)
@@ -788,12 +643,11 @@ namespace Examples.Fip
     [System.ComponentModel.DescriptionAttribute("Deserializes a sequence of JSON strings into data model objects.")]
     [System.ComponentModel.DefaultPropertyAttribute("Type")]
     [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Transform)]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<AcquisitionState>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<AlreadyRunning>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<Empty>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<FrameStats>))]
-    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<Heartbeat>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<LedPower>))]
-    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<LogEntry>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<NotRunning>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<StartReply>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<StartRequest>))]
@@ -803,7 +657,7 @@ namespace Examples.Fip
     
         public DeserializeFromJson()
         {
-            Type = new Bonsai.Expressions.TypeMapping<AlreadyRunning>();
+            Type = new Bonsai.Expressions.TypeMapping<AcquisitionState>();
         }
 
         public Bonsai.Expressions.TypeMapping Type { get; set; }

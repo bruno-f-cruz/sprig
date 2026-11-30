@@ -13,10 +13,17 @@ import time
 import typing as t
 from pathlib import Path
 
-from comrx import Empty, RpcFault, Server
+from comrx import Empty, Request, RpcFault, Server
 from comrx.base import Heartbeat
 from comrx.transports import HttpServerTransport, ZmqServerTransport
-from examples.behavior_protocol import BehaviorProtocol, StartTaskReply, StopTaskReply, TaskNotRunning, TrialOutcome
+from examples.behavior_protocol import (
+    BehaviorProtocol,
+    StartTaskReply,
+    StopTaskReply,
+    TaskNotRunning,
+    TaskState,
+    TrialOutcome,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 T0 = time.monotonic()
@@ -26,13 +33,27 @@ def say(*parts: object) -> None:
     print(f"{time.monotonic() - T0:6.2f}s", *parts, flush=True)
 
 
+BONSAI_HOST = ROOT / "dotnet" / "BonsaiHost" / "bin" / "Debug" / "net8.0" / "BonsaiHost.exe"
+
+
+async def bonsai_call_behavior(rpc_port: int = 7555, events_port: int = 7556) -> list[str]:
+    """Run the Bonsai client workflow that drives the behavior server; return its log lines."""
+    proc = await asyncio.to_thread(
+        subprocess.run,
+        [str(BONSAI_HOST), "call-behavior", f"tcp://localhost:{rpc_port}", f"tcp://localhost:{events_port}"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    return proc.stdout.splitlines()
+
+
 @contextlib.asynccontextmanager
-async def csharp_fip_server(rpc_port: int = 6555, events_port: int = 6556) -> t.AsyncIterator[list[str]]:
-    """Run dotnet/FipServer (generated operators) and collect its log lines."""
+async def bonsai_fip_server(rpc_port: int = 6555, events_port: int = 6556) -> t.AsyncIterator[list[str]]:
+    """Run the FIP server workflow (generated operators, built by Bonsai) and collect its log lines."""
     # subprocess.Popen + a reader thread: the selector loop pyzmq needs on Windows cannot spawn processes.
-    exe = ROOT / "dotnet" / "FipServer" / "bin" / "Debug" / "net8.0" / "FipServer.exe"
     proc = subprocess.Popen(
-        [str(exe), f"tcp://*:{rpc_port}", f"tcp://*:{events_port}"],
+        [str(BONSAI_HOST), "serve", f"tcp://*:{rpc_port}", f"tcp://*:{events_port}"],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         text=True,
@@ -70,16 +91,16 @@ class BehaviorTask:
         self.trials = self.rewards = 0
         self.session = itertools.count(1)
         self._task: asyncio.Task[None] | None = None
-        server.handler("start")(self.start)
-        server.handler("stop")(self.stop)
+        server.handle(BehaviorProtocol.start)(self.start)
+        server.handle(BehaviorProtocol.stop)(self.stop)
 
-    async def start(self, _: Empty) -> StartTaskReply:
+    async def start(self, request: Request[Empty]) -> StartTaskReply:
         self.running, self.trials, self.rewards = True, 0, 0
         self._task = asyncio.create_task(self._run())
-        await self.server.publish("heartbeat", Heartbeat(running=True))
+        await self.server.publish(BehaviorProtocol.state, TaskState(running=True))
         return StartTaskReply(session_id=f"df-{next(self.session)}")
 
-    async def stop(self, _: Empty) -> StopTaskReply:
+    async def stop(self, request: Request[Empty]) -> StopTaskReply:
         if not self.running:
             raise RpcFault(TaskNotRunning(), "the task is not running")
         await self._end()
@@ -93,12 +114,15 @@ class BehaviorTask:
             rewarded = rng.random() < 0.6
             self.rewards += rewarded
             await self.server.publish(
-                "trial", TrialOutcome(trial=self.trials, choice=rng.choice(["left", "right"]), rewarded=rewarded)
+                BehaviorProtocol.trial,
+                TrialOutcome(trial=self.trials, choice=rng.choice(["left", "right"]), rewarded=rewarded),
             )
             if self.max_trials and self.trials >= self.max_trials:
-                await self.server.publish("log", {"message": f"task finished after {self.trials} trials"})
+                await self.server.publish(
+                    BehaviorProtocol.heartbeat, Heartbeat(message=f"task finished after {self.trials} trials")
+                )
                 self.running = False
-                await self.server.publish("heartbeat", Heartbeat(running=False))
+                await self.server.publish(BehaviorProtocol.state, TaskState(running=False))
 
     async def _end(self) -> None:
         self.running = False
@@ -106,7 +130,7 @@ class BehaviorTask:
             self._task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await self._task
-        await self.server.publish("heartbeat", Heartbeat(running=False))
+        await self.server.publish(BehaviorProtocol.state, TaskState(running=False))
 
 
 @contextlib.asynccontextmanager
@@ -119,7 +143,8 @@ async def python_behavior_server(
     if http_port:
         transports.append(HttpServerTransport("127.0.0.1", http_port))
     await server.start(*transports)
-    await server.publish("heartbeat", Heartbeat(running=False))
+    await server.publish(BehaviorProtocol.heartbeat, Heartbeat())
+    await server.publish(BehaviorProtocol.state, TaskState(running=False))
     try:
         yield task
     finally:

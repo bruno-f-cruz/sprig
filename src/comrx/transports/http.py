@@ -1,9 +1,12 @@
 """HTTP binding.
 
 - ``GET  /describe``           the manifest
-- ``POST /rpc/{operation}``    body = params, response = reply envelope
-- ``GET  /events/{channel}``   server-sent events; ``id:`` is the event's seq
-- ``POST /events/{channel}``   client-to-server channel message
+- ``POST /rpc/{operation}``    body = payload; response = reply or error message
+- ``GET  /events/{channel}``   server-sent events; ``id:`` is the event's seq, ``data:`` the event message
+- ``POST /events/{channel}``   body = payload of a client-to-server message
+
+Request bodies carry only the payload. The header comes from ``x-comrx-id``,
+``x-comrx-source`` and ``x-comrx-seq``; the server stamps the timestamp on receipt.
 """
 
 from __future__ import annotations
@@ -19,16 +22,23 @@ import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from ..envelope import ErrorCode
+from ..envelope import ErrorCode, Notification, Reply, dump, new_id
+from ..envelope import Request as RequestMessage
 
 if t.TYPE_CHECKING:
     from ..server import Server
 
-_STATUS = {ErrorCode.METHOD_NOT_FOUND: 404, ErrorCode.INVALID_PARAMS: 422, ErrorCode.INTERNAL_ERROR: 500}
+_STATUS = {
+    ErrorCode.METHOD_NOT_FOUND: 404,
+    ErrorCode.INVALID_PARAMS: 422,
+    ErrorCode.INTERNAL_ERROR: 500,
+    ErrorCode.NO_REPLY: 500,
+    ErrorCode.TIMEOUT: 504,
+}
 
 
 def _sse(event: dict[str, t.Any]) -> str:
-    return f"id: {event['seq']}\nevent: {event['channel']}\ndata: {json.dumps(event)}\n\n"
+    return f"id: {event['seq']}\nevent: {event['name']}\ndata: {json.dumps(event)}\n\n"
 
 
 class HttpServerTransport:
@@ -49,15 +59,14 @@ class HttpServerTransport:
         @app.post("/rpc/{operation}")
         async def call(operation: str, request: Request) -> JSONResponse:
             body = await request.body()
-            reply = await server.dispatch(
-                {
-                    "id": request.headers.get("x-request-id", "http"),
-                    "method": operation,
-                    "params": json.loads(body or b"{}"),
-                }
+            message = RequestMessage[t.Any](
+                name=operation,
+                id=request.headers.get("x-comrx-id") or new_id(),
+                source=request.headers.get("x-comrx-source", "http"),
+                payload=json.loads(body or b"{}"),
             )
-            error = reply.get("error")
-            status = 200 if error is None else _STATUS.get(error["code"], 409)
+            reply = await server.dispatch(dump(message))
+            status = 200 if reply["kind"] == "reply" else _STATUS.get(reply["payload"]["code"], 409)
             return JSONResponse(reply, status_code=status)
 
         @app.get("/events/{channel}")
@@ -79,7 +88,13 @@ class HttpServerTransport:
 
         @app.post("/events/{channel}", status_code=202)
         async def inbound(channel: str, request: Request) -> None:
-            await server.on_notification({"notify": channel, "payload": await request.json()})
+            message = Notification[t.Any](
+                name=channel,
+                seq=int(request.headers.get("x-comrx-seq", "0")),
+                source=request.headers.get("x-comrx-source", "http"),
+                payload=await request.json(),
+            )
+            await server.on_notification(dump(message))
 
         return app
 
@@ -97,7 +112,7 @@ class HttpServerTransport:
             await self._task
 
     async def send_event(self, event: dict[str, t.Any]) -> None:
-        for q in self._queues.get(event["channel"], ()):
+        for q in self._queues.get(event["name"], ()):
             q.put_nowait(event)
 
 
@@ -115,19 +130,24 @@ class HttpClientTransport:
         await self._http.aclose()
 
     async def request(self, envelope: dict[str, t.Any], timeout: float) -> dict[str, t.Any]:
-        if envelope["method"] == "describe":
+        if envelope["name"] == "describe":
             r = await self._http.get("/describe", timeout=timeout)
-            return {"id": envelope["id"], "result": r.json()}
+            return dump(Reply[t.Any](name="describe", id=envelope["id"], source="http", payload=r.json()))
         r = await self._http.post(
-            f"/rpc/{envelope['method']}",
-            json=envelope["params"],
-            headers={"x-request-id": envelope["id"]},
+            f"/rpc/{envelope['name']}",
+            json=envelope["payload"],
+            headers={"x-comrx-id": envelope["id"], "x-comrx-source": envelope["source"]},
             timeout=timeout,
         )
-        return r.json()
+        return t.cast(dict[str, t.Any], r.json())
 
-    async def notify(self, channel: str, payload: dict[str, t.Any]) -> None:
-        (await self._http.post(f"/events/{channel}", json=payload)).raise_for_status()
+    async def notify(self, envelope: dict[str, t.Any]) -> None:
+        r = await self._http.post(
+            f"/events/{envelope['name']}",
+            json=envelope["payload"],
+            headers={"x-comrx-source": envelope["source"], "x-comrx-seq": str(envelope["seq"])},
+        )
+        r.raise_for_status()
 
     async def events(self, channel: str) -> t.AsyncIterator[dict[str, t.Any]]:
         async with self._http.stream("GET", f"/events/{channel}") as r:

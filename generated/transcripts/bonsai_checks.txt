@@ -1,0 +1,10 @@
+--- Reply's inside outputs the request instead of StartReply
+    when built:   The workflow inside Reply for 'start' must output StartReply, but it outputs StartCall.
+--- Reply on raw messages without Operation
+    when built:   Set Operation to choose which requests this Reply answers.
+--- Publish(Channel = Frames) fed a number
+    when built:   'frames' carries FrameStats, but the input is Int64.
+--- Request with Empty, which both start and stop take
+    when built:   Several operations take Empty (start, stop). Set Operation.
+--- two Reply operators for start
+    when started: Reply for 'start' is already active. Each operation can have only one Reply, and a Reply cannot run in more than one place at once.

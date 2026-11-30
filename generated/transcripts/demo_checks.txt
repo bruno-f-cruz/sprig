@@ -7,8 +7,12 @@
 [caught] two different classes named 'Settings'
          ProtocolError: P: type names must be unique across the protocol (Settings: rig.Settings, task.Settings)
 [caught] subclass redefines a channel from BaseProtocol
-         ProtocolError: P.log: already defined by a base protocol
+         ProtocolError: P.heartbeat: already defined by a base protocol
+[caught] plain bytes field instead of comrx.Bytes
+         ProtocolError: Frame.data: use comrx.Bytes for binary data (base64 on the wire)
 [caught] server starts without a handler for every operation
          ProtocolError: no handler for: stop
+[caught] handler registered with another protocol's operation
+         ProtocolError: FipProtocol has no operation 'start'
 [caught] server publishes to a client-to-server channel
          ProtocolError: 'led_power' is client_to_server; the server cannot publish to it

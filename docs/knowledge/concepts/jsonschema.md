@@ -13,4 +13,4 @@ Ported from `aind-behavior-services`; comrx does not depend on that package.
 - Numeric enums get `x-enumNames` so C# gets named members.
 - `pascal_case` converts snake_case operation and channel names to C# names.
 
-The client validates call values against these schemas before sending. The C# server does not (only Newtonsoft deserialization). See [known gaps](../workflows/known-gaps.md).
+The client validates call values against these schemas before sending. The C# server does not (only Newtonsoft deserialization).

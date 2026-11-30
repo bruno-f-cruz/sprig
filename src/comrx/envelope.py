@@ -1,47 +1,102 @@
-"""Wire envelopes. Identical on every transport; only the framing differs."""
+"""Wire messages. Every message shares one header; only the framing differs per transport.
+
+``name`` is the operation (request, reply, error) or channel (event, notification). The
+payload type follows from ``(kind, name)`` through the manifest.
+"""
 
 from __future__ import annotations
 
+import enum
 import typing as t
-from datetime import datetime
+import uuid
+from datetime import UTC, datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, TypeAdapter
+
+P = t.TypeVar("P")
+
+
+class MessageKind(enum.StrEnum):
+    REQUEST = "request"
+    REPLY = "reply"
+    ERROR = "error"
+    EVENT = "event"
+    NOTIFICATION = "notification"
 
 
 class ErrorCode:
     METHOD_NOT_FOUND = "method_not_found"
     INVALID_PARAMS = "invalid_params"
     INTERNAL_ERROR = "internal_error"
+    TIMEOUT = "timeout"
+    NO_REPLY = "no_reply"
     # Declared errors use the error type's name, e.g. "AlreadyRunning".
 
 
-class RpcRequest(BaseModel):
+def utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+def new_id() -> str:
+    return uuid.uuid4().hex[:12]
+
+
+class Message(BaseModel, t.Generic[P]):
+    """Root of every message."""
+
+    kind: MessageKind
+    name: str
+    timestamp: datetime = Field(default_factory=utcnow)
+    source: str = ""
+    payload: P
+
+
+class Request(Message[P]):
+    kind: t.Literal[MessageKind.REQUEST] = MessageKind.REQUEST
+    id: str = Field(default_factory=new_id)
+
+
+class Reply(Message[P]):
+    kind: t.Literal[MessageKind.REPLY] = MessageKind.REPLY
     id: str
-    method: str
-    params: dict[str, t.Any] = {}
 
 
-class RpcError(BaseModel):
+class ErrorInfo(BaseModel):
     code: str
     message: str
     data: t.Any = None
 
 
-class RpcReply(BaseModel):
+class ErrorReply(Message[ErrorInfo]):
+    kind: t.Literal[MessageKind.ERROR] = MessageKind.ERROR
     id: str
-    result: t.Any = None
-    error: RpcError | None = None
 
 
-class Notification(BaseModel):
+class Event(Message[P]):
+    """Server-to-client channel message."""
+
+    kind: t.Literal[MessageKind.EVENT] = MessageKind.EVENT
+    seq: int
+
+
+class Notification(Message[P]):
     """Client-to-server channel message. No reply."""
 
-    notify: str
-    payload: dict[str, t.Any]
+    kind: t.Literal[MessageKind.NOTIFICATION] = MessageKind.NOTIFICATION
+    seq: int = 0
 
 
-class Event(BaseModel):
-    channel: str
-    seq: int
-    timestamp: datetime
-    payload: t.Any
+AnyMessage = t.Annotated[
+    Request[t.Any] | Reply[t.Any] | ErrorReply | Event[t.Any] | Notification[t.Any],
+    Field(discriminator="kind"),
+]
+_any = TypeAdapter(AnyMessage)
+
+
+def parse_message(raw: t.Any) -> Message[t.Any]:
+    """Parse any wire message into its kind's class. Payloads stay as plain JSON values."""
+    return t.cast(Message[t.Any], _any.validate_python(raw))
+
+
+def dump(message: Message[t.Any]) -> dict[str, t.Any]:
+    return message.model_dump(mode="json")

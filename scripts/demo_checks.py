@@ -55,25 +55,41 @@ def duplicate_type_name():
 
 
 def redefine_base_channel():
-    from comrx.base import BaseProtocol, LogEntry
+    from comrx.base import BaseProtocol, Heartbeat
 
     class P(BaseProtocol, name="p", version="1.0.0"):
-        log: Channel[LogEntry]
+        heartbeat: Channel[Heartbeat]
+
+
+def plain_bytes():
+    class Frame(BaseModel):
+        data: bytes  # should be comrx.Bytes
+
+    class P(Protocol, name="p", version="1.0.0"):
+        frame: Channel[Frame]
 
 
 def missing_handler():
+    from examples.fip_protocol import FipProtocol, StartReply
+
+    server = Server(FipProtocol)
+    server.handle(FipProtocol.start)(lambda req: StartReply(session_id="x"))
+    asyncio.run(server.start())
+
+
+def handler_for_other_protocol():
+    from examples.behavior_protocol import BehaviorProtocol
     from examples.fip_protocol import FipProtocol
 
     server = Server(FipProtocol)
-    server.handler("start")(lambda req: {"session_id": "x"})
-    asyncio.run(server.start())
+    server.handle(BehaviorProtocol.start)(lambda req: None)
 
 
 def publish_wrong_direction():
     from examples.fip_protocol import FipProtocol, LedPower
 
     server = Server(FipProtocol)
-    asyncio.run(server.publish("led_power", LedPower(led="uv", power_percent=10)))
+    asyncio.run(server.publish(FipProtocol.led_power, LedPower(led="uv", power_percent=10)))
 
 
 attempt("annotation is not Rpc[...] or Channel[...]", wrong_annotation)
@@ -81,5 +97,7 @@ attempt("'describe' is reserved for the built-in", reserved_name)
 attempt("operation names are snake_case", camel_case)
 attempt("two different classes named 'Settings'", duplicate_type_name)
 attempt("subclass redefines a channel from BaseProtocol", redefine_base_channel)
+attempt("plain bytes field instead of comrx.Bytes", plain_bytes)
 attempt("server starts without a handler for every operation", missing_handler)
+attempt("handler registered with another protocol's operation", handler_for_other_protocol)
 attempt("server publishes to a client-to-server channel", publish_wrong_direction)

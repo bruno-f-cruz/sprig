@@ -6,75 +6,6 @@
       "title": "Empty",
       "type": "object"
     },
-    "Heartbeat": {
-      "properties": {
-        "status": {
-          "$ref": "#/$defs/HeartbeatStatus",
-          "default": 0
-        },
-        "running": {
-          "description": "True while an experiment is running",
-          "title": "Running",
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "running"
-      ],
-      "title": "Heartbeat",
-      "type": "object"
-    },
-    "HeartbeatStatus": {
-      "enum": [
-        0,
-        1,
-        2,
-        3
-      ],
-      "title": "HeartbeatStatus",
-      "type": "integer",
-      "x-enumNames": [
-        "Ok",
-        "Warning",
-        "Error",
-        "Critical"
-      ]
-    },
-    "LogEntry": {
-      "properties": {
-        "level": {
-          "$ref": "#/$defs/LogLevel",
-          "default": 20
-        },
-        "message": {
-          "title": "Message",
-          "type": "string"
-        }
-      },
-      "required": [
-        "message"
-      ],
-      "title": "LogEntry",
-      "type": "object"
-    },
-    "LogLevel": {
-      "enum": [
-        50,
-        40,
-        30,
-        20,
-        10
-      ],
-      "title": "LogLevel",
-      "type": "integer",
-      "x-enumNames": [
-        "Critical",
-        "Error",
-        "Warning",
-        "Info",
-        "Debug"
-      ]
-    },
     "StartTaskReply": {
       "properties": {
         "session_id": {
@@ -109,6 +40,19 @@
     "TaskNotRunning": {
       "properties": {},
       "title": "TaskNotRunning",
+      "type": "object"
+    },
+    "TaskState": {
+      "properties": {
+        "running": {
+          "title": "Running",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "running"
+      ],
+      "title": "TaskState",
       "type": "object"
     },
     "TrialOutcome": {

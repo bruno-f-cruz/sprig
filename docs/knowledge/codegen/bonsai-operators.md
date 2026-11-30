@@ -1,23 +1,39 @@
 ---
 type: Component
-title: Bonsai code generation
-description: What scripts/build.py emits - protocol.yml, JSON Schema, bonsai.sgen C# types, and the operator set per operation and channel.
+title: Bonsai operators
+description: What codegen emits per protocol (info table, selector enums, call classes, server/client sources, Parse, Reply, Request, Publish) and the guarantees the operators give.
 resource: src/comrx/codegen/bonsai.py
-tags: [bonsai, sgen, codegen]
-timestamp: 2026-11-29T00:00:00Z
+tags: [bonsai, sgen, codegen, operators]
+timestamp: 2026-11-30T00:00:00Z
 ---
 
-`codegen/bonsai.py` writes the [manifest](../concepts/manifest.md) as `protocol.yml`, the schema, then runs bonsai.sgen (0.9.0, local dotnet tool from `.config/dotnet-tools.json`; wrapper in `codegen/sgen.py`) for types, and renders operators from a template.
+`scripts/build.py` writes, per protocol: `protocol.yml`, the sgen schema, payload types from bonsai.sgen 0.9.0 (local dotnet tool), and the operators. Generated operators are thin subclasses of the generic ones in the [runtime](csharp-runtime.md); each adds one enum property.
 
 # Schema
 
-| Operator | Generated for |
-|---|---|
-| `Create<P>Server` | the protocol; registers the server by name |
-| `On<Op>` | each operation; emits the request |
-| `Reply<Op>` | each operation; sends the result |
-| `Fail<Op><Error>` | each declared error |
-| `Publish<Ch>` | each server→client channel |
-| `Receive<Ch>` | each client→server channel |
+| Operator | Property | Does |
+|---|---|---|
+| `Create<P>Server` | addresses, `Name`, `Timeout` | Serves; emits every request and notification as `IMessage`. Shared between branches. |
+| `Create<P>Client` | addresses, `Name`, `Timeout` | Connects; emits every event as `IMessage`. |
+| `Parse` | `Type` (`<P>Message`) | Keeps one request or channel and types it: `<Op>Call` or `Event<T>`. |
+| `Reply` | `Operation` (`<P>Operation`), `Server`, `MaxConcurrency`, `RaiseErrors` | Nested. Runs the inside once per request; the first output is the reply. `Operation` is inferred from a parsed `<Op>Call` input. |
+| `Raise` | | Runtime operator. Inside a `Reply`: sends the input as a declared error. |
+| `Request` | `Operation`, `Client` | Sends each input; emits `Message<TReply>`. `Operation` needed only when several operations take the input type. Error replies raise `RpcException`. |
+| `Publish` | `Channel` (`<P>Channel`), `Connection` | Sends each input on the channel. |
 
-Operators find their server by name through `RpcServerRegistry` ([runtime](csharp-runtime.md)).
+Also generated: `<P>Info` (manifest JSON and the operation/channel type table) and one `<Op>Call : RpcCall<TReq, TRep>` per operation, marked `[RpcOperation("op")]`.
+
+## Guarantees
+
+| Situation | Result |
+|---|---|
+| Inside of `Reply` outputs the wrong type | build error |
+| `Reply` on raw messages without `Operation` | build error |
+| `Publish` input is not the channel's payload type | build error |
+| `Request` input taken by several operations, `Operation` unset | build error |
+| Two `Reply` for one operation | error when the workflow starts |
+| Inside throws | declared error (via `Raise`) or `internal_error` |
+| Inside completes empty / too slow | `no_reply` / `timeout` |
+| No `Reply` for an operation | immediate `method_not_found`; logged after start; `handled: false` in `describe` |
+
+`dotnet/BonsaiHost checks` shows each error.

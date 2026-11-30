@@ -1,10 +1,10 @@
 ---
 type: Playbook
 title: Build and run
-description: Commands to sync, generate, build the C# projects, and run each demo script.
+description: Commands to sync, generate, build the C# projects, and run each demo, including the Python <-> Bonsai demo in both directions.
 resource: scripts/
 tags: [build, demos]
-timestamp: 2026-11-29T00:00:00Z
+timestamp: 2026-11-30T00:00:00Z
 ---
 
 Requires uv and the .NET 8 SDK.
@@ -13,11 +13,11 @@ Requires uv and the .NET 8 SDK.
 uv sync
 uv run python scripts/build.py          # manifest, schema, sgen types, operators
 dotnet build dotnet/ComRx.slnx
-uv run python scripts/demo_checks.py    # definition-time errors
-uv run python scripts/demo_python.py    # one client, ZeroMQ and HTTP
-uv run python scripts/demo_csharp.py    # Python client <-> generated C# server
-uv run python scripts/demo_bridge.py    # FIP (C#) + behavior (Python) session
-uv run python scripts/render_page.py    # generated/demo.html
+uv run python scripts/demo_bonsai.py    # Python client -> Bonsai FIP server; Bonsai client -> Python behavior server
+uv run python scripts/demo_python.py    # Python server; dynamic and typed clients; ZeroMQ and HTTP
+uv run python scripts/demo_bridge.py    # FIP (Bonsai) + behavior (Python) session
+uv run python scripts/demo_checks.py    # protocol definition errors
+dotnet/BonsaiHost/bin/Debug/net8.0/BonsaiHost checks   # Bonsai workflow errors
 ```
 
-Transcripts of runs are in `generated/transcripts/`.
+Rerun `build.py` and `dotnet build` after changing a protocol. Transcripts are in `generated/transcripts/`.

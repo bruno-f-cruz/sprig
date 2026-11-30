@@ -22,6 +22,7 @@ class OperationSpec(BaseModel):
     reply: str
     errors: list[str] = Field(default_factory=list)
     description: str | None = None
+    handled: bool | None = Field(default=None, description="Filled in by a running server")
 
 
 class ChannelSpec(BaseModel):

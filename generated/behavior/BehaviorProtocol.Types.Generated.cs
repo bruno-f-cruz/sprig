@@ -60,207 +60,6 @@ namespace Examples.DynamicForaging
     [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0)")]
     [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
     [Bonsai.CombinatorAttribute(MethodName="Generate")]
-    public partial class Heartbeat
-    {
-    
-        private HeartbeatStatus _status;
-    
-        private bool _running;
-    
-        public Heartbeat()
-        {
-            _status = HeartbeatStatus.Ok;
-        }
-    
-        protected Heartbeat(Heartbeat other)
-        {
-            _status = other._status;
-            _running = other._running;
-        }
-    
-        [Newtonsoft.Json.JsonPropertyAttribute("status")]
-        public HeartbeatStatus Status
-        {
-            get
-            {
-                return _status;
-            }
-            set
-            {
-                _status = value;
-            }
-        }
-    
-        /// <summary>
-        /// True while an experiment is running
-        /// </summary>
-        [Newtonsoft.Json.JsonPropertyAttribute("running", Required=Newtonsoft.Json.Required.Always)]
-        [System.ComponentModel.DescriptionAttribute("True while an experiment is running")]
-        public bool Running
-        {
-            get
-            {
-                return _running;
-            }
-            set
-            {
-                _running = value;
-            }
-        }
-    
-        public System.IObservable<Heartbeat> Generate()
-        {
-            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new Heartbeat(this)));
-        }
-    
-        public System.IObservable<Heartbeat> Generate<TSource>(System.IObservable<TSource> source)
-        {
-            return System.Reactive.Linq.Observable.Select(source, _ => new Heartbeat(this));
-        }
-    
-        protected virtual bool PrintMembers(System.Text.StringBuilder stringBuilder)
-        {
-            stringBuilder.Append("Status = " + _status + ", ");
-            stringBuilder.Append("Running = " + _running);
-            return true;
-        }
-    
-        public override string ToString()
-        {
-            System.Text.StringBuilder stringBuilder = new System.Text.StringBuilder();
-            stringBuilder.Append(GetType().Name);
-            stringBuilder.Append(" { ");
-            if (PrintMembers(stringBuilder))
-            {
-                stringBuilder.Append(" ");
-            }
-            stringBuilder.Append("}");
-            return stringBuilder.ToString();
-        }
-    }
-
-
-    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0)")]
-    public enum HeartbeatStatus
-    {
-    
-        [System.Runtime.Serialization.EnumMemberAttribute(Value="0")]
-        Ok = 0,
-    
-        [System.Runtime.Serialization.EnumMemberAttribute(Value="1")]
-        Warning = 1,
-    
-        [System.Runtime.Serialization.EnumMemberAttribute(Value="2")]
-        Error = 2,
-    
-        [System.Runtime.Serialization.EnumMemberAttribute(Value="3")]
-        Critical = 3,
-    }
-
-
-    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0)")]
-    [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
-    [Bonsai.CombinatorAttribute(MethodName="Generate")]
-    public partial class LogEntry
-    {
-    
-        private LogLevel _level;
-    
-        private string _message;
-    
-        public LogEntry()
-        {
-            _level = LogLevel.Info;
-        }
-    
-        protected LogEntry(LogEntry other)
-        {
-            _level = other._level;
-            _message = other._message;
-        }
-    
-        [Newtonsoft.Json.JsonPropertyAttribute("level")]
-        public LogLevel Level
-        {
-            get
-            {
-                return _level;
-            }
-            set
-            {
-                _level = value;
-            }
-        }
-    
-        [Newtonsoft.Json.JsonPropertyAttribute("message", Required=Newtonsoft.Json.Required.Always)]
-        public string Message
-        {
-            get
-            {
-                return _message;
-            }
-            set
-            {
-                _message = value;
-            }
-        }
-    
-        public System.IObservable<LogEntry> Generate()
-        {
-            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new LogEntry(this)));
-        }
-    
-        public System.IObservable<LogEntry> Generate<TSource>(System.IObservable<TSource> source)
-        {
-            return System.Reactive.Linq.Observable.Select(source, _ => new LogEntry(this));
-        }
-    
-        protected virtual bool PrintMembers(System.Text.StringBuilder stringBuilder)
-        {
-            stringBuilder.Append("Level = " + _level + ", ");
-            stringBuilder.Append("Message = " + _message);
-            return true;
-        }
-    
-        public override string ToString()
-        {
-            System.Text.StringBuilder stringBuilder = new System.Text.StringBuilder();
-            stringBuilder.Append(GetType().Name);
-            stringBuilder.Append(" { ");
-            if (PrintMembers(stringBuilder))
-            {
-                stringBuilder.Append(" ");
-            }
-            stringBuilder.Append("}");
-            return stringBuilder.ToString();
-        }
-    }
-
-
-    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0)")]
-    public enum LogLevel
-    {
-    
-        [System.Runtime.Serialization.EnumMemberAttribute(Value="50")]
-        Critical = 50,
-    
-        [System.Runtime.Serialization.EnumMemberAttribute(Value="40")]
-        Error = 40,
-    
-        [System.Runtime.Serialization.EnumMemberAttribute(Value="30")]
-        Warning = 30,
-    
-        [System.Runtime.Serialization.EnumMemberAttribute(Value="20")]
-        Info = 20,
-    
-        [System.Runtime.Serialization.EnumMemberAttribute(Value="10")]
-        Debug = 10,
-    }
-
-
-    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0)")]
-    [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
-    [Bonsai.CombinatorAttribute(MethodName="Generate")]
     public partial class StartTaskReply
     {
     
@@ -444,6 +243,67 @@ namespace Examples.DynamicForaging
     [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0)")]
     [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
     [Bonsai.CombinatorAttribute(MethodName="Generate")]
+    public partial class TaskState
+    {
+    
+        private bool _running;
+    
+        public TaskState()
+        {
+        }
+    
+        protected TaskState(TaskState other)
+        {
+            _running = other._running;
+        }
+    
+        [Newtonsoft.Json.JsonPropertyAttribute("running", Required=Newtonsoft.Json.Required.Always)]
+        public bool Running
+        {
+            get
+            {
+                return _running;
+            }
+            set
+            {
+                _running = value;
+            }
+        }
+    
+        public System.IObservable<TaskState> Generate()
+        {
+            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new TaskState(this)));
+        }
+    
+        public System.IObservable<TaskState> Generate<TSource>(System.IObservable<TSource> source)
+        {
+            return System.Reactive.Linq.Observable.Select(source, _ => new TaskState(this));
+        }
+    
+        protected virtual bool PrintMembers(System.Text.StringBuilder stringBuilder)
+        {
+            stringBuilder.Append("Running = " + _running);
+            return true;
+        }
+    
+        public override string ToString()
+        {
+            System.Text.StringBuilder stringBuilder = new System.Text.StringBuilder();
+            stringBuilder.Append(GetType().Name);
+            stringBuilder.Append(" { ");
+            if (PrintMembers(stringBuilder))
+            {
+                stringBuilder.Append(" ");
+            }
+            stringBuilder.Append("}");
+            return stringBuilder.ToString();
+        }
+    }
+
+
+    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0)")]
+    [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
+    [Bonsai.CombinatorAttribute(MethodName="Generate")]
     public partial class TrialOutcome
     {
     
@@ -559,16 +419,6 @@ namespace Examples.DynamicForaging
             return Process<Empty>(source);
         }
 
-        public System.IObservable<string> Process(System.IObservable<Heartbeat> source)
-        {
-            return Process<Heartbeat>(source);
-        }
-
-        public System.IObservable<string> Process(System.IObservable<LogEntry> source)
-        {
-            return Process<LogEntry>(source);
-        }
-
         public System.IObservable<string> Process(System.IObservable<StartTaskReply> source)
         {
             return Process<StartTaskReply>(source);
@@ -582,6 +432,11 @@ namespace Examples.DynamicForaging
         public System.IObservable<string> Process(System.IObservable<TaskNotRunning> source)
         {
             return Process<TaskNotRunning>(source);
+        }
+
+        public System.IObservable<string> Process(System.IObservable<TaskState> source)
+        {
+            return Process<TaskState>(source);
         }
 
         public System.IObservable<string> Process(System.IObservable<TrialOutcome> source)
@@ -599,11 +454,10 @@ namespace Examples.DynamicForaging
     [System.ComponentModel.DefaultPropertyAttribute("Type")]
     [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Transform)]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<Empty>))]
-    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<Heartbeat>))]
-    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<LogEntry>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<StartTaskReply>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<StopTaskReply>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<TaskNotRunning>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<TaskState>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<TrialOutcome>))]
     public partial class DeserializeFromJson : Bonsai.Expressions.SingleArgumentExpressionBuilder
     {

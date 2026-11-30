@@ -1,27 +1,35 @@
 ---
 type: Component
-title: Client
-description: connect() builds a client at runtime from the server's describe reply; call, subscribe, publish; untyped Records or typed pydantic models.
+title: Python client
+description: connect() builds a client from the server's describe reply. Typed API (invoke, listen, send) returns messages; dynamic API (call, subscribe, publish) returns payloads.
 resource: src/comrx/client.py
-tags: [client, python]
-timestamp: 2026-11-29T00:00:00Z
+tags: [client, python, typing]
+timestamp: 2026-11-30T00:00:00Z
 ---
 
-`connect("zmq://host:port" | "http://host:port", protocol=None)` fetches `describe`, then exposes:
+`connect("zmq://host:port" | "http://host:port", protocol=None, timeout=10.0, name=None)` fetches `describe`. `name` is the `source` of its messages.
 
-- `client.call.<op>(**kwargs)`
-- `client.subscribe.<channel>()` — async iterator; `.first(predicate)` waits for a match
-- `client.publish.<channel>(**kwargs)` — client→server channels
+Typed, with the protocol class's members:
+
+- `invoke(FipProtocol.start, StartRequest(...))` -> `Reply[StartReply]`
+- `listen(FipProtocol.frames)` -> `Subscription[Event[FrameStats]]`
+- `send(FipProtocol.led_power, LedPower(...))`
+
+Dynamic, without the protocol package:
+
+- `client.call.<op>(**kwargs)`, `client.subscribe.<channel>()`, `client.publish.<channel>(**kwargs)`
+- results are `Record`s, or models when `connect(url, protocol=...)` was given
 
 Behavior:
 
-- Values are checked against the manifest's JSON Schema before sending.
-- Without `protocol=`, results are `Record`s. With it, results are pydantic models, declared errors become their models, and the major version is checked.
-- Subscriptions drop duplicate seqs and count gaps.
+- Values are checked against the manifest's JSON Schema before sending (`ParamsError`).
+- Error replies raise `RemoteError(code, message, data)`; `.error` is the declared error's model when the client knows it.
+- A typed call with an operation or channel the server does not have raises `TypeError`.
+- Subscriptions drop duplicate seqs and count gaps; `.first(predicate, timeout)` waits for a match.
 
 # Examples
 ```python
-async with await connect("zmq://rig:5555") as fip:
-    await fip.call.start(frame_rate_hz=30)
-    await fip.subscribe.heartbeat().first(lambda h: h.running)
+async with await connect("zmq://rig:6555", FipProtocol, name="clabe-1") as fip:
+    reply = await fip.invoke(FipProtocol.start, StartRequest(frame_rate_hz=30))
+    state = await fip.listen(FipProtocol.state).first(lambda s: s.payload.running)
 ```

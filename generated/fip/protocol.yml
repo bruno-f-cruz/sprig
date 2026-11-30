@@ -1,6 +1,6 @@
 manifest_version: 1
 protocol: fip
-version: 0.1.0
+version: 0.2.0
 operations:
   start:
     request: StartRequest
@@ -19,12 +19,12 @@ channels:
     payload: Heartbeat
     direction: server_to_client
     retain_last: true
-    description: Health and running state, ~1 Hz
-  log:
-    payload: LogEntry
+    description: Health code and a free-text message
+  state:
+    payload: AcquisitionState
     direction: server_to_client
-    retain_last: false
-    description: Log messages
+    retain_last: true
+    description: Whether acquisition is running
   frames:
     payload: FrameStats
     direction: server_to_client
@@ -36,6 +36,15 @@ channels:
     retain_last: false
     description: Set LED power
 types:
+  AcquisitionState:
+    properties:
+      running:
+        title: Running
+        type: boolean
+    required:
+    - running
+    title: AcquisitionState
+    type: object
   AlreadyRunning:
     properties:
       session_id:
@@ -65,24 +74,22 @@ types:
     type: object
   Heartbeat:
     properties:
-      status:
-        $ref: '#/$defs/HeartbeatStatus'
+      code:
+        $ref: '#/$defs/HeartbeatCode'
         default: 0
-      running:
-        description: True while an experiment is running
-        title: Running
-        type: boolean
-    required:
-    - running
+      message:
+        default: ''
+        title: Message
+        type: string
     title: Heartbeat
     type: object
-  HeartbeatStatus:
+  HeartbeatCode:
     enum:
     - 0
     - 1
     - 2
     - 3
-    title: HeartbeatStatus
+    title: HeartbeatCode
     type: integer
     x-enumNames:
     - Ok
@@ -105,33 +112,6 @@ types:
     - power_percent
     title: LedPower
     type: object
-  LogEntry:
-    properties:
-      level:
-        $ref: '#/$defs/LogLevel'
-        default: 20
-      message:
-        title: Message
-        type: string
-    required:
-    - message
-    title: LogEntry
-    type: object
-  LogLevel:
-    enum:
-    - 50
-    - 40
-    - 30
-    - 20
-    - 10
-    title: LogLevel
-    type: integer
-    x-enumNames:
-    - Critical
-    - Error
-    - Warning
-    - Info
-    - Debug
   NotRunning:
     properties: {}
     title: NotRunning

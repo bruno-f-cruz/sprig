@@ -5,8 +5,8 @@ Request/reply operations and pub/sub channels defined as pydantic classes, for P
 One protocol class produces:
 
 - `protocol.yml`: the manifest (operations, channels with direction, shared JSON Schema `$defs`)
-- C# types, from bonsai.sgen
-- Bonsai operators, from a template
+- C# payload types, from bonsai.sgen
+- Bonsai operators: `Create<P>Server`, `Create<P>Client`, `Parse`, `Reply`, `Request`, `Publish`
 - a Python client, built at runtime from the server's `describe` reply
 
 Transports: ZeroMQ (Python and C#) and HTTP with server-sent events (Python).
@@ -15,8 +15,8 @@ Transports: ZeroMQ (Python and C#) and HTTP with server-sent events (Python).
 
 ```python
 from pydantic import BaseModel, Field
-from comrx import Channel, Direction, Empty, Rpc, channel, rpc
-from comrx.base import BaseProtocol  # heartbeat (retained) and log channels
+from comrx import Bytes, Channel, Direction, Empty, Rpc, channel, rpc
+from comrx.base import BaseProtocol  # heartbeat channel (retained)
 
 
 class StartRequest(BaseModel):
@@ -31,53 +31,102 @@ class AlreadyRunning(BaseModel):
     session_id: str
 
 
-class FipProtocol(BaseProtocol, name="fip", version="0.1.0"):
+class FipProtocol(BaseProtocol, name="fip", version="0.2.0"):
     start: Rpc[StartRequest, StartReply] = rpc(errors=[AlreadyRunning])
     stop: Rpc[Empty, StopReply]
     frames: Channel[FrameStats]
     led_power: Channel[LedPower] = channel(direction=Direction.CLIENT_TO_SERVER)
 ```
 
-## Use it from Python
+`FipProtocol.start` is the operation itself, typed `Rpc[StartRequest, StartReply]`. Binary fields use `comrx.Bytes` (base64 on the wire, `byte[]` in C#).
 
-```python
-from comrx import connect
+## Messages
 
-async with await connect("zmq://rig:5555") as fip:  # or http://rig:8080
-    await fip.call.start(frame_rate_hz=30)
-    await fip.subscribe.heartbeat().first(lambda h: h.running)
-    async for stats in fip.subscribe.frames():
-        ...
-    await fip.publish.led_power(led="green", power_percent=40)
+Every message has the same header:
+
+```json
+{"kind": "request", "name": "start", "id": "a41f", "source": "clabe-1",
+ "timestamp": "2026-11-29T10:02:12.031Z", "payload": {"frame_rate_hz": 30}}
 ```
 
-`connect(url, FipProtocol)` returns pydantic models instead of `Record`s, and turns declared errors into their models.
+| Field | On | Meaning |
+|---|---|---|
+| `kind` | all | `request`, `reply`, `error`, `event`, `notification` |
+| `name` | all | operation or channel; the payload type follows from it |
+| `timestamp` | all | sender's UTC clock |
+| `source` | all | server or client name |
+| `id` | request, reply, error | correlation id |
+| `seq` | event, notification | per-channel counter |
+| `payload` | all | the model; for `error`: `{code, message, data}` |
 
-## Serve it
+Error codes: `method_not_found`, `invalid_params`, `internal_error`, `timeout`, `no_reply`, or a declared error's type name.
 
-- Python: `Server(FipProtocol)` with a handler per operation, plus `ZmqServerTransport` and/or `HttpServerTransport`. See `scripts/servers.py`.
-- Bonsai: the generated operators (`CreateFipProtocolServer`, `OnStart`, `ReplyStart`, `FailStartAlreadyRunning`, `PublishFrames`, `ReceiveLedPower`, …) on top of `dotnet/ComRx` (NetMQ). See `dotnet/FipServer/Program.cs`.
+Python: `Message[P]` with `Request[P]`, `Reply[P]`, `ErrorReply`, `Event[P]`, `Notification[P]`. C#: `IMessage`, `Message<T>`, `Event<T>`, one `<Operation>Call` per operation.
 
-## Wire format
+## Python
 
-| Pattern | Envelope | ZeroMQ | HTTP |
-|---|---|---|---|
-| request/reply | `{id, method, params}` → `{id, result}` or `{id, error: {code, message, data}}` | DEALER → ROUTER | `POST /rpc/{operation}` |
-| describe | `method: "describe"` → manifest | DEALER → ROUTER | `GET /describe` |
-| server → client | `{channel, seq, timestamp, payload}` | XPUB → SUB, frames `[channel, json]` | `GET /events/{channel}` (SSE) |
-| client → server | `{notify: channel, payload}` | DEALER → ROUTER | `POST /events/{channel}` |
+```python
+from comrx import Empty, connect
+
+async with await connect("zmq://rig:6555", FipProtocol, name="clabe-1") as fip:   # or http://rig:8080
+    reply = await fip.invoke(FipProtocol.start, StartRequest(frame_rate_hz=30))  # Reply[StartReply]
+    async for event in fip.listen(FipProtocol.frames):                           # Event[FrameStats]
+        print(event.seq, event.timestamp, event.payload.fps)
+    await fip.send(FipProtocol.led_power, LedPower(led="green", power_percent=40))
+```
+
+Without the protocol class, `connect(url)` builds a dynamic client from `describe`: `fip.call.start(frame_rate_hz=30)`, `fip.subscribe.frames()`, `fip.publish.led_power(...)`, returning payloads as `Record`s. Declared errors raise `RemoteError`; with the protocol class, `e.error` is the error model. Values are checked against the schema before sending.
+
+Serving:
+
+```python
+server = Server(FipProtocol)
+
+@server.handle(FipProtocol.start)
+async def start(request: Request[StartRequest]) -> StartReply:
+    if running:
+        raise RpcFault(AlreadyRunning(session_id=current))
+    ...
+
+await server.start(ZmqServerTransport("tcp://*:6555", "tcp://*:6556"), HttpServerTransport(port=8080))
+await server.publish(FipProtocol.frames, FrameStats(fps=30, frames_acquired=1))
+```
+
+Handlers, payloads and replies are checked by mypy/pyright against the protocol.
+
+## Bonsai
+
+| Operator | Does |
+|---|---|
+| `Create<P>Server` | Serves the protocol; emits every incoming request and notification as `IMessage`. Request timeout (10 s default). |
+| `Create<P>Client` | Connects to a server; emits every event as `IMessage`. |
+| `Parse` (`Type`) | Keeps one request or channel and types it: `StartCall`, `Event<LedPower>`. |
+| `Reply` (`Operation`) | Nested. Runs the inside once per request; the first value it outputs is the reply. On a parsed request, `Operation` is not needed. |
+| `Raise` | Inside a `Reply`: sends the input value back as a declared error. |
+| `Request` (`Operation`) | Sends each input as a request, emits `Message<TReply>`. `Operation` is needed only when several operations take the input type. Error replies raise `RpcException`. |
+| `Publish` (`Channel`) | Sends each input on the channel. |
+
+Guarantees:
+
+- The inside of a `Reply` must output the operation's reply type, or the workflow does not build.
+- One `Reply` per operation. A second one fails when the workflow starts.
+- Every request gets exactly one response: the reply, an error (exceptions become `internal_error`, `Raise` sends the declared error), `no_reply`, `timeout`, or `method_not_found` when no `Reply` handles it.
+- Requests to one `Reply` are queued (`MaxConcurrency = 1`) and run off the socket thread. `RaiseErrors` also propagates handler errors out of the `Reply`.
+
+`dotnet/BonsaiHost` builds workflows from these operators and runs them with Bonsai's compiler.
 
 ## Layout
 
 | Path | Contents |
 |---|---|
-| `src/comrx/` | protocol declaration, manifest, envelopes, server, client, transports |
-| `src/comrx/codegen/` | Bonsai operator template and bonsai.sgen runner |
+| `src/comrx/` | protocol declaration, messages, manifest, server, client, transports |
+| `src/comrx/codegen/` | Bonsai operator generator and bonsai.sgen runner |
 | `examples/` | `FipProtocol`, `BehaviorProtocol` |
-| `dotnet/ComRx/` | C# runtime (net472, net8.0) |
-| `dotnet/FipServer/` | .NET 8 host that wires the generated FIP operators like a Bonsai workflow |
-| `generated/` | build output, demo transcripts, `demo.html` |
-| `scripts/` | build, demos, page renderer |
+| `dotnet/ComRx/` | C# runtime and operator bases (net472, net8.0) |
+| `dotnet/BonsaiHost/` | runs the example workflows: FIP server, behavior client, error checks |
+| `generated/` | build output and demo transcripts |
+| `scripts/` | build and demos |
+| `docs/knowledge/` | architecture notes |
 
 ## Build and run
 
@@ -87,9 +136,9 @@ Requires uv and the .NET 8 SDK.
 uv sync
 uv run python scripts/build.py              # manifest, schema, sgen types, operators
 dotnet build dotnet/ComRx.slnx
-uv run python scripts/demo_checks.py        # definition-time errors
-uv run python scripts/demo_python.py        # Python server over ZeroMQ and HTTP
-uv run python scripts/demo_csharp.py        # Python client <-> generated C# server
-uv run python scripts/demo_bridge.py        # FIP (C#) + behavior (Python) session
-uv run python scripts/render_page.py        # generated/demo.html
+uv run python scripts/demo_bonsai.py        # Python <-> Bonsai, both directions
+uv run python scripts/demo_python.py        # Python server, dynamic and typed clients, ZeroMQ and HTTP
+uv run python scripts/demo_bridge.py        # FIP (Bonsai) + behavior (Python) session
+uv run python scripts/demo_checks.py        # protocol definition errors
+dotnet/BonsaiHost/bin/Debug/net8.0/BonsaiHost checks   # Bonsai workflow errors
 ```

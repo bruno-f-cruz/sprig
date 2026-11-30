@@ -9,5 +9,6 @@
   <ItemGroup>
     <ProjectReference Include="..\ComRx\ComRx.csproj" />
     <Compile Include="..\..\generated\fip\*.Generated.cs" />
+    <Compile Include="..\..\generated\behavior\*.Generated.cs" />
   </ItemGroup>
 </Project>

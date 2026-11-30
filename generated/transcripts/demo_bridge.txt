@@ -1,9 +1,9 @@
-  1.17s FIP running; baseline 1.0s
-  2.30s behavior started: Record(session_id='df-1')
-  2.61s   Record(trial=1, choice='right', rewarded=True)
-  2.91s   Record(trial=2, choice='left', rewarded=True)
-  3.22s   Record(trial=3, choice='right', rewarded=True)
-  3.53s   Record(trial=4, choice='left', rewarded=False)
-  3.84s   Record(trial=5, choice='right', rewarded=True)
-  3.84s behavior finished; FIP keeps recording 0.5s
-  4.36s FIP stopped: Record(frames_acquired=82)
+  1.23s FIP running; baseline 1.0s
+  2.35s behavior started: df-1
+  2.66s   trial 1: right, rewarded=True
+  2.96s   trial 2: left, rewarded=True
+  3.27s   trial 3: right, rewarded=True
+  3.58s   trial 4: left, rewarded=False
+  3.89s   trial 5: right, rewarded=True
+  3.89s behavior finished; FIP keeps recording 0.5s
+  4.42s FIP stopped: 82 frames

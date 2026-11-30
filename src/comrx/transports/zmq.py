@@ -1,7 +1,7 @@
 """ZeroMQ binding.
 
 - Requests and client-to-server notifications: DEALER (client) -> ROUTER (server), one JSON frame.
-- Server-to-client events: XPUB (server) -> SUB (client), frames ``[channel, json]``.
+- Server-to-client events: XPUB (server) -> SUB (client), frames ``[name, json]``.
   XPUB sees each new subscription, so ``retain_last`` channels are re-sent to late joiners.
 """
 
@@ -55,7 +55,7 @@ class ZmqServerTransport:
         self._xpub.close(0)
 
     async def send_event(self, event: dict[str, t.Any]) -> None:
-        await self._xpub.send_multipart([event["channel"].encode(), _dumps(event)])
+        await self._xpub.send_multipart([event["name"].encode(), _dumps(event)])
 
     async def _rpc_loop(self) -> None:
         while True:
@@ -64,7 +64,7 @@ class ZmqServerTransport:
             asyncio.create_task(self._handle(identity, json.loads(body)))
 
     async def _handle(self, identity: bytes, msg: t.Any) -> None:
-        if isinstance(msg, dict) and "notify" in msg:
+        if isinstance(msg, dict) and msg.get("kind") == "notification":
             await self._server.on_notification(msg)
             return
         reply = await self._server.dispatch(msg)
@@ -117,8 +117,8 @@ class ZmqClientTransport:
         finally:
             self._pending.pop(envelope["id"], None)
 
-    async def notify(self, channel: str, payload: dict[str, t.Any]) -> None:
-        await self._dealer.send(_dumps({"notify": channel, "payload": payload}))
+    async def notify(self, envelope: dict[str, t.Any]) -> None:
+        await self._dealer.send(_dumps(envelope))
 
     async def events(self, channel: str) -> t.AsyncIterator[dict[str, t.Any]]:
         if self._events_addr is None:

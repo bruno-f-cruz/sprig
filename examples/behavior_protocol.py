@@ -27,7 +27,12 @@ class TrialOutcome(BaseModel):
     rewarded: bool
 
 
-class BehaviorProtocol(BaseProtocol, name="dynamic-foraging", version="0.1.0"):
+class TaskState(BaseModel):
+    running: bool
+
+
+class BehaviorProtocol(BaseProtocol, name="dynamic-foraging", version="0.2.0"):
     start: Rpc[Empty, StartTaskReply] = rpc(description="Start the task")
     stop: Rpc[Empty, StopTaskReply] = rpc(errors=[TaskNotRunning], description="Stop the task")
+    state: Channel[TaskState] = channel(retain_last=True, description="Whether the task is running")
     trial: Channel[TrialOutcome] = channel(description="One event per completed trial")

@@ -38,8 +38,13 @@ class LedPower(BaseModel):
     power_percent: float = Field(ge=0, le=100)
 
 
-class FipProtocol(BaseProtocol, name="fip", version="0.1.0"):
+class AcquisitionState(BaseModel):
+    running: bool
+
+
+class FipProtocol(BaseProtocol, name="fip", version="0.2.0"):
     start: Rpc[StartRequest, StartReply] = rpc(errors=[AlreadyRunning], description="Start acquisition")
     stop: Rpc[Empty, StopReply] = rpc(errors=[NotRunning], description="Stop acquisition")
+    state: Channel[AcquisitionState] = channel(retain_last=True, description="Whether acquisition is running")
     frames: Channel[FrameStats] = channel(description="Acquisition rate, ~2 Hz")
     led_power: Channel[LedPower] = channel(direction=Direction.CLIENT_TO_SERVER, description="Set LED power")

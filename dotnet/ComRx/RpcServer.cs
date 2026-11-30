@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
+using System.Diagnostics;
+using System.Linq;
 using System.Reactive.Disposables;
 using System.Reactive.Linq;
 using System.Reactive.Subjects;
 using System.Text;
+using System.Threading;
 using NetMQ;
 using NetMQ.Sockets;
 using Newtonsoft.Json;
@@ -13,38 +15,41 @@ using Newtonsoft.Json.Linq;
 namespace ComRx
 {
     /// <summary>
-    /// ZeroMQ server for one protocol. Requests arrive on a ROUTER socket; events leave on an
-    /// XPUB socket so retained values can be re-sent when a client subscribes.
+    /// ZeroMQ server for one protocol. Requests and notifications arrive on a ROUTER socket;
+    /// events leave on an XPUB socket so retained values can be re-sent when a client subscribes.
     /// All socket I/O runs on one NetMQ poller thread; other threads hand it messages through queues.
+    /// Every request gets exactly one response: a reply, an error, a timeout, or method_not_found.
     /// </summary>
-    public sealed class RpcServer : IDisposable
+    public sealed class RpcServer : IEndpoint, IDisposable
     {
-        internal static readonly JsonSerializer Serializer = JsonSerializer.CreateDefault();
-
         readonly RouterSocket router = new RouterSocket();
         readonly XPublisherSocket xpub = new XPublisherSocket();
         readonly NetMQQueue<NetMQMessage> rpcOut = new NetMQQueue<NetMQMessage>();
         readonly NetMQQueue<NetMQMessage> eventsOut = new NetMQQueue<NetMQMessage>();
         readonly NetMQPoller poller;
         readonly JObject manifest;
-        readonly Dictionary<string, Subject<RpcCallContext>> operations = new Dictionary<string, Subject<RpcCallContext>>();
-        readonly Dictionary<string, Subject<JToken>> inbound = new Dictionary<string, Subject<JToken>>();
+        readonly Subject<IMessage> messages = new Subject<IMessage>();
+        readonly HashSet<string> operations = new HashSet<string>();
+        readonly HashSet<string> inbound = new HashSet<string>();
         readonly HashSet<string> outbound = new HashSet<string>();
         readonly HashSet<string> retainLast = new HashSet<string>();
+        readonly HashSet<string> claimed = new HashSet<string>();
+        readonly Dictionary<string, Timer> pending = new Dictionary<string, Timer>();
         readonly Dictionary<string, long> seq = new Dictionary<string, long>();
         readonly Dictionary<string, NetMQMessage> retained = new Dictionary<string, NetMQMessage>();
+        readonly Timer unclaimedCheck;
         readonly object gate = new object();
 
-        public RpcServer(string name, string manifestJson, string rpcAddress, string eventsAddress)
+        public RpcServer(string name, string manifestJson, string rpcAddress, string eventsAddress, TimeSpan timeout)
         {
             Name = name;
-            manifest = JObject.Parse(manifestJson);
+            Timeout = timeout;
+            manifest = Wire.Parse(manifestJson);
             manifest["endpoints"] = new JObject { ["zmq.rpc"] = rpcAddress, ["zmq.events"] = eventsAddress };
-            foreach (var op in ((JObject)manifest["operations"]).Properties())
-                operations[op.Name] = new Subject<RpcCallContext>();
+            foreach (var op in ((JObject)manifest["operations"]).Properties()) operations.Add(op.Name);
             foreach (var ch in ((JObject)manifest["channels"]).Properties())
             {
-                if ((string)ch.Value["direction"] == "client_to_server") inbound[ch.Name] = new Subject<JToken>();
+                if ((string)ch.Value["direction"] == "client_to_server") inbound.Add(ch.Name);
                 else outbound.Add(ch.Name);
                 if ((bool?)ch.Value["retain_last"] == true) retainLast.Add(ch.Name);
             }
@@ -58,94 +63,165 @@ namespace ComRx
             eventsOut.ReceiveReady += (s, e) => { while (e.Queue.TryDequeue(out var m, TimeSpan.Zero)) xpub.SendMultipartMessage(m); };
             poller = new NetMQPoller { router, xpub, rpcOut, eventsOut };
             poller.RunAsync();
+            unclaimedCheck = new Timer(_ => ReportUnclaimed(), null, TimeSpan.FromSeconds(1), System.Threading.Timeout.InfiniteTimeSpan);
         }
 
         public string Name { get; }
 
-        /// <summary>Creates a server when subscribed and disposes it when the subscription ends.</summary>
-        public static IObservable<RpcServer> Serve(string name, string manifestJson, string rpcAddress, string eventsAddress)
+        /// <summary>How long a request may wait for its reply before the caller gets a timeout error.</summary>
+        public TimeSpan Timeout { get; }
+
+        /// <summary>Every incoming request and notification, untyped. <c>Parse</c> and <c>Reply</c> type them.</summary>
+        public IObservable<IMessage> Messages => messages;
+
+        /// <summary>Operations no <c>Reply</c> has claimed.</summary>
+        public IReadOnlyCollection<string> Unclaimed
         {
-            return Observable.Create<RpcServer>(observer =>
+            get { lock (gate) return operations.Where(op => !claimed.Contains(op)).ToList(); }
+        }
+
+        /// <summary>
+        /// Creates a server when subscribed, shares it between subscribers, and disposes it when the
+        /// last subscription ends.
+        /// </summary>
+        public static IObservable<IMessage> Serve(string name, string manifestJson, string rpcAddress, string eventsAddress, TimeSpan timeout)
+        {
+            return Observable.Create<IMessage>(observer =>
             {
-                var server = new RpcServer(name, manifestJson, rpcAddress, eventsAddress);
-                RpcServerRegistry.Register(server);
-                observer.OnNext(server);
+                var server = new RpcServer(name, manifestJson, rpcAddress, eventsAddress, timeout);
+                Endpoints.Register(server);
+                var subscription = server.messages.Subscribe(observer);
                 return Disposable.Create(() =>
                 {
-                    RpcServerRegistry.Unregister(server);
+                    subscription.Dispose();
+                    Endpoints.Unregister(server);
                     server.Dispose();
                 });
-            });
+            }).Publish().RefCount();
         }
 
-        public IObservable<RpcCall<TRequest, TReply>> Requests<TRequest, TReply>(string operation)
+        /// <summary>Makes the caller the only handler of <paramref name="operation"/> until disposed.</summary>
+        public IDisposable Claim(string operation)
         {
-            return operations[operation]
-                .Select(RpcCall<TRequest, TReply>.TryCreate)
-                .Where(call => call != null);
-        }
-
-        public IObservable<T> Inbound<T>(string channel)
-        {
-            return inbound[channel].Select(token => token.ToObject<T>(Serializer));
+            lock (gate)
+            {
+                if (!operations.Contains(operation))
+                    throw new InvalidOperationException($"{Name} has no operation '{operation}'.");
+                if (!claimed.Add(operation))
+                    throw new InvalidOperationException(
+                        $"Reply for '{operation}' is already active. Each operation can have only one Reply, and a Reply cannot run in more than one place at once.");
+            }
+            return Disposable.Create(() => { lock (gate) claimed.Remove(operation); });
         }
 
         public void Publish(string channel, object payload)
         {
-            if (!outbound.Contains(channel)) throw new InvalidOperationException($"'{channel}' is not a server-to-client channel");
+            if (!outbound.Contains(channel))
+                throw new InvalidOperationException($"'{channel}' is not a channel {Name} can publish to.");
             NetMQMessage message;
             lock (gate)
             {
                 seq.TryGetValue(channel, out var n);
                 seq[channel] = ++n;
-                var evt = new JObject
-                {
-                    ["channel"] = channel,
-                    ["seq"] = n,
-                    ["timestamp"] = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture),
-                    ["payload"] = JToken.FromObject(payload, Serializer),
-                };
-                message = Frames(channel, evt);
+                var evt = Wire.Envelope(MessageKind.Event, channel, Name, payload);
+                evt["seq"] = n;
+                message = new NetMQMessage();
+                message.Append(channel, Encoding.UTF8);
+                message.Append(evt.ToString(Formatting.None), Encoding.UTF8);
                 if (retainLast.Contains(channel)) retained[channel] = message;
             }
             eventsOut.Enqueue(message);
         }
 
-        internal void Reply(RpcCallContext call, object result)
-        {
-            Send(call.Identity, new JObject { ["id"] = call.Id, ["result"] = JToken.FromObject(result, Serializer) });
-        }
+        internal bool Reply(RawMessage request, object result) => Respond(request, MessageKind.Reply, result);
 
-        internal void Fail(RpcCallContext call, string code, string message, object data)
+        internal bool Fail(RawMessage request, string code, string message, object data)
         {
             var error = new JObject { ["code"] = code, ["message"] = message };
-            if (data != null) error["data"] = JToken.FromObject(data, Serializer);
-            Send(call.Identity, new JObject { ["id"] = call.Id, ["error"] = error });
+            if (data != null) error["data"] = JToken.FromObject(data, Wire.Serializer);
+            return Respond(request, MessageKind.Error, error);
         }
 
-        void OnMessage(NetMQMessage message)
+        bool Respond(RawMessage request, MessageKind kind, object payload)
         {
-            var identity = message[0].ToByteArray();
-            JObject body;
-            try { body = JObject.Parse(message.Last.ConvertToString(Encoding.UTF8)); }
-            catch (JsonException) { return; }
-
-            var notify = (string)body["notify"];
-            if (notify != null)
+            var key = Key(request.Identity, request.Id);
+            lock (gate)
             {
-                if (inbound.TryGetValue(notify, out var subject)) subject.OnNext(body["payload"]);
+                if (!pending.TryGetValue(key, out var timer))
+                {
+                    Trace.TraceWarning($"{Name}: dropped a second response to '{request.Name}' #{request.Id}");
+                    return false;
+                }
+                timer.Dispose();
+                pending.Remove(key);
+            }
+            Send(request.Identity, request.Id, request.Name, kind, payload);
+            return true;
+        }
+
+        void OnMessage(NetMQMessage frames)
+        {
+            var identity = frames[0].ToByteArray();
+            RawMessage message;
+            try { message = new RawMessage(Wire.Parse(frames.Last.ConvertToString(Encoding.UTF8))); }
+            catch (Exception e) when (e is JsonException || e is FormatException || e is InvalidCastException)
+            {
+                Trace.TraceWarning($"{Name}: dropped unreadable message: {e.Message}");
                 return;
             }
+            message.Server = this;
+            message.Identity = identity;
 
-            var call = new RpcCallContext(this, identity, (string)body["id"], (string)body["method"], body["params"] ?? new JObject());
-            if (call.Method == "describe")
-                Send(identity, new JObject { ["id"] = call.Id, ["result"] = manifest });
-            else if (!operations.TryGetValue(call.Method, out var handlers))
-                Fail(call, "method_not_found", $"no operation '{call.Method}'", null);
-            else if (!handlers.HasObservers)
-                Fail(call, "method_not_found", $"'{call.Method}' is not handled by the running workflow", null);
-            else
-                handlers.OnNext(call);
+            if (message.Kind == MessageKind.Notification)
+            {
+                if (inbound.Contains(message.Name)) messages.OnNext(message);
+                else Trace.TraceWarning($"{Name}: dropped notification on '{message.Name}', which is not a client-to-server channel");
+                return;
+            }
+            if (message.Kind != MessageKind.Request) return;
+
+            if (message.Name == "describe")
+            {
+                Send(identity, message.Id, message.Name, MessageKind.Reply, Describe());
+                return;
+            }
+            string refusal = null;
+            lock (gate)
+            {
+                if (!operations.Contains(message.Name)) refusal = $"no operation '{message.Name}'";
+                else if (!claimed.Contains(message.Name)) refusal = $"'{message.Name}' is not handled by the running workflow";
+                else
+                {
+                    var key = Key(identity, message.Id);
+                    pending[key] = new Timer(_ => Fail(message, ErrorCode.Timeout, $"no reply within {Timeout.TotalSeconds:0.###} s", null),
+                                             null, Timeout, System.Threading.Timeout.InfiniteTimeSpan);
+                }
+            }
+            if (refusal != null)
+            {
+                var error = new JObject { ["code"] = ErrorCode.MethodNotFound, ["message"] = refusal };
+                Send(identity, message.Id, message.Name, MessageKind.Error, error);
+                return;
+            }
+            messages.OnNext(message);
+        }
+
+        JObject Describe()
+        {
+            var copy = (JObject)manifest.DeepClone();
+            lock (gate)
+            {
+                foreach (var op in ((JObject)copy["operations"]).Properties())
+                    op.Value["handled"] = claimed.Contains(op.Name);
+            }
+            return copy;
+        }
+
+        void ReportUnclaimed()
+        {
+            var unclaimed = Unclaimed;
+            if (unclaimed.Count > 0)
+                Trace.TraceWarning($"{Name}: no Reply for {string.Join(", ", unclaimed)}; callers get method_not_found");
         }
 
         void OnSubscription(byte[] frame)
@@ -159,21 +235,17 @@ namespace ComRx
             }
         }
 
-        void Send(byte[] identity, JObject reply)
+        void Send(byte[] identity, string id, string name, MessageKind kind, object payload)
         {
+            var body = Wire.Envelope(kind, name, Name, payload);
+            body["id"] = id;
             var message = new NetMQMessage();
             message.Append(identity);
-            message.Append(reply.ToString(Formatting.None), Encoding.UTF8);
+            message.Append(body.ToString(Formatting.None), Encoding.UTF8);
             rpcOut.Enqueue(message);
         }
 
-        static NetMQMessage Frames(string channel, JObject evt)
-        {
-            var message = new NetMQMessage();
-            message.Append(channel, Encoding.UTF8);
-            message.Append(evt.ToString(Formatting.None), Encoding.UTF8);
-            return message;
-        }
+        static string Key(byte[] identity, string id) => Convert.ToBase64String(identity) + "/" + id;
 
         static NetMQMessage Copy(NetMQMessage message)
         {
@@ -184,101 +256,19 @@ namespace ComRx
 
         public void Dispose()
         {
+            unclaimedCheck.Dispose();
+            lock (gate)
+            {
+                foreach (var timer in pending.Values) timer.Dispose();
+                pending.Clear();
+            }
             poller.Stop();
             poller.Dispose();
             router.Dispose();
             xpub.Dispose();
             rpcOut.Dispose();
             eventsOut.Dispose();
-        }
-    }
-
-    public sealed class RpcCallContext
-    {
-        internal RpcCallContext(RpcServer server, byte[] identity, string id, string method, JToken parameters)
-        {
-            Server = server;
-            Identity = identity;
-            Id = id;
-            Method = method;
-            Params = parameters;
-        }
-
-        internal RpcServer Server { get; }
-        internal byte[] Identity { get; }
-        public string Id { get; }
-        public string Method { get; }
-        public JToken Params { get; }
-    }
-
-    /// <summary>One request, typed. Reply or fail exactly once.</summary>
-    public sealed class RpcCall<TRequest, TReply>
-    {
-        readonly RpcCallContext context;
-
-        RpcCall(RpcCallContext context, TRequest request)
-        {
-            this.context = context;
-            Request = request;
-        }
-
-        public string Id => context.Id;
-        public TRequest Request { get; }
-
-        public void Reply(TReply reply) => context.Server.Reply(context, reply);
-
-        public void Fail(object error, string message = null)
-        {
-            var code = error.GetType().Name;
-            context.Server.Fail(context, code, message ?? code, error);
-        }
-
-        internal static RpcCall<TRequest, TReply> TryCreate(RpcCallContext context)
-        {
-            try
-            {
-                return new RpcCall<TRequest, TReply>(context, context.Params.ToObject<TRequest>(RpcServer.Serializer));
-            }
-            catch (JsonException e)
-            {
-                context.Server.Fail(context, "invalid_params", e.Message, null);
-                return null;
-            }
-        }
-
-        public override string ToString() => $"{context.Method}#{Id}({Request})";
-    }
-
-    /// <summary>Lets operators find a server by name, like Harp devices or ZeroMQ connection ids.</summary>
-    public static class RpcServerRegistry
-    {
-        static readonly Dictionary<string, BehaviorSubject<RpcServer>> servers = new Dictionary<string, BehaviorSubject<RpcServer>>();
-
-        static BehaviorSubject<RpcServer> Slot(string name)
-        {
-            lock (servers)
-            {
-                if (!servers.TryGetValue(name, out var slot)) servers[name] = slot = new BehaviorSubject<RpcServer>(null);
-                return slot;
-            }
-        }
-
-        internal static void Register(RpcServer server) => Slot(server.Name).OnNext(server);
-
-        internal static void Unregister(RpcServer server)
-        {
-            var slot = Slot(server.Name);
-            if (slot.Value == server) slot.OnNext(null);
-        }
-
-        /// <summary>The named server, once it exists.</summary>
-        public static IObservable<RpcServer> Get(string name) => Slot(name).Where(s => s != null).Take(1);
-
-        public static void Publish(string name, string channel, object payload)
-        {
-            var server = Slot(name).Value;
-            if (server == null) throw new InvalidOperationException($"no RPC server named '{name}' is running");
-            server.Publish(channel, payload);
+            messages.OnCompleted();
         }
     }
 }

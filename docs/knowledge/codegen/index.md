@@ -3,5 +3,5 @@
 How a protocol becomes Bonsai operators.
 
 ## Contents
-- [bonsai-operators.md](bonsai-operators.md) — generated artifacts and operator names.
-- [csharp-runtime.md](csharp-runtime.md) — `dotnet/ComRx` and the `FipServer` host.
+- [bonsai-operators.md](bonsai-operators.md) — generated operators, their properties and guarantees.
+- [csharp-runtime.md](csharp-runtime.md) — `dotnet/ComRx` and the `BonsaiHost`.

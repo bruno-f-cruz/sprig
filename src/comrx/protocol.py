@@ -13,7 +13,7 @@ import re
 import typing as t
 from dataclasses import dataclass
 
-from pydantic import BaseModel
+from pydantic import BaseModel, PlainSerializer
 
 TRequest = t.TypeVar("TRequest", bound=BaseModel)
 TReply = t.TypeVar("TReply", bound=BaseModel)
@@ -32,12 +32,29 @@ class Direction(enum.StrEnum):
     CLIENT_TO_SERVER = "client_to_server"
 
 
+@dataclass(frozen=True)
 class Rpc(t.Generic[TRequest, TReply]):
-    """Request/reply operation marker: ``start: Rpc[StartRequest, StartReply]``."""
+    """A request/reply operation: ``start: Rpc[StartRequest, StartReply]``.
+
+    On a protocol class, ``FipProtocol.start`` is the operation itself, typed by its annotation.
+    """
+
+    name: str
+    request: type[TRequest]
+    reply: type[TReply]
+    errors: tuple[type[BaseModel], ...] = ()
+    description: str | None = None
 
 
+@dataclass(frozen=True)
 class Channel(t.Generic[TPayload]):
-    """Pub/sub channel marker: ``trial: Channel[TrialOutcome]``."""
+    """A pub/sub channel: ``trial: Channel[TrialOutcome]``. ``FipProtocol.trial`` is the channel itself."""
+
+    name: str
+    payload: type[TPayload]
+    direction: Direction = Direction.SERVER_TO_CLIENT
+    retain_last: bool = False
+    description: str | None = None
 
 
 class Empty(BaseModel):
@@ -72,24 +89,6 @@ def channel(
     return _ChannelOptions(direction, retain_last, description)
 
 
-@dataclass(frozen=True)
-class OperationDef:
-    name: str
-    request: type[BaseModel]
-    reply: type[BaseModel]
-    errors: tuple[type[BaseModel], ...]
-    description: str | None
-
-
-@dataclass(frozen=True)
-class ChannelDef:
-    name: str
-    payload: type[BaseModel]
-    direction: Direction
-    retain_last: bool
-    description: str | None
-
-
 class Protocol:
     """Base class for protocol declarations.
 
@@ -99,8 +98,8 @@ class Protocol:
 
     __protocol_name__: t.ClassVar[str | None] = None
     __protocol_version__: t.ClassVar[str | None] = None
-    __operations__: t.ClassVar[dict[str, OperationDef]] = {}
-    __channels__: t.ClassVar[dict[str, ChannelDef]] = {}
+    __operations__: t.ClassVar[dict[str, Rpc[t.Any, t.Any]]] = {}
+    __channels__: t.ClassVar[dict[str, Channel[t.Any]]] = {}
 
     def __init_subclass__(cls, *, name: str | None = None, version: str | None = None, **kwargs: t.Any) -> None:
         super().__init_subclass__(**kwargs)
@@ -116,23 +115,25 @@ class Protocol:
             _check_name(cls, field)
             if field in operations or field in channels:
                 raise ProtocolError(f"{cls.__name__}.{field}: already defined by a base protocol")
+            member: Rpc[t.Any, t.Any] | Channel[t.Any]
             if origin is Rpc:
                 request, reply = t.get_args(hint)
-                opts = default if isinstance(default, _RpcOptions) else _RpcOptions()
-                for m in (request, reply, *opts.errors):
+                ropts = default if isinstance(default, _RpcOptions) else _RpcOptions()
+                for m in (request, reply, *ropts.errors):
                     _check_model(cls, field, m)
-                operations[field] = OperationDef(field, request, reply, opts.errors, opts.description)
+                member = operations[field] = Rpc(field, request, reply, ropts.errors, ropts.description)
             elif origin is Channel:
                 (payload,) = t.get_args(hint)
                 _check_model(cls, field, payload)
-                opts = default if isinstance(default, _ChannelOptions) else _ChannelOptions()
-                channels[field] = ChannelDef(field, payload, opts.direction, opts.retain_last, opts.description)
+                copts = default if isinstance(default, _ChannelOptions) else _ChannelOptions()
+                member = channels[field] = Channel(
+                    field, payload, copts.direction, copts.retain_last, copts.description
+                )
             else:
                 raise ProtocolError(
                     f"{cls.__name__}.{field}: annotation must be Rpc[Request, Reply] or Channel[Payload], got {hint!r}"
                 )
-            if field in cls.__dict__:
-                delattr(cls, field)
+            setattr(cls, field, member)
         cls.__operations__ = operations
         cls.__channels__ = channels
         if name is not None:
@@ -169,7 +170,9 @@ def _walk_models(model: type[BaseModel], found: dict[type[BaseModel], None]) -> 
     if model in found:
         return
     found[model] = None
-    for f in model.model_fields.values():
+    for name, f in model.model_fields.items():
+        if f.annotation is bytes and not any(isinstance(m, PlainSerializer) for m in f.metadata):
+            raise ProtocolError(f"{model.__name__}.{name}: use comrx.Bytes for binary data (base64 on the wire)")
         _walk_annotation(f.annotation, found)
 
 
