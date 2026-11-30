@@ -19,7 +19,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: {fetch-depth: 0}
       - id: version
         shell: pwsh
@@ -27,7 +27,7 @@ jobs:
           $v = "${{ github.event.release.tag_name }}".TrimStart("v")
           if ($v -notmatch '^\d+\.\d+\.\d+([-+].+)?$') { throw "tag must be vX.Y.Z, got ${{ github.event.release.tag_name }}" }
           "version=$v" >> $env:GITHUB_OUTPUT
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v5
         with: {dotnet-version: 8.x}
       - uses: astral-sh/setup-uv@v6
         with: {python-version: '3.13'}
@@ -63,6 +63,6 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with: {name: dist, path: dist}
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v5
         with: {dotnet-version: 8.x}
       - run: dotnet nuget push "dist/nuget/*.nupkg" --api-key "${{ secrets.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate

@@ -17,12 +17,10 @@ namespace ComRx.Tests
     [TestClass]
     public class OperatorTests
     {
-        static int nextPort = 47100 + (System.Diagnostics.Process.GetCurrentProcess().Id % 50) * 40;
-
         static (string rpc, string events) Ports()
         {
-            var p = Interlocked.Add(ref nextPort, 2);
-            return ($"tcp://*:{p}", $"tcp://*:{p + 1}");
+            var (rpc, events) = global::ComRx.Tests.Ports.Pair();
+            return ($"tcp://*:{rpc}", $"tcp://*:{events}");
         }
 
         /// <summary>Builds and starts the workflow. Returns the build or start error, or null if there was none.</summary>

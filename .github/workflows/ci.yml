@@ -20,7 +20,7 @@ jobs:
         python: ['3.11', '3.13']
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: {fetch-depth: 0}  # hatch-vcs derives the version from tags
       - uses: astral-sh/setup-uv@v6
         with: {python-version: '${{ matrix.python }}'}
@@ -34,9 +34,9 @@ jobs:
     name: .NET, generated code and Python<->Bonsai
     runs-on: windows-latest  # net472 needs Windows
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: {fetch-depth: 0}
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v5
         with: {dotnet-version: 8.x}
       - uses: astral-sh/setup-uv@v6
         with: {python-version: '3.13'}

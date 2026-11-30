@@ -12,13 +12,11 @@ namespace ComRx.Tests
     [TestClass]
     public class RuntimeTests
     {
-        static int nextPort = 48100 + (System.Diagnostics.Process.GetCurrentProcess().Id % 50) * 40;
-
         static (Fip.FipProtocolServer server, Fip.FipProtocolClient client) Pair(double heartbeatSeconds = 0.2, double timeoutSeconds = 5)
         {
-            var p = Interlocked.Add(ref nextPort, 2);
-            var server = new Fip.FipProtocolServer("fip", $"tcp://*:{p}", $"tcp://*:{p + 1}", TimeSpan.FromSeconds(timeoutSeconds), TimeSpan.FromSeconds(heartbeatSeconds));
-            var client = new Fip.FipProtocolClient("tests", $"tcp://localhost:{p}", $"tcp://localhost:{p + 1}", TimeSpan.FromSeconds(timeoutSeconds));
+            var (rpc, events) = Ports.Pair();
+            var server = new Fip.FipProtocolServer("fip", $"tcp://*:{rpc}", $"tcp://*:{events}", TimeSpan.FromSeconds(timeoutSeconds), TimeSpan.FromSeconds(heartbeatSeconds));
+            var client = new Fip.FipProtocolClient("tests", $"tcp://localhost:{rpc}", $"tcp://localhost:{events}", TimeSpan.FromSeconds(timeoutSeconds));
             return (server, client);
         }
 
