@@ -53,6 +53,21 @@ namespace ComRx
         readonly Dictionary<string, DateTimeOffset> lastSeen = new Dictionary<string, DateTimeOffset>();
         readonly object gate = new object();
         Heartbeat status = new Heartbeat();
+
+        /// <summary>Every message sent ("out") or received ("in"), for recorders.</summary>
+        internal event Action<string, JObject, DateTimeOffset> Tap;
+
+        /// <summary>The latest event of each retained channel, as on the wire (a recorder starts from them).</summary>
+        internal List<JObject> RetainedEvents()
+        {
+            lock (gate) return retained.Values.Select(m => Wire.Parse(m.Last.ConvertToString(Encoding.UTF8))).ToList();
+        }
+
+        void Tapped(string direction, JObject message, DateTimeOffset at)
+        {
+            try { Tap?.Invoke(direction, message, at); }
+            catch (Exception e) { Trace.TraceError($"{Name}: recorder failed: {e.Message}"); }
+        }
         int disposed;
 
         sealed class Pending
@@ -228,6 +243,7 @@ namespace ComRx
                 seq[channel] = ++n;
                 var evt = Wire.Envelope(MessageKind.Event, channel, Name, payload);
                 evt["seq"] = n;
+                Tapped("out", evt, DateTimeOffset.UtcNow);
                 var message = new NetMQMessage();
                 message.Append(channel, Encoding.UTF8);
                 message.Append(evt.ToString(Formatting.None), Encoding.UTF8);
@@ -280,6 +296,7 @@ namespace ComRx
             message.Identity = identity;
             if (!string.IsNullOrEmpty(message.Source)) lock (gate) lastSeen[message.Source] = message.ReceivedAt;
             if (message.Kind == MessageKind.Notification && message.Name == ManagedChannels.Alive) return; // a sign of life, nothing more
+            Tapped("in", message.Body, message.ReceivedAt);
 
             if (message.Kind == MessageKind.Notification)
             {
@@ -362,6 +379,7 @@ namespace ComRx
         {
             var body = Wire.Envelope(kind, name, Name, payload);
             body["id"] = id;
+            Tapped("out", body, DateTimeOffset.UtcNow);
             var message = new NetMQMessage();
             message.Append(identity);
             message.Append(body.ToString(Formatting.None), Encoding.UTF8);

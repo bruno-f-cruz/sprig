@@ -56,7 +56,11 @@ namespace ComRx
             Seq = (long?)body["seq"] ?? 0;
             Payload = body["payload"] ?? new JObject();
             ReceivedAt = DateTimeOffset.UtcNow;
+            Body = body;
         }
+
+        /// <summary>The message as it was on the wire.</summary>
+        internal JObject Body { get; }
 
         public MessageKind Kind { get; }
         public string Name { get; }

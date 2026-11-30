@@ -247,6 +247,40 @@ namespace Bonsai.ComRx
         }
     }
 
+    /// <summary>
+    /// Records a server or client: everything it sends and receives, with the spec, into <c>Path/Folder</c> (Folder
+    /// defaults to the protocol name). The layout is the Python recorder's; read it with <c>comrx.open_recording</c>.
+    /// </summary>
+    [Description("Records everything a server or client sends and receives, with its spec, as JSON lines.")]
+    [WorkflowElementCategory(ElementCategory.Sink)]
+    public class Record : Sink<IEndpoint>
+    {
+        [Description("The folder recordings go in.")]
+        [Editor("Bonsai.Design.FolderNameEditor, Bonsai.Design", DesignTypes.UITypeEditor)]
+        public string Path { get; set; }
+
+        [Description("The recording's folder inside Path. Empty: the protocol name.")]
+        public string Folder { get; set; }
+
+        [Description("Add to an existing recording folder instead of refusing it.")]
+        public bool Append { get; set; }
+
+        public override IObservable<IEndpoint> Process(IObservable<IEndpoint> source)
+        {
+            return source.SelectMany(endpoint => Observable.Using(
+                () => Start(endpoint),
+                recorder => Observable.Return(endpoint).Concat(Observable.Never<IEndpoint>())));
+        }
+
+        Recorder Start(IEndpoint endpoint)
+        {
+            var root = string.IsNullOrEmpty(Path) ? "." : Path;
+            if (endpoint is RpcServer server) return Recorder.Attach(server, root, Folder, Append);
+            if (endpoint is RpcClient client) return Recorder.Attach(client, root, Folder, Append);
+            throw new InvalidOperationException($"Record takes a server or client, not {endpoint.GetType().Name}.");
+        }
+    }
+
     /// <summary>Inside a Reply: sends the input value back as the operation's declared error.</summary>
     [Description("Inside a Reply: sends the input value back as the operation's declared error.")]
     [WorkflowElementCategory(ElementCategory.Sink)]

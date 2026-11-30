@@ -88,6 +88,7 @@ class Server:
         self._status = Heartbeat()
         self._heartbeat_task: asyncio.Task[None] | None = None
         self._last_seen: dict[str, datetime] = {}
+        self._taps: list[t.Callable[[str, dict[str, t.Any]], None]] = []  # recorders: (direction, message)
         self._handlers: dict[str, Handler[t.Any, t.Any]] = {}
         self._seq: dict[str, int] = defaultdict(int)
         self._retained: dict[str, dict[str, t.Any]] = {}
@@ -187,8 +188,22 @@ class Server:
         return self._error(id_, name, ErrorCode.SERVER_STOPPED, "the server stopped before answering")
 
     # -- request/reply ------------------------------------------------------
+    def _tapped(self, direction: str, raw: t.Any) -> None:
+        if isinstance(raw, dict):
+            for tap in self._taps:
+                try:
+                    tap(direction, raw)
+                except Exception:
+                    logger.exception("recorder failed")
+
     async def dispatch(self, raw: t.Any) -> dict[str, t.Any]:
         """Answer one request envelope. Always returns exactly one reply or error envelope."""
+        self._tapped("in", raw)
+        reply = await self._dispatch(raw)
+        self._tapped("out", reply)
+        return reply
+
+    async def _dispatch(self, raw: t.Any) -> dict[str, t.Any]:
         try:
             req = parse_message(raw)
         except ValidationError as e:
@@ -267,6 +282,7 @@ class Server:
         event = dump(Event(name=ch.name, seq=self._seq[ch.name], source=self.name, payload=model))
         if ch.retain_last:
             self._retained[ch.name] = event
+        self._tapped("out", event)
         for tr in self._transports:
             await tr.send_event(event)
 
@@ -299,6 +315,7 @@ class Server:
             self._seen(str(raw.get("source", "")))
             if raw.get("name") == ALIVE:
                 return  # a sign of life, nothing more
+        self._tapped("in", raw)
         try:
             note = parse_message(raw)
             if not isinstance(note, Notification):

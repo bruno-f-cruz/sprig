@@ -262,6 +262,7 @@ class Client:
         self._validator = _Validator(manifest)
         self._seq: dict[str, int] = defaultdict(int)
         self._module: types.ModuleType | None = None
+        self._taps: list[t.Callable[[str, dict[str, t.Any]], None]] = []  # recorders: (direction, message)
         if protocol is not None:
             self._check_protocol(protocol)
 
@@ -352,6 +353,7 @@ class Client:
         spec = self.manifest.operations[name]
         self._validator.check(name, spec.request, payload)
         request = Request[t.Any](name=name, id=new_id(), source=self.name, payload=payload)
+        self._tapped("out", dump(request))
         try:
             raw = await self._transport.request(dump(request), self.timeout)
         except TimeoutError:
@@ -359,6 +361,7 @@ class Client:
             return Reply[t.Any](
                 name=name, id=request.id, source=self.name, error=info, request=request, received_at=utcnow()
             )
+        self._tapped("in", raw)
         message = parse_message(raw)
         received_at = message.received_at or utcnow()
         if isinstance(message, ErrorReply):
@@ -386,7 +389,15 @@ class Client:
         self._validator.check(name, self.manifest.channels[name].payload, payload)
         self._seq[name] += 1
         note = Notification[t.Any](name=name, seq=self._seq[name], source=self.name, payload=payload)
+        self._tapped("out", dump(note))
         await asyncio.wait_for(self._transport.notify(dump(note)), self.timeout)  # not sent if the server is gone
+
+    def _tapped(self, direction: str, raw: dict[str, t.Any]) -> None:
+        for tap in self._taps:
+            try:
+                tap(direction, raw)
+            except Exception:
+                logger.exception("recorder failed")
 
     async def close(self) -> None:
         if self._monitor is not None:

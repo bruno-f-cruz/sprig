@@ -163,6 +163,41 @@ namespace ComRx.Tests
         }
 
         [TestMethod]
+        public void RecorderWritesTheLayoutAndRefusesAnExistingFolder()
+        {
+            var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "comrx-rec-" + Guid.NewGuid().ToString("N"));
+            var (server, client) = Pair();
+            using (client)
+            {
+                using (var recorder = Recorder.Attach(server, root))
+                using (AnswerStart(server))
+                {
+                    client.Request("start", new Fip.StartRequest { FrameRateHz = 5 }).Timeout(TimeSpan.FromSeconds(5)).Wait();
+                    server.Publish("state", new Fip.AcquisitionState { Running = true });
+                    Assert.AreEqual(System.IO.Path.Combine(root, "fip"), recorder.Path);
+                }
+                server.Dispose();
+            }
+            var folder = System.IO.Path.Combine(root, "fip");
+            Assert.AreEqual(Fip.FipProtocolInfo.SpecYaml, System.IO.File.ReadAllText(System.IO.Path.Combine(folder, "protocol.yml")));
+            var rpc = System.IO.File.ReadAllLines(System.IO.Path.Combine(folder, "rpc.jsonl"));
+            Assert.IsTrue(rpc.Any(l => l.Contains("\"direction\":\"in\"") && l.Contains("\"kind\":\"request\"")));
+            Assert.IsTrue(rpc.Any(l => l.Contains("\"direction\":\"out\"") && l.Contains("\"kind\":\"reply\"")));
+            Assert.IsTrue(System.IO.File.ReadAllText(System.IO.Path.Combine(folder, "state.jsonl")).Contains("\"running\":true"));
+            Assert.IsTrue(System.IO.File.ReadAllText(System.IO.Path.Combine(folder, "lifecycle.jsonl")).Contains("started"), "starts from the retained state");
+            var again = Pair();
+            using (again.server)
+            using (again.client)
+            {
+                Assert.ThrowsException<System.IO.IOException>(() => Recorder.Attach(again.server, root));
+                Recorder.Attach(again.server, root, append: true).Dispose();
+            }
+            var session = JObject.Parse(System.IO.File.ReadAllText(System.IO.Path.Combine(folder, "session.json")));
+            Assert.AreEqual(2, ((JArray)session["runs"]).Count);
+            System.IO.Directory.Delete(root, true);
+        }
+
+        [TestMethod]
         public void LifecycleCannotBePublishedByUsers()
         {
             var (server, client) = Pair();

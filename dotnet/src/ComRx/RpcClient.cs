@@ -43,6 +43,15 @@ namespace ComRx
         readonly Dictionary<string, long> dropped = new Dictionary<string, long>();
         readonly Queue<double> offsets = new Queue<double>(); // seconds, under eventsGate
         DateTime nextAlive;
+
+        /// <summary>Every message sent ("out") or received ("in"), for recorders.</summary>
+        internal event Action<string, JObject, DateTimeOffset> Tap;
+
+        void Tapped(string direction, JObject message, DateTimeOffset at)
+        {
+            try { Tap?.Invoke(direction, message, at); }
+            catch (Exception e) { Trace.TraceError($"{Name}: recorder failed: {e.Message}"); }
+        }
         readonly Timer watchdog;
         readonly object gate = new object();
         readonly object eventsGate = new object();
@@ -187,6 +196,7 @@ namespace ComRx
                 var body = Wire.Envelope(MessageKind.Request, operation, Name, payload);
                 body["id"] = id;
                 var request = new RawMessage(body);
+                Tapped("out", body, request.ReceivedAt);
                 lock (gate)
                 {
                     pending[id] = Observer.Create<RawMessage>(reply =>
@@ -237,6 +247,7 @@ namespace ComRx
             }
             var body = Wire.Envelope(MessageKind.Notification, channel, Name, payload);
             body["seq"] = n;
+            Tapped("out", body, DateTimeOffset.UtcNow);
             Send(body, null);
         }
 
@@ -309,6 +320,7 @@ namespace ComRx
             RawMessage reply;
             try { reply = new RawMessage(Wire.Parse(text)); }
             catch (JsonException) { return; }
+            if (reply.Name != "describe") Tapped("in", reply.Body, reply.ReceivedAt);
             var observer = reply.Id == null ? null : Take(reply.Id);
             observer?.OnNext(reply); // the request decides what an error reply means
         }
@@ -346,6 +358,7 @@ namespace ComRx
                     if (latest.TryGetValue(message.Name, out var last) && last.Seq == message.Seq && last.Source == message.Source) return;
                 }
                 CountGap(message);
+                Tapped("in", message.Body, message.ReceivedAt);
                 Emit(message);
             }
         }

@@ -1,0 +1,9 @@
+* text=auto
+
+# Specs and generated code keep LF on every platform: the generated code embeds the spec's exact text, which
+# recordings copy, and `comrx generate --check` compares byte for byte.
+*.yml text eol=lf
+*.Generated.cs text eol=lf
+examples/fip/fip.py text eol=lf
+examples/behavior/behavior.py text eol=lf
+tests/golden/** text eol=lf

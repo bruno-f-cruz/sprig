@@ -5,6 +5,7 @@ from .client import Client, ParamsError, RemoteError, Subscription, connect
 from .envelope import ErrorCode, ErrorInfo, ErrorReply, Event, Message, MessageKind, Notification, Reply, Request
 from .loader import load
 from .protocol import Channel, Direction, Empty, Protocol, ProtocolError, Rpc, channel, rpc
+from .recording import Recorder, Recording, open_recording
 from .server import RpcFault, Server
 from .spec import Spec, SpecError, load_spec
 from .types import Bytes
@@ -30,6 +31,8 @@ __all__ = [
     "ParamsError",
     "Protocol",
     "ProtocolError",
+    "Recorder",
+    "Recording",
     "RemoteError",
     "Reply",
     "Request",
@@ -43,5 +46,6 @@ __all__ = [
     "connect",
     "load",
     "load_spec",
+    "open_recording",
     "rpc",
 ]

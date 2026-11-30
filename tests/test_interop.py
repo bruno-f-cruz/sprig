@@ -10,13 +10,14 @@ import asyncio
 import json
 import time
 import typing as t
+from pathlib import Path
 
 import pytest
 import zmq
 import zmq.asyncio
 from conftest import FipHost, free_ports, start_host
 
-from comrx import Empty, ErrorCode, RemoteError, Request, Server, connect
+from comrx import Empty, ErrorCode, RemoteError, Request, Server, connect, open_recording
 from comrx.envelope import dump, utcnow
 from comrx.transports import ZmqServerTransport
 from examples.behavior.behavior import BehaviorProtocol, TaskState
@@ -176,6 +177,31 @@ async def test_client_reports_lost_when_the_server_dies(framework: str) -> None:
             assert event.source == fip.name and fip.alive is False
     finally:
         host.stop()
+
+
+async def test_a_bonsai_recording_reads_back_in_python(framework: str, tmp_path: Path) -> None:
+    """The Record operator writes the Python recorder's layout; open_recording reads it typed from its protocol.yml."""
+    rpc, events = free_ports()
+    host = start_host(framework, "serve", f"tcp://*:{rpc}", f"tcp://*:{events}", str(tmp_path))
+    try:
+        async with await connect(f"zmq://localhost:{rpc}", FipProtocol, name="py") as fip:
+            await fip.listen(FipProtocol.lifecycle).first(timeout=5)
+            await fip.invoke(FipProtocol.start, StartRequest(frame_rate_hz=20))
+            await fip.invoke(FipProtocol.start, StartRequest())  # AlreadyRunning
+            await fip.listen(FipProtocol.frames).first(timeout=5)
+            await fip.invoke(FipProtocol.stop, Empty())
+            await asyncio.sleep(0.3)
+    finally:
+        await asyncio.to_thread(host.stop)
+    rec = open_recording(tmp_path / "fip")
+    assert rec.session["recorder"].startswith("bonsai") and rec.session["side"] == "server"
+    assert (tmp_path / "fip" / "protocol.yml").read_text(encoding="utf-8") == FipProtocol.spec()._source_text
+    frames = list(rec.channel("frames"))
+    assert frames and all(isinstance(f.payload, rec.module.FrameStats) and f.payload.fps == 20 for f in frames)
+    assert any(e.payload.state == "started" for e in rec.channel("lifecycle"))
+    kinds = [(d, m.kind.value, m.name) for d, m in rec.rpc()]
+    assert ("in", "request", "start") in kinds and ("out", "reply", "start") in kinds
+    assert ("out", "error", "start") in kinds and ("out", "reply", "stop") in kinds
 
 
 # -- Bonsai client -> Python server ----------------------------------------------------------------------------
