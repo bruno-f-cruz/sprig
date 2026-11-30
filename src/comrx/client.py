@@ -12,11 +12,13 @@ Values are checked against the manifest's JSON Schema before sending.
 from __future__ import annotations
 
 import asyncio
+import collections
 import contextlib
 import logging
 import types
 import typing as t
 from collections import defaultdict
+from datetime import datetime
 from urllib.parse import urlparse
 
 import jsonschema
@@ -41,6 +43,7 @@ from .envelope import (
 __all__ = ["Client", "ParamsError", "RemoteError", "Subscription", "connect"]
 from .loader import load
 from .protocol import Channel, Direction, Protocol, Rpc
+from .server import ALIVE
 from .spec import Spec, load_spec
 from .transports.zmq import ZmqClientTransport
 
@@ -137,12 +140,14 @@ class _Monitor:
         self._last_beat = 0.0
         self.lost = False
         self._tasks: list[asyncio.Task[None]] = []
+        self._offsets: collections.deque[float] = collections.deque(maxlen=30)
 
     def start(self) -> None:
         self._tasks = [
             asyncio.create_task(self._watch_lifecycle()),
             asyncio.create_task(self._watch_heartbeat()),
             asyncio.create_task(self._watchdog()),
+            asyncio.create_task(self._keepalive()),
         ]
 
     async def stop(self) -> None:
@@ -189,9 +194,33 @@ class _Monitor:
             self.lost = False
             self._emit(event)
 
+    @property
+    def clock_offset(self) -> float | None:
+        """Local clock minus the server's, plus the shortest delivery delay seen, in seconds (None before a heartbeat)."""
+        return min(self._offsets) if self._offsets else None
+
+    def _period(self) -> float:
+        """The server's heartbeat period; a short poll until its lifecycle says it (or if it sends none)."""
+        server = self._server_latest
+        period = float(server["payload"]["heartbeat_period_s"]) if server else 0.0
+        return period if period > 0 else 0.25
+
+    async def _keepalive(self) -> None:
+        while True:
+            await asyncio.sleep(self._period())
+            if self._server_latest is None:
+                continue  # not connected yet
+            note = Notification[t.Any](name=ALIVE, source=self._client.name, payload={})
+            with contextlib.suppress(Exception):  # the server may be gone; the watchdog reports that
+                await asyncio.wait_for(self._client._transport.notify(dump(note)), self._period())
+
     async def _watch_heartbeat(self) -> None:
-        async for _ in self._client._transport.events("heartbeat"):
+        async for event in self._client._transport.events("heartbeat"):
             self._last_beat = self._now()
+            sent, received = event.get("timestamp"), event.get("received_at")
+            if sent and received:
+                delta = datetime.fromisoformat(received) - datetime.fromisoformat(sent)
+                self._offsets.append(delta.total_seconds())
             if self.lost and self._server_latest is not None:
                 self.lost = False
                 self._emit(self._server_latest)  # the same instance is back
@@ -295,6 +324,12 @@ class Client:
         return bool(self._monitor.latest["payload"]["state"] == "started")
 
     @property
+    def clock_offset(self) -> float | None:
+        """Estimated local clock minus the server's clock, in seconds, from heartbeat timestamps (it includes the
+        shortest delivery delay seen, so it is an upper bound). None before the first heartbeat."""
+        return self._monitor.clock_offset if self._monitor is not None else None
+
+    @property
     def lifecycle(self) -> Lifecycle | None:
         """The server's latest lifecycle, including ``lost`` reported by this client."""
         latest = self._monitor.latest if self._monitor is not None else None
@@ -324,8 +359,8 @@ class Client:
             return Reply[t.Any](
                 name=name, id=request.id, source=self.name, error=info, request=request, received_at=utcnow()
             )
-        received_at = utcnow()
         message = parse_message(raw)
+        received_at = message.received_at or utcnow()
         if isinstance(message, ErrorReply):
             info = message.payload
             model = errors.get(info.code) if info.code in spec.errors else None

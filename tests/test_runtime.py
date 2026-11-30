@@ -215,6 +215,35 @@ async def test_requests_older_than_the_timeout_expire(behavior: tuple[Server, st
     assert reply["kind"] == "error" and reply["payload"]["code"] == ErrorCode.EXPIRED
 
 
+async def test_received_at_and_clock_offset(behavior: tuple[Server, str]) -> None:
+    _, url = behavior
+    async with await connect(url, BehaviorProtocol) as client:
+        state = await client.listen(BehaviorProtocol.state).first(timeout=3)
+        assert state.received_at is not None and state.received_at >= state.timestamp
+        reply = await client.invoke(BehaviorProtocol.start, Empty())
+        assert reply.received_at is not None and reply.received_at >= reply.timestamp
+        await client.listen(BehaviorProtocol.heartbeat).first(timeout=3)
+        await asyncio.sleep(0.5)
+        offset = client.clock_offset
+        assert offset is not None and abs(offset) < 0.5, "same machine: the offset is about the delivery delay"
+
+
+async def test_server_knows_which_clients_are_alive() -> None:
+    rpc, events = free_ports()
+    server = Server(BehaviorProtocol, heartbeat_period=0.2)
+    Behavior(server)
+    await server.start(ZmqServerTransport(f"tcp://*:{rpc}", f"tcp://*:{events}"))
+    try:
+        async with await connect(f"zmq://localhost:{rpc}", BehaviorProtocol, name="watcher") as client:
+            await client.listen(BehaviorProtocol.lifecycle).first(timeout=3)
+            await asyncio.sleep(0.7)  # past 3 heartbeat periods: kept alive by _alive notifications
+            assert server.clients["watcher"].alive
+        await asyncio.sleep(0.8)
+        assert not server.clients["watcher"].alive, "gone after 3 silent heartbeat periods"
+    finally:
+        await server.stop()
+
+
 async def test_unhandled_operations_are_allowed() -> None:
     rpc, events = free_ports()
     server = Server(FipProtocol)

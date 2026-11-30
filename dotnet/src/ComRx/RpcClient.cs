@@ -41,6 +41,8 @@ namespace ComRx
         readonly Dictionary<string, long> seq = new Dictionary<string, long>();
         readonly Dictionary<string, long> lastSeq = new Dictionary<string, long>();
         readonly Dictionary<string, long> dropped = new Dictionary<string, long>();
+        readonly Queue<double> offsets = new Queue<double>(); // seconds, under eventsGate
+        DateTime nextAlive;
         readonly Timer watchdog;
         readonly object gate = new object();
         readonly object eventsGate = new object();
@@ -331,6 +333,8 @@ namespace ComRx
                 else if (message.Name == ManagedChannels.Heartbeat)
                 {
                     lastBeat = DateTime.UtcNow;
+                    offsets.Enqueue((message.ReceivedAt - message.Timestamp).TotalSeconds);
+                    while (offsets.Count > 30) offsets.Dequeue();
                     if (lost && serverLifecycle != null)
                     {
                         lost = false;
@@ -365,8 +369,33 @@ namespace ComRx
             events.OnNext(message);
         }
 
+        /// <summary>
+        /// Estimated local clock minus the server's, from heartbeat timestamps (it includes the shortest delivery delay
+        /// seen, so it is an upper bound). Null before the first heartbeat.
+        /// </summary>
+        public TimeSpan? ClockOffset
+        {
+            get { lock (eventsGate) return offsets.Count == 0 ? (TimeSpan?)null : TimeSpan.FromSeconds(offsets.Min()); }
+        }
+
+        /// <summary>Watchdog tick: tells the server this client is alive, once per server heartbeat period.</summary>
+        void KeepAlive()
+        {
+            double period;
+            lock (eventsGate)
+            {
+                if (serverLifecycle == null || IsDisposed) return;
+                period = (double?)((JObject)serverLifecycle.Payload)["heartbeat_period_s"] ?? 0;
+            }
+            if (period <= 0 || DateTime.UtcNow < nextAlive) return;
+            nextAlive = DateTime.UtcNow.AddSeconds(period);
+            try { Send(Wire.Envelope(MessageKind.Notification, ManagedChannels.Alive, Name, new JObject()), null); }
+            catch (Exception e) when (e is ObjectDisposedException || e is NetMQException) { } // stopping
+        }
+
         void CheckHeartbeat()
         {
+            KeepAlive();
             lock (eventsGate)
             {
                 if (lost || serverLifecycle == null || IsDisposed) return;

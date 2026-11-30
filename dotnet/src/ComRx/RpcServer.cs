@@ -50,6 +50,7 @@ namespace ComRx
         readonly SchemaValidator validator;
         readonly Dictionary<string, string> requestTypes = new Dictionary<string, string>();
         readonly Dictionary<string, string> payloadTypes = new Dictionary<string, string>();
+        readonly Dictionary<string, DateTimeOffset> lastSeen = new Dictionary<string, DateTimeOffset>();
         readonly object gate = new object();
         Heartbeat status = new Heartbeat();
         int disposed;
@@ -137,6 +138,20 @@ namespace ComRx
 
         /// <summary>Unique per server run; sent in every lifecycle message.</summary>
         public string Instance { get; }
+
+        /// <summary>
+        /// Clients heard from, and whether each is alive (heard within 3 heartbeat periods; clients send '_alive' when
+        /// idle). Internal state: nothing is published.
+        /// </summary>
+        public IReadOnlyList<ClientInfo> Clients
+        {
+            get
+            {
+                var now = DateTimeOffset.UtcNow;
+                var window = TimeSpan.FromTicks(HeartbeatPeriod.Ticks * 3);
+                lock (gate) return lastSeen.Select(p => new ClientInfo(p.Key, p.Value, window <= TimeSpan.Zero || now - p.Value <= window)).ToList();
+            }
+        }
 
         /// <summary>Every incoming request of a claimed operation, and every notification, untyped.</summary>
         public IObservable<IMessage> Messages => messages;
@@ -263,6 +278,8 @@ namespace ComRx
             }
             message.Server = this;
             message.Identity = identity;
+            if (!string.IsNullOrEmpty(message.Source)) lock (gate) lastSeen[message.Source] = message.ReceivedAt;
+            if (message.Kind == MessageKind.Notification && message.Name == ManagedChannels.Alive) return; // a sign of life, nothing more
 
             if (message.Kind == MessageKind.Notification)
             {

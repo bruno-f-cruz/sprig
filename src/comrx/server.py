@@ -7,6 +7,8 @@ import inspect
 import logging
 import typing as t
 from collections import defaultdict
+from dataclasses import dataclass
+from datetime import datetime
 
 from pydantic import BaseModel, ValidationError
 
@@ -53,6 +55,22 @@ class ServerTransport(t.Protocol):
     def endpoints(self) -> dict[str, str]: ...
 
 
+ALIVE = "_alive"
+"""The notification idle clients send every heartbeat period. Internal: never a channel, never shown to handlers."""
+
+MISSED_HEARTBEATS = 3
+"""Heartbeat periods of silence before a server marks a client gone (and a client marks a server lost)."""
+
+
+@dataclass(frozen=True)
+class ClientInfo:
+    """A client as the server last heard from it."""
+
+    name: str
+    last_seen: datetime
+    alive: bool
+
+
 class Server:
     """Serves a protocol. For protocols built on ``BaseProtocol`` it also, without user code: announces
     ``lifecycle`` started/stopping, re-sends the heartbeat status every ``heartbeat_period`` seconds, rejects
@@ -69,6 +87,7 @@ class Server:
         self.instance = new_id()
         self._status = Heartbeat()
         self._heartbeat_task: asyncio.Task[None] | None = None
+        self._last_seen: dict[str, datetime] = {}
         self._handlers: dict[str, Handler[t.Any, t.Any]] = {}
         self._seq: dict[str, int] = defaultdict(int)
         self._retained: dict[str, dict[str, t.Any]] = {}
@@ -148,6 +167,21 @@ class Server:
             await asyncio.sleep(self.heartbeat_period)
             await self._publish("heartbeat", self._status)
 
+    @property
+    def clients(self) -> dict[str, ClientInfo]:
+        """Clients heard from, by name, and whether each is alive (heard within 3 heartbeat periods). Internal state:
+        nothing is published."""
+        now = utcnow()
+        window = MISSED_HEARTBEATS * self.heartbeat_period
+        return {
+            name: ClientInfo(name, seen, window <= 0 or (now - seen).total_seconds() <= window)
+            for name, seen in self._last_seen.items()
+        }
+
+    def _seen(self, source: str) -> None:
+        if source:
+            self._last_seen[source] = utcnow()
+
     def stopped_error(self, id_: str, name: str) -> dict[str, t.Any]:
         """The error sent to a request still running when the server stops."""
         return self._error(id_, name, ErrorCode.SERVER_STOPPED, "the server stopped before answering")
@@ -162,6 +196,7 @@ class Server:
             return self._error(
                 str(fallback.get("id", "?")), str(fallback.get("name", "?")), ErrorCode.INVALID_PARAMS, str(e)
             )
+        self._seen(req.source)
         if not isinstance(req, Request):
             return self._error(
                 getattr(req, "id", "?"), req.name, ErrorCode.INVALID_PARAMS, f"expected a request, got {req.kind}"
@@ -260,6 +295,10 @@ class Server:
         return gen()
 
     async def on_notification(self, raw: t.Any) -> None:
+        if isinstance(raw, dict):
+            self._seen(str(raw.get("source", "")))
+            if raw.get("name") == ALIVE:
+                return  # a sign of life, nothing more
         try:
             note = parse_message(raw)
             if not isinstance(note, Notification):

@@ -219,6 +219,7 @@ async def test_bonsai_client_drives_a_python_server(framework: str) -> None:
         )
         await asyncio.to_thread(host.proc.wait, 30)
         out = "\n".join(host.lines)
+        assert "behavior" in server.clients, "the Bonsai client was seen (requests and _alive)"
     finally:
         await server.stop()
     assert "lifecycle lifecycle(Lifecycle { State = Started" in out

@@ -444,8 +444,7 @@ namespace Bonsai.ComRx
                     x.Reply,
                     x.Error == null ? x.Reply.PayloadAs<TReply>() : default(TReply),
                     new Message<TRequest>(x.Request, request),
-                    x.Error,
-                    x.ReceivedAt)));
+                    x.Error)));
         }
     }
 

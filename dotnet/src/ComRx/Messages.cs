@@ -29,6 +29,9 @@ namespace ComRx
         /// <summary>Who sent it: a server or client name.</summary>
         string Source { get; }
 
+        /// <summary>The receiver's clock when it arrived (for messages this process made, when they were made).</summary>
+        DateTimeOffset ReceivedAt { get; }
+
         object Payload { get; }
     }
 
@@ -52,6 +55,7 @@ namespace ComRx
             Id = (string)body["id"];
             Seq = (long?)body["seq"] ?? 0;
             Payload = body["payload"] ?? new JObject();
+            ReceivedAt = DateTimeOffset.UtcNow;
         }
 
         public MessageKind Kind { get; }
@@ -67,6 +71,7 @@ namespace ComRx
 
         public JToken Payload { get; }
         object IMessage.Payload => Payload;
+        public DateTimeOffset ReceivedAt { get; }
 
         internal RpcServer Server { get; set; }
         internal byte[] Identity { get; set; }
@@ -97,6 +102,7 @@ namespace ComRx
         public string Name => Raw.Name;
         public DateTimeOffset Timestamp => Raw.Timestamp;
         public string Source => Raw.Source;
+        public DateTimeOffset ReceivedAt => Raw.ReceivedAt;
         public T Payload { get; }
         object IMessage.Payload => Payload;
 
@@ -191,12 +197,11 @@ namespace ComRx
     /// </summary>
     public sealed class Reply<T> : Message<T>
     {
-        internal Reply(RawMessage raw, T payload, IMessage request, ErrorInfo error, DateTimeOffset receivedAt)
+        internal Reply(RawMessage raw, T payload, IMessage request, ErrorInfo error)
             : base(raw, payload)
         {
             Request = request;
             Error = error;
-            ReceivedAt = receivedAt;
         }
 
         /// <summary>The request this answers, as it was sent (id, timestamp, payload).</summary>
@@ -206,9 +211,6 @@ namespace ComRx
         public ErrorInfo Error { get; }
 
         public bool Ok => Error == null;
-
-        /// <summary>The local clock when the reply (or the timeout) arrived.</summary>
-        public DateTimeOffset ReceivedAt { get; }
 
         /// <summary>The payload, or throws <see cref="RpcException"/> if this is an error reply.</summary>
         public T RaiseFromError()
@@ -274,6 +276,25 @@ namespace ComRx
     {
         public const string Heartbeat = "heartbeat";
         public const string Lifecycle = "lifecycle";
+        /// <summary>The notification idle clients send every heartbeat period. Internal: never a channel.</summary>
+        public const string Alive = "_alive";
+    }
+
+    /// <summary>A client as a server last heard from it.</summary>
+    public sealed class ClientInfo
+    {
+        public ClientInfo(string name, DateTimeOffset lastSeen, bool alive)
+        {
+            Name = name;
+            LastSeen = lastSeen;
+            Alive = alive;
+        }
+
+        public string Name { get; }
+        public DateTimeOffset LastSeen { get; }
+        public bool Alive { get; }
+
+        public override string ToString() => $"{Name} ({(Alive ? "alive" : "gone")}, last seen {LastSeen:O})";
     }
 
     public enum HeartbeatCode

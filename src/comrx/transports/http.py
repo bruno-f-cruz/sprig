@@ -22,7 +22,7 @@ import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from ..envelope import ErrorCode, Notification, Reply, dump, new_id
+from ..envelope import ErrorCode, Notification, Reply, dump, new_id, stamp
 from ..envelope import Request as RequestMessage
 
 if t.TYPE_CHECKING:
@@ -71,7 +71,7 @@ class HttpServerTransport:
                 source=request.headers.get("x-comrx-source", "http"),
                 payload=json.loads(body or b"{}"),
             )
-            task = asyncio.create_task(server.dispatch(dump(message)))
+            task = asyncio.create_task(server.dispatch(stamp(dump(message))))
             self._inflight.add(task)
             try:
                 reply = await task
@@ -109,7 +109,7 @@ class HttpServerTransport:
                 source=request.headers.get("x-comrx-source", "http"),
                 payload=await request.json(),
             )
-            await server.on_notification(dump(message))
+            await server.on_notification(stamp(dump(message)))
 
         return app
 
@@ -163,7 +163,7 @@ class HttpClientTransport:
             headers={"x-comrx-id": envelope["id"], "x-comrx-source": envelope["source"]},
             timeout=timeout,
         )
-        return t.cast(dict[str, t.Any], r.json())
+        return stamp(t.cast(dict[str, t.Any], r.json()))
 
     async def notify(self, envelope: dict[str, t.Any]) -> None:
         r = await self._http.post(
@@ -177,4 +177,4 @@ class HttpClientTransport:
         async with self._http.stream("GET", f"/events/{channel}") as r:
             async for line in r.aiter_lines():
                 if line.startswith("data: "):
-                    yield json.loads(line[6:])
+                    yield stamp(json.loads(line[6:]))

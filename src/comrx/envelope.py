@@ -51,6 +51,8 @@ class Message(BaseModel, t.Generic[P]):
     timestamp: datetime = Field(default_factory=utcnow)
     source: str = ""
     payload: P
+    received_at: datetime | None = Field(default=None, exclude=True)
+    """The receiver's clock when the message arrived (set by the transport; never sent)."""
 
 
 class Request(Message[P]):
@@ -83,7 +85,7 @@ class RemoteError(Exception):
 class Reply(Message[P]):
     """A reply. On the client, an error reply or a timeout is a Reply too, with ``error`` set and no payload.
 
-    ``request``, ``error``, ``received_at`` and ``declared`` are filled in by the client and never sent.
+    ``request``, ``error`` and ``declared`` are filled in by the client and never sent.
     """
 
     kind: t.Literal[MessageKind.REPLY] = MessageKind.REPLY
@@ -91,7 +93,6 @@ class Reply(Message[P]):
     payload: P | None = None  # type: ignore[assignment]  # None exactly when error is set
     error: ErrorInfo | None = Field(default=None, exclude=True)
     request: Request[t.Any] | None = Field(default=None, exclude=True, repr=False)
-    received_at: datetime | None = Field(default=None, exclude=True)
     declared: BaseModel | None = Field(default=None, exclude=True, repr=False)
 
     @property
@@ -134,6 +135,12 @@ _any = TypeAdapter(AnyMessage)
 def parse_message(raw: t.Any) -> Message[t.Any]:
     """Parse any wire message into its kind's class. Payloads stay as plain JSON values."""
     return t.cast(Message[t.Any], _any.validate_python(raw))
+
+
+def stamp(raw: dict[str, t.Any]) -> dict[str, t.Any]:
+    """Mark a received wire message with the local receive time (``Message.received_at``)."""
+    raw["received_at"] = utcnow().isoformat()
+    return raw
 
 
 def dump(message: Message[t.Any]) -> dict[str, t.Any]:

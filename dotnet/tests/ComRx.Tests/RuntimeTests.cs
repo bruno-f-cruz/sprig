@@ -130,6 +130,39 @@ namespace ComRx.Tests
         }
 
         [TestMethod]
+        public void ServerKnowsWhichClientsAreAlive()
+        {
+            var (server, client) = Pair(heartbeatSeconds: 0.2);
+            using (server)
+            {
+                using (client)
+                {
+                    client.Events(ManagedChannels.Lifecycle).Take(1).Timeout(TimeSpan.FromSeconds(5)).Wait();
+                    Thread.Sleep(900); // past 3 heartbeat periods: kept alive by '_alive'
+                    var seen = server.Clients.Single(c => c.Name == "tests");
+                    Assert.IsTrue(seen.Alive, seen.ToString());
+                }
+                Thread.Sleep(900);
+                Assert.IsFalse(server.Clients.Single(c => c.Name == "tests").Alive, "gone after 3 silent periods");
+            }
+        }
+
+        [TestMethod]
+        public void ReceivedAtAndClockOffset()
+        {
+            var (server, client) = Pair(heartbeatSeconds: 0.1);
+            using (server)
+            using (client)
+            {
+                var beat = client.Events(ManagedChannels.Heartbeat).Take(1).Timeout(TimeSpan.FromSeconds(5)).Wait();
+                Assert.IsTrue(beat.ReceivedAt >= beat.Timestamp.AddMilliseconds(-50), $"{beat.ReceivedAt:O} vs {beat.Timestamp:O}");
+                Thread.Sleep(500);
+                Assert.IsNotNull(client.ClockOffset);
+                Assert.IsTrue(Math.Abs(client.ClockOffset.Value.TotalSeconds) < 0.5, client.ClockOffset.ToString());
+            }
+        }
+
+        [TestMethod]
         public void LifecycleCannotBePublishedByUsers()
         {
             var (server, client) = Pair();
