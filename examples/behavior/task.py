@@ -1,4 +1,10 @@
-"""The example behavior server's task: a pretend dynamic-foraging task. Used by the demos and the tests."""
+"""The example behavior server: a pretend dynamic-foraging task. Used by the tests and by
+examples/bonsai/behavior_client.bonsai:
+
+    uv run python -m examples.behavior.task
+
+then start the workflow in Bonsai. Ctrl+C stops the server.
+"""
 
 from __future__ import annotations
 
@@ -6,8 +12,10 @@ import asyncio
 import contextlib
 import itertools
 import random
+import sys
 
 from comrx import Empty, Heartbeat, Request, RpcFault, Server
+from comrx.transports import ZmqServerTransport
 
 from .behavior import BehaviorProtocol, Choice, StartTaskReply, StopTaskReply, TaskNotRunning, TaskState, TrialOutcome
 
@@ -61,3 +69,22 @@ class BehaviorTask:
             with contextlib.suppress(asyncio.CancelledError):
                 await self._task
         await self.server.publish(BehaviorProtocol.state, TaskState(running=False))
+
+
+async def main() -> None:
+    server = Server(BehaviorProtocol)
+    BehaviorTask(server)
+    await server.start(ZmqServerTransport())  # ports from the spec: 7555, 7556
+    await server.publish(BehaviorProtocol.state, TaskState(running=False))
+    print("behavior server on zmq://localhost:7555; Ctrl+C to stop", flush=True)
+    try:
+        await asyncio.Event().wait()
+    finally:
+        await server.stop()
+
+
+if __name__ == "__main__":
+    if sys.platform == "win32":
+        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())  # pyzmq asyncio needs a selector loop
+    with contextlib.suppress(KeyboardInterrupt):
+        asyncio.run(main())

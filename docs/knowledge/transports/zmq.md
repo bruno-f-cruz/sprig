@@ -16,6 +16,6 @@ timestamp: 2026-11-30T00:00:00Z
 
 ## Windows
 
-pyzmq's asyncio needs the selector event loop (`scripts/servers.py`, `tests/conftest.py`). That loop cannot spawn subprocesses, so the interop host is started with Popen and a reader thread.
+pyzmq's asyncio needs the selector event loop (`examples/behavior/task.py`, `tests/conftest.py`). That loop cannot spawn subprocesses, so the interop host is started with Popen and a reader thread.
 
 C# counterpart: [runtime](../codegen/csharp-runtime.md) over NetMQ.

@@ -130,7 +130,8 @@ SubscribeSubject (Fip) -> Record (Path = D:\sessions)
 | `dotnet/tests/` | MSTest suite; `ComRx.Interop`, the host the Python interop tests drive |
 | `examples/` | FIP and behavior specs, generated modules, `examples/bonsai/` workflows and `Extensions` |
 | `tests/` | pytest: spec, golden files, runtime, recording, Python <-> Bonsai |
-| `scripts/` | demos, `regenerate.ps1`, `demo.ps1` |
+| `scripts/` | `demo.ps1` (Bonsai FIP server + keyboard client), `regenerate.ps1` |
+| `spec.md` | the protocol specification |
 | `.bonsai/` | Bonsai 2.9.1 environment for the examples |
 | `docs/knowledge/` | architecture notes |
 

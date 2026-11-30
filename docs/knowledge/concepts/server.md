@@ -16,6 +16,6 @@ timestamp: 2026-11-30T00:00:00Z
 - **start(*transports)** / **stop()**: announce `lifecycle` started/stopping; stop answers running requests with `server_stopped`.
 - **clients**: `{name: ClientInfo(name, last_seen, alive)}`, alive = heard within 3 heartbeat periods. Internal: not published.
 
-Transports default to the spec's ports: `ZmqServerTransport()`, `HttpServerTransport()` ([ZeroMQ](../transports/zmq.md), [HTTP](../transports/http.md)); one Server can sit behind both. Example: `examples/behavior/task.py`, `scripts/servers.py`.
+Transports default to the spec's ports: `ZmqServerTransport()`, `HttpServerTransport()` ([ZeroMQ](../transports/zmq.md), [HTTP](../transports/http.md)); one Server can sit behind both. Example: `examples/behavior/task.py`.
 
 C# equivalent: [runtime](../codegen/csharp-runtime.md).

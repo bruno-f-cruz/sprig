@@ -24,4 +24,4 @@ Laid out like Aind.Behavior.VrForaging: workflows next to `Extensions` and `Exte
 
 Both `.bonsai` files are written by `ComRx.Interop export` from the graphs the tests run.
 
-`scripts/demo_bridge.py` runs FIP and behavior for a session, reimplementing the heartbeat plus "Start"/"End" bridge in Aind.Experiment.DynamicForaging `apps/zeromq_app.py`. See [build and run](build-and-run.md).
+`python -m examples.behavior.task` serves the behavior protocol for `behavior_client.bonsai`. See [build and run](build-and-run.md).

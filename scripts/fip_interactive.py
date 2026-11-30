@@ -10,11 +10,13 @@ import sys
 import threading
 import typing as t
 
-import servers  # noqa: F401  (selector event loop on Windows)
 from pydantic import ValidationError
 
 from comrx import Client, Empty, Reply, connect
 from examples.fip.fip import FipProtocol, LedPower, MeasureRequest, StartRequest
+
+if sys.platform == "win32":
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())  # pyzmq asyncio needs a selector loop
 
 URL = "zmq://localhost:6555"
 MENU = """
