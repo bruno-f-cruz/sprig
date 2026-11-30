@@ -68,7 +68,7 @@ namespace ComRx
 
         public string Name { get; }
 
-        /// <summary>How long a request may wait for its reply before the caller gets a timeout error.</summary>
+        /// <summary>How long a request may wait for its reply before the caller gets a timeout error. Zero or less waits forever.</summary>
         public TimeSpan Timeout { get; }
 
         /// <summary>Every incoming request and notification, untyped. <c>Parse</c> and <c>Reply</c> type them.</summary>
@@ -194,7 +194,7 @@ namespace ComRx
                 {
                     var key = Key(identity, message.Id);
                     pending[key] = new Timer(_ => Fail(message, ErrorCode.Timeout, $"no reply within {Timeout.TotalSeconds:0.###} s", null),
-                                             null, Timeout, System.Threading.Timeout.InfiniteTimeSpan);
+                                             null, Timeout > TimeSpan.Zero ? Timeout : System.Threading.Timeout.InfiniteTimeSpan, System.Threading.Timeout.InfiniteTimeSpan);
                 }
             }
             if (refusal != null)

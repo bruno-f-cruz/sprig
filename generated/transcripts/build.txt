@@ -1,8 +1,8 @@
-FipProtocol       manifest   generated/fip/protocol.yml                             148 lines
-FipProtocol       schema     generated/fip/FipProtocol.Types.json                   119 lines
-FipProtocol       types      generated/fip/FipProtocol.Types.Generated.cs           680 lines
-FipProtocol       operators  generated/fip/FipProtocol.Operators.Generated.cs       163 lines
-BehaviorProtocol  manifest   generated/behavior/protocol.yml                        114 lines
-BehaviorProtocol  schema     generated/behavior/BehaviorProtocol.Types.json          81 lines
-BehaviorProtocol  types      generated/behavior/BehaviorProtocol.Types.Generated.cs   487 lines
-BehaviorProtocol  operators  generated/behavior/BehaviorProtocol.Operators.Generated.cs   160 lines
+FipProtocol       manifest   generated/fip/protocol.yml                                         148 lines
+FipProtocol       schema     generated/fip/FipProtocol.Types.json                               119 lines
+FipProtocol       types      examples/bonsai/Extensions/FipProtocol.Types.Generated.cs          680 lines
+FipProtocol       operators  examples/bonsai/Extensions/FipProtocol.Operators.Generated.cs      201 lines
+BehaviorProtocol  manifest   generated/behavior/protocol.yml                                    114 lines
+BehaviorProtocol  schema     generated/behavior/BehaviorProtocol.Types.json                      81 lines
+BehaviorProtocol  types      examples/bonsai/Extensions/BehaviorProtocol.Types.Generated.cs     487 lines
+BehaviorProtocol  operators  examples/bonsai/Extensions/BehaviorProtocol.Operators.Generated.cs   198 lines

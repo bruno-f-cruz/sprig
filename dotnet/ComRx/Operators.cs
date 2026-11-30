@@ -122,7 +122,57 @@ namespace ComRx
         static readonly MethodInfo ReturnMethod = typeof(Observable).GetMethods()
             .First(m => m.Name == nameof(Observable.Return) && m.GetParameters().Length == 1);
 
-        protected ReplyBuilder() : base(new ExpressionBuilderGraph()) { }
+        static readonly List<WeakReference<ReplyBuilder>> Live = new List<WeakReference<ReplyBuilder>>();
+
+        protected ReplyBuilder() : base(new ExpressionBuilderGraph())
+        {
+            Register(this);
+        }
+
+        /// <summary>
+        /// Used by Bonsai when it clones the workflow to run it. Bonsai's clone keeps only Name and Description,
+        /// so the settings are copied from the original Reply, found through the inner operators both share.
+        /// </summary>
+        protected ReplyBuilder(ExpressionBuilderGraph workflow) : base(workflow)
+        {
+            var original = FindOriginal(workflow);
+            if (original != null)
+            {
+                Server = original.Server;
+                MaxConcurrency = original.MaxConcurrency;
+                RaiseErrors = original.RaiseErrors;
+                CopySelection(original);
+            }
+            Register(this);
+        }
+
+        /// <summary>Copies the generated selection property (e.g. Operation) from <paramref name="original"/>.</summary>
+        protected abstract void CopySelection(ReplyBuilder original);
+
+        static void Register(ReplyBuilder builder)
+        {
+            lock (Live)
+            {
+                Live.RemoveAll(w => !w.TryGetTarget(out _));
+                Live.Add(new WeakReference<ReplyBuilder>(builder));
+            }
+        }
+
+        static ReplyBuilder FindOriginal(ExpressionBuilderGraph workflow)
+        {
+            var inner = new HashSet<ExpressionBuilder>(workflow.Select(n => Unwrap(n.Value)));
+            if (inner.Count == 0) return null;
+            lock (Live)
+            {
+                foreach (var weak in Live)
+                {
+                    if (weak.TryGetTarget(out var candidate) && candidate.Workflow != workflow &&
+                        candidate.Workflow.Any(n => inner.Contains(Unwrap(n.Value))))
+                        return candidate;
+                }
+            }
+            return null;
+        }
 
         public override Bonsai.Range<int> ArgumentRange => Bonsai.Range.Create(1, 1);
 

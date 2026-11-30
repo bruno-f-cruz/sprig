@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WorkflowBuilder Version="2.9.1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:p1="clr-namespace:Examples.DynamicForaging;assembly=Extensions" xmlns:p2="clr-namespace:Examples.Rig;assembly=Extensions" xmlns:rx="clr-namespace:Bonsai.Reactive;assembly=Bonsai.Core" xmlns="https://bonsai-rx.org/2018/workflow">
+  <Workflow>
+    <Nodes>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="p1:CreateBehaviorProtocolClient">
+          <p1:Name>dynamic-foraging</p1:Name>
+          <p1:RpcAddress>tcp://localhost:7555</p1:RpcAddress>
+          <p1:EventsAddress>tcp://localhost:7556</p1:EventsAddress>
+          <p1:Timeout>PT10S</p1:Timeout>
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="p1:Parse">
+        <p1:Type>Trial</p1:Type>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="p2:Print">
+          <p2:Label>trial</p2:Label>
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="p1:Parse">
+        <p1:Type>State</p1:Type>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="p2:Print">
+          <p2:Label>state</p2:Label>
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="rx:Timer">
+          <rx:DueTime>PT0.3S</rx:DueTime>
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="p2:MakeEmpty" />
+      </Expression>
+      <Expression xsi:type="p1:Request">
+        <p1:Client>dynamic-foraging</p1:Client>
+        <p1:Operation>Start</p1:Operation>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="p2:Print">
+          <p2:Label>start -&gt;</p2:Label>
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="rx:Timer">
+          <rx:DueTime>PT1.6S</rx:DueTime>
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="p2:MakeEmpty" />
+      </Expression>
+      <Expression xsi:type="p1:Request">
+        <p1:Client>dynamic-foraging</p1:Client>
+        <p1:Operation>Stop</p1:Operation>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="p2:Print">
+          <p2:Label>stop -&gt;</p2:Label>
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="rx:Timer">
+          <rx:DueTime>PT2S</rx:DueTime>
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="p2:MakeEmpty" />
+      </Expression>
+      <Expression xsi:type="p1:Request">
+        <p1:Client>dynamic-foraging</p1:Client>
+        <p1:Operation>Stop</p1:Operation>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="p2:Print">
+          <p2:Label>stop -&gt;</p2:Label>
+        </Combinator>
+      </Expression>
+    </Nodes>
+    <Edges>
+      <Edge From="0" To="1" Label="Source1" />
+      <Edge From="0" To="3" Label="Source1" />
+      <Edge From="1" To="2" Label="Source1" />
+      <Edge From="3" To="4" Label="Source1" />
+      <Edge From="5" To="6" Label="Source1" />
+      <Edge From="6" To="7" Label="Source1" />
+      <Edge From="7" To="8" Label="Source1" />
+      <Edge From="9" To="10" Label="Source1" />
+      <Edge From="10" To="11" Label="Source1" />
+      <Edge From="11" To="12" Label="Source1" />
+      <Edge From="13" To="14" Label="Source1" />
+      <Edge From="14" To="15" Label="Source1" />
+      <Edge From="15" To="16" Label="Source1" />
+    </Edges>
+  </Workflow>
+</WorkflowBuilder>

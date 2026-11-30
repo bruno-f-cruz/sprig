@@ -2,7 +2,11 @@
   <PropertyGroup>
     <TargetFrameworks>net472;net8.0</TargetFrameworks>
     <LangVersion>latest</LangVersion>
+    <PackageId>ComRx</PackageId>
+    <Version>0.1.0</Version>
     <Description>Runtime for generated RPC/pub-sub Bonsai operators (NetMQ binding).</Description>
+    <PackageTags>Bonsai Rx RPC ZeroMQ</PackageTags>
+    <PackageOutputPath>$(MSBuildThisFileDirectory)..\artifacts</PackageOutputPath>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Bonsai.Core" Version="2.9.1" />

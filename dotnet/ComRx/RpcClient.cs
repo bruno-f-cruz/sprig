@@ -80,7 +80,7 @@ namespace ComRx
                 var timer = new Timer(_ =>
                 {
                     if (Take(id) != null) observer.OnError(new RpcException(operation, ErrorCode.Timeout, $"no reply within {Timeout.TotalSeconds:0.###} s", null));
-                }, null, Timeout, System.Threading.Timeout.InfiniteTimeSpan);
+                }, null, Timeout > TimeSpan.Zero ? Timeout : System.Threading.Timeout.InfiniteTimeSpan, System.Threading.Timeout.InfiniteTimeSpan);
                 return Disposable.Create(() => { timer.Dispose(); Take(id); });
             });
         }

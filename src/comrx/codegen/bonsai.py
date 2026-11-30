@@ -42,6 +42,7 @@ def generated_models(protocol: type[Protocol]) -> list[type[BaseModel]]:
 
 
 def generate_operators(protocol: type[Protocol], namespace: str) -> str:
+    """C# 5 source: Bonsai compiles its Extensions folder with a C# 5 compiler."""
     manifest = build_manifest(protocol)
     name = manifest.protocol
     cls = protocol.__name__
@@ -135,12 +136,29 @@ def generate_operators(protocol: type[Protocol], namespace: str) -> str:
         w("    {")
         w("        IObservable<IMessage> shared;")
         w("")
+        w(f"        public Create{cls}{side}()")
+        w("        {")
+        w(f'            Name = "{name}";')
+        w(f'            RpcAddress = "tcp://{addr_host}:5555";')
+        w(f'            EventsAddress = "tcp://{addr_host}:5556";')
+        w("            Timeout = TimeSpan.FromSeconds(10);")
+        w("        }")
+        w("")
         w('        [Description("Name the other operators use to find this connection.")]')
-        w(f'        public string Name {{ get; set; }} = "{name}";')
-        w(f'        public string RpcAddress {{ get; set; }} = "tcp://{addr_host}:5555";')
-        w(f'        public string EventsAddress {{ get; set; }} = "tcp://{addr_host}:5556";')
-        w('        [Description("How long a request may wait for its reply.")]')
-        w("        public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(10);")
+        w("        public string Name { get; set; }")
+        w("        public string RpcAddress { get; set; }")
+        w("        public string EventsAddress { get; set; }")
+        w('        [Description("How long a request may wait for its reply. Zero waits forever.")]')
+        w("        [System.Xml.Serialization.XmlIgnore]")
+        w("        public TimeSpan Timeout { get; set; }")
+        w("")
+        w("        [Browsable(false)]")
+        w('        [System.Xml.Serialization.XmlElement("Timeout")]')
+        w("        public string TimeoutXml")
+        w("        {")
+        w("            get { return System.Xml.XmlConvert.ToString(Timeout); }")
+        w("            set { Timeout = System.Xml.XmlConvert.ToTimeSpan(value); }")
+        w("        }")
         w("")
         w("        public override IObservable<IMessage> Generate()")
         w("        {")
@@ -161,14 +179,19 @@ def generate_operators(protocol: type[Protocol], namespace: str) -> str:
         if conn:
             w(f'        public {class_name}() {{ {conn} = "{name}"; }}')
             w("")
+        if base == "ReplyBuilder":
+            w(f"        public {class_name}(Bonsai.Expressions.ExpressionBuilderGraph workflow) : base(workflow) {{ }}")
+            w("")
+            w(f"        protected override void CopySelection(ReplyBuilder original) {{ {prop} = (({class_name})original).{prop}; }}")
+            w("")
         w(f'        [Description("{prop_doc}")]')
         w(f"        public {enum_type} {prop} {{ get; set; }}")
         w("")
-        w(f"        protected override ProtocolInfo Protocol => {cls}Info.Instance;")
+        w(f"        protected override ProtocolInfo Protocol {{ get {{ return {cls}Info.Instance; }} }}")
         if unspecified:
-            w(f"        protected override string Selected => {prop} == {enum_type}.Unspecified ? null : {prop}.ToString();")
+            w(f"        protected override string Selected {{ get {{ return {prop} == {enum_type}.Unspecified ? null : {prop}.ToString(); }} }}")
         else:
-            w(f"        protected override string Selected => {prop}.ToString();")
+            w(f"        protected override string Selected {{ get {{ return {prop}.ToString(); }} }}")
         w("    }")
         w("")
 
@@ -184,15 +207,20 @@ def generate_operators(protocol: type[Protocol], namespace: str) -> str:
     return "\n".join(out) + "\n"
 
 
-def generate(protocol: type[Protocol], out_dir: Path, namespace: str, sgen: bool = True) -> dict[str, Path]:
-    """Write ``protocol.yml``, the sgen schema, the sgen types and the operators."""
+def generate(
+    protocol: type[Protocol], out_dir: Path, namespace: str, cs_dir: Path | None = None, sgen: bool = True
+) -> dict[str, Path]:
+    """Write ``protocol.yml`` and the sgen schema to ``out_dir``, and the C# files to ``cs_dir``
+    (a Bonsai ``Extensions`` folder; defaults to ``out_dir``)."""
+    cs_dir = cs_dir or out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
+    cs_dir.mkdir(parents=True, exist_ok=True)
     stem = protocol.__name__
     paths = {
         "manifest": out_dir / "protocol.yml",
         "schema": out_dir / f"{stem}.Types.json",
-        "types": out_dir / f"{stem}.Types.Generated.cs",
-        "operators": out_dir / f"{stem}.Operators.Generated.cs",
+        "types": cs_dir / f"{stem}.Types.Generated.cs",
+        "operators": cs_dir / f"{stem}.Operators.Generated.cs",
     }
     paths["manifest"].write_text(build_manifest(protocol).to_yaml(), encoding="utf-8")
 

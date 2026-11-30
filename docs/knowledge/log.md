@@ -7,6 +7,7 @@
 * **Base protocol**: heartbeat only (code + message), shipped once in the C# runtime ([base](concepts/base-protocol.md)).
 * **Bytes**: `comrx.Bytes` for binary fields ([protocol](concepts/protocol.md)).
 * **Host**: `BonsaiHost` replaces `FipServer` ([runtime](codegen/csharp-runtime.md)).
+* **Bonsai example**: `.bonsai/` environment and `examples/bonsai/` workflows with `Extensions`; ComRx packed as a NuGet package; generated code is C# 5 ([examples](workflows/examples.md), [build and run](workflows/build-and-run.md)).
 
 ## 2026-11-29
 * **Initialization**: Created the bundle covering protocol, wire format, transports, codegen, and workflows.

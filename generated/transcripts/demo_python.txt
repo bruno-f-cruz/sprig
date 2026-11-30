@@ -1,38 +1,38 @@
-  0.14s --- dynamic client, zmq://localhost:7555
-  0.15s describe -> dynamic-foraging 0.2.0; operations=['start', 'stop']; channels=['heartbeat', 'state', 'trial']
-  0.15s client.call.start.__doc__ = 'Empty -> StartTaskReply'
-  0.15s heartbeat (retained, arrives on subscribe) -> Record(code=0, message='')
-  0.16s call.start() -> Record(session_id='df-1')
-  0.46s   trial -> Record(trial=1, choice='right', rewarded=True)
-  0.77s   trial -> Record(trial=2, choice='left', rewarded=True)
-  1.07s   trial -> Record(trial=3, choice='right', rewarded=True)
-  1.07s call.stop() -> Record(trials=3, rewards=3)
-  1.07s call.stop() again -> RemoteError code='TaskNotRunning' message='the task is not running'
-  1.07s client.call.reset -> AttributeError: no operation 'reset'
-  1.07s --- dynamic client, http://127.0.0.1:8090
-  1.24s describe -> dynamic-foraging 0.2.0; operations=['start', 'stop']; channels=['heartbeat', 'state', 'trial']
-  1.24s client.call.start.__doc__ = 'Empty -> StartTaskReply'
-  1.24s heartbeat (retained, arrives on subscribe) -> Record(code=0, message='')
-  1.25s call.start() -> Record(session_id='df-2')
-  1.55s   trial -> Record(trial=1, choice='right', rewarded=True)
-  1.85s   trial -> Record(trial=2, choice='left', rewarded=True)
-  2.17s   trial -> Record(trial=3, choice='right', rewarded=True)
-  2.18s call.stop() -> Record(trials=3, rewards=3)
-  2.18s call.stop() again -> RemoteError code='TaskNotRunning' message='the task is not running'
-  2.18s client.call.reset -> AttributeError: no operation 'reset'
-  2.18s --- typed client, zmq://localhost:7555
-  2.19s listen(state) first -> Event[TaskState](kind=<MessageKind.EVENT: 'event'>, name='state', timestamp=datetime.datetime(2026, 11, 30, 1, 53, 57, 432799, tzinfo=TzInfo(0)), source='dynamic-foraging', payload=TaskState(running=False), seq=5)
-  2.20s invoke(start) -> kind=reply name=start id=94612783a498 source=dynamic-foraging
-  2.20s                  timestamp=2026-11-30T01:53:57.452622+00:00 payload=StartTaskReply(session_id='df-3')
-  2.50s   event seq=7 source=dynamic-foraging payload=TrialOutcome(trial=1, choice='right', rewarded=True)
-  2.80s   event seq=8 source=dynamic-foraging payload=TrialOutcome(trial=2, choice='left', rewarded=True)
-  2.81s invoke(stop) -> StopTaskReply(trials=2, rewards=2)
-  2.81s invoke(stop) again -> e.error=TaskNotRunning() isinstance(TaskNotRunning)=True
-  2.81s --- typed client, http://127.0.0.1:8090
-  2.84s listen(state) first -> Event[TaskState](kind=<MessageKind.EVENT: 'event'>, name='state', timestamp=datetime.datetime(2026, 11, 30, 1, 53, 58, 63223, tzinfo=TzInfo(0)), source='dynamic-foraging', payload=TaskState(running=False), seq=7)
-  2.84s invoke(start) -> kind=reply name=start id=63f86fe3bca8 source=dynamic-foraging
-  2.84s                  timestamp=2026-11-30T01:53:58.100020+00:00 payload=StartTaskReply(session_id='df-4')
-  3.15s   event seq=9 source=dynamic-foraging payload=TrialOutcome(trial=1, choice='right', rewarded=True)
-  3.45s   event seq=10 source=dynamic-foraging payload=TrialOutcome(trial=2, choice='left', rewarded=True)
-  3.46s invoke(stop) -> StopTaskReply(trials=2, rewards=2)
-  3.46s invoke(stop) again -> e.error=TaskNotRunning() isinstance(TaskNotRunning)=True
+  0.17s --- dynamic client, zmq://localhost:7555
+  0.19s describe -> dynamic-foraging 0.2.0; operations=['start', 'stop']; channels=['heartbeat', 'state', 'trial']
+  0.19s client.call.start.__doc__ = 'Empty -> StartTaskReply'
+  0.19s heartbeat (retained, arrives on subscribe) -> Record(code=0, message='')
+  0.19s call.start() -> Record(session_id='df-1')
+  0.51s   trial -> Record(trial=1, choice='right', rewarded=True)
+  0.81s   trial -> Record(trial=2, choice='left', rewarded=True)
+  1.12s   trial -> Record(trial=3, choice='right', rewarded=True)
+  1.12s call.stop() -> Record(trials=3, rewards=3)
+  1.12s call.stop() again -> RemoteError code='TaskNotRunning' message='the task is not running'
+  1.12s client.call.reset -> AttributeError: no operation 'reset'
+  1.12s --- dynamic client, http://127.0.0.1:8090
+  1.32s describe -> dynamic-foraging 0.2.0; operations=['start', 'stop']; channels=['heartbeat', 'state', 'trial']
+  1.32s client.call.start.__doc__ = 'Empty -> StartTaskReply'
+  1.32s heartbeat (retained, arrives on subscribe) -> Record(code=0, message='')
+  1.33s call.start() -> Record(session_id='df-2')
+  1.63s   trial -> Record(trial=1, choice='right', rewarded=True)
+  1.94s   trial -> Record(trial=2, choice='left', rewarded=True)
+  2.25s   trial -> Record(trial=3, choice='right', rewarded=True)
+  2.26s call.stop() -> Record(trials=3, rewards=3)
+  2.26s call.stop() again -> RemoteError code='TaskNotRunning' message='the task is not running'
+  2.26s client.call.reset -> AttributeError: no operation 'reset'
+  2.26s --- typed client, zmq://localhost:7555
+  2.30s listen(state) first -> Event[TaskState](kind=<MessageKind.EVENT: 'event'>, name='state', timestamp=datetime.datetime(2026, 11, 30, 2, 36, 20, 497323, tzinfo=TzInfo(0)), source='dynamic-foraging', payload=TaskState(running=False), seq=5)
+  2.30s invoke(start) -> kind=reply name=start id=3e1fb542deba source=dynamic-foraging
+  2.30s                  timestamp=2026-11-30T02:36:20.542594+00:00 payload=StartTaskReply(session_id='df-3')
+  2.61s   event seq=7 source=dynamic-foraging payload=TrialOutcome(trial=1, choice='right', rewarded=True)
+  2.91s   event seq=8 source=dynamic-foraging payload=TrialOutcome(trial=2, choice='left', rewarded=True)
+  2.91s invoke(stop) -> StopTaskReply(trials=2, rewards=2)
+  2.92s invoke(stop) again -> e.error=TaskNotRunning() isinstance(TaskNotRunning)=True
+  2.92s --- typed client, http://127.0.0.1:8090
+  2.97s listen(state) first -> Event[TaskState](kind=<MessageKind.EVENT: 'event'>, name='state', timestamp=datetime.datetime(2026, 11, 30, 2, 36, 21, 155466, tzinfo=TzInfo(0)), source='dynamic-foraging', payload=TaskState(running=False), seq=7)
+  2.99s invoke(start) -> kind=reply name=start id=bb16bb3a3dae source=dynamic-foraging
+  2.99s                  timestamp=2026-11-30T02:36:21.225148+00:00 payload=StartTaskReply(session_id='df-4')
+  3.28s   event seq=9 source=dynamic-foraging payload=TrialOutcome(trial=1, choice='right', rewarded=True)
+  3.59s   event seq=10 source=dynamic-foraging payload=TrialOutcome(trial=2, choice='left', rewarded=True)
+  3.60s invoke(stop) -> StopTaskReply(trials=2, rewards=2)
+  3.60s invoke(stop) again -> e.error=TaskNotRunning() isinstance(TaskNotRunning)=True

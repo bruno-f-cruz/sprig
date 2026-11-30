@@ -1,0 +1,2 @@
+wrote examples/bonsai\fip_server.bonsai: 18 nodes, reloads and builds
+wrote examples/bonsai\behavior_client.bonsai: 17 nodes, reloads and builds

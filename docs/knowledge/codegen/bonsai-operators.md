@@ -7,7 +7,7 @@ tags: [bonsai, sgen, codegen, operators]
 timestamp: 2026-11-30T00:00:00Z
 ---
 
-`scripts/build.py` writes, per protocol: `protocol.yml`, the sgen schema, payload types from bonsai.sgen 0.9.0 (local dotnet tool), and the operators. Generated operators are thin subclasses of the generic ones in the [runtime](csharp-runtime.md); each adds one enum property.
+`scripts/build.py` writes, per protocol, `protocol.yml` and the sgen schema to `generated/<protocol>/`, and the payload types (bonsai.sgen 0.9.0, local dotnet tool) and operators to `examples/bonsai/Extensions/`. Generated C# is C# 5, the language Bonsai compiles Extensions with. Generated operators are thin subclasses of the generic ones in the [runtime](csharp-runtime.md); each adds one enum property.
 
 # Schema
 

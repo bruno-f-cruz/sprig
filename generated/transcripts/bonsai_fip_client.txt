@@ -1,0 +1,9 @@
+connected to fip 0.2.0; handled: ['start', 'stop']
+state: running=False
+start -> session_id='fip-023637'  (from fip at 02:36:37.694767)
+start again -> AlreadyRunning: session_id='fip-023637'
+  frames #1: fps=25.0 frames_acquired=1
+  frames #2: fps=25.0 frames_acquired=14
+  frames #3: fps=25.0 frames_acquired=27
+led_power -> heartbeat: green LED set to 40%
+stop -> frames_acquired=35

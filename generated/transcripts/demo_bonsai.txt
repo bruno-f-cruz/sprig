@@ -1,29 +1,30 @@
   0.01s === 1. Python client -> Bonsai FIP server
-  1.65s describe -> fip 0.2.0; handled={'start': True, 'stop': True}
-  1.67s state (retained) -> running=False seq=1 source=fip
-  1.71s invoke(start) -> StartReply(session_id='fip-015402')  id=f696aa092d24 source=fip at 01:54:02.639877
-  1.72s invoke(start) again -> AlreadyRunning: e.error=AlreadyRunning(session_id='fip-015402') isinstance=True
-  1.72s call.start(frame_rate_hz=500) -> ParamsError, not sent: start(StartRequest): frame_rate_hz: 500 is greater than the maximum of 100
-  3.10s   frames seq=3 -> FrameStats(fps=30.0, frames_acquired=42)
-  3.60s   frames seq=4 -> FrameStats(fps=30.0, frames_acquired=57)
-  3.83s send(led_power) -> heartbeat from Bonsai: 'green LED set to 40%'
-  3.84s invoke(stop) -> StopReply(frames_acquired=64)
-  3.84s invoke(stop) again -> NotRunning
-  3.86s Bonsai console:
-        [bonsai] serving fip 0.2.0 on tcp://*:6555 | tcp://*:6556
-        [bonsai] start -> StartReply { SessionId = fip-015402 }
-        [bonsai] led_power from python seq=1: green 40%
+  0.45s describe -> fip 0.2.0; handled={'start': True, 'stop': True}
+  0.48s state (retained) -> running=False seq=1 source=fip
+  0.52s invoke(start) -> StartReply(session_id='fip-023624')  id=1f75cbf0cc24 source=fip at 02:36:24.158582
+  0.53s invoke(start) again -> AlreadyRunning: e.error=AlreadyRunning(session_id='fip-023624') isinstance=True
+  0.53s call.start(frame_rate_hz=500) -> ParamsError, not sent: start(StartRequest): frame_rate_hz: 500 is greater than the maximum of 100
+  1.91s   frames seq=3 -> FrameStats(fps=30.0, frames_acquired=41)
+  2.41s   frames seq=4 -> FrameStats(fps=30.0, frames_acquired=56)
+  2.65s send(led_power) -> heartbeat from Bonsai: 'green LED set to 40%'
+  2.66s invoke(stop) -> StopReply(frames_acquired=64)
+  2.66s invoke(stop) again -> NotRunning
+  2.70s Bonsai console:
+        [bonsai] start -> StartReply { SessionId = fip-023624 }
+        [bonsai] led_power -> Heartbeat { Code = Ok, Message = green LED set to 40% }
         [bonsai] stop -> StopReply { FramesAcquired = 64 }
         [bonsai] stopped
-  3.86s === 2. Bonsai client -> Python behavior server
-  6.12s Bonsai console:
-        [bonsai] state state(TaskState { Running = False }) from dynamic-foraging at 2026-11-30T01:54:04.7907270+00:00
-        [bonsai] state state(TaskState { Running = True }) from dynamic-foraging at 2026-11-30T01:54:05.3176790+00:00
-        [bonsai] start -> start(StartTaskReply { SessionId = df-1 }) from dynamic-foraging at 2026-11-30T01:54:05.3179240+00:00
-        [bonsai] trial trial(TrialOutcome { Trial = 1, Choice = right, Rewarded = True }) from dynamic-foraging at 2026-11-30T01:54:05.6273710+00:00
-        [bonsai] trial trial(TrialOutcome { Trial = 2, Choice = left, Rewarded = True }) from dynamic-foraging at 2026-11-30T01:54:05.9431980+00:00
-        [bonsai] trial trial(TrialOutcome { Trial = 3, Choice = right, Rewarded = True }) from dynamic-foraging at 2026-11-30T01:54:06.2590490+00:00
-        [bonsai] trial trial(TrialOutcome { Trial = 4, Choice = left, Rewarded = False }) from dynamic-foraging at 2026-11-30T01:54:06.5774280+00:00
-        [bonsai] state state(TaskState { Running = False }) from dynamic-foraging at 2026-11-30T01:54:06.6115830+00:00
-        [bonsai] stop -> stop(StopTaskReply { Trials = 4, Rewards = 3 }) from dynamic-foraging at 2026-11-30T01:54:06.6118110+00:00
+  2.70s === 2. Bonsai client -> Python behavior server
+  5.13s Bonsai console:
+        ready
+        [bonsai] state state(TaskState { Running = False }) from dynamic-foraging at 2026-11-30T02:36:26.3463940+00:00
+        [bonsai] state state(TaskState { Running = True }) from dynamic-foraging at 2026-11-30T02:36:27.0046190+00:00
+        [bonsai] start -> start(StartTaskReply { SessionId = df-1 }) from dynamic-foraging at 2026-11-30T02:36:27.0048360+00:00
+        [bonsai] trial trial(TrialOutcome { Trial = 1, Choice = right, Rewarded = True }) from dynamic-foraging at 2026-11-30T02:36:27.3117990+00:00
+        [bonsai] trial trial(TrialOutcome { Trial = 2, Choice = left, Rewarded = True }) from dynamic-foraging at 2026-11-30T02:36:27.6140630+00:00
+        [bonsai] trial trial(TrialOutcome { Trial = 3, Choice = right, Rewarded = True }) from dynamic-foraging at 2026-11-30T02:36:27.9215330+00:00
+        [bonsai] trial trial(TrialOutcome { Trial = 4, Choice = left, Rewarded = False }) from dynamic-foraging at 2026-11-30T02:36:28.2289550+00:00
+        [bonsai] state state(TaskState { Running = False }) from dynamic-foraging at 2026-11-30T02:36:28.2749530+00:00
+        [bonsai] stop -> stop(StopTaskReply { Trials = 4, Rewards = 3 }) from dynamic-foraging at 2026-11-30T02:36:28.2751980+00:00
         [bonsai] workflow error: stop: TaskNotRunning: the task is not running
+        [bonsai] stopped

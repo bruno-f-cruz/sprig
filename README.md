@@ -113,7 +113,31 @@ Guarantees:
 - Every request gets exactly one response: the reply, an error (exceptions become `internal_error`, `Raise` sends the declared error), `no_reply`, `timeout`, or `method_not_found` when no `Reply` handles it.
 - Requests to one `Reply` are queued (`MaxConcurrency = 1`) and run off the socket thread. `RaiseErrors` also propagates handler errors out of the `Reply`.
 
-`dotnet/BonsaiHost` builds workflows from these operators and runs them with Bonsai's compiler.
+### Bonsai example
+
+`.bonsai/` is a self-contained Bonsai 2.9.1 environment; `examples/bonsai/` holds the workflows and their `Extensions` folder.
+
+| File | Contents |
+|---|---|
+| `examples/bonsai/fip_server.bonsai` | serves FIP on `tcp://*:6555` / `6556` with a simulated camera |
+| `examples/bonsai/behavior_client.bonsai` | drives the behavior server on `tcp://localhost:7555` / `7556` |
+| `examples/bonsai/Extensions/*.Generated.cs` | generated types and operators (written by `scripts/build.py`) |
+| `examples/bonsai/Extensions/Rig.cs` | the example's own operators |
+| `examples/bonsai/Extensions.csproj` | package references Bonsai compiles `Extensions` against |
+
+Bonsai compiles `Extensions` as C# 5; generated code is C# 5, and `Extensions.csproj` builds with `LangVersion 5` to catch anything newer. The ComRx runtime comes from a local NuGet feed (`dotnet/artifacts`), packed by `.bonsai/setup.ps1`.
+
+```sh
+.bonsai/setup.cmd                                   # pack ComRx, download Bonsai, install packages
+.bonsai/Bonsai.exe examples/bonsai/fip_server.bonsai   # press Start, then:
+uv run python scripts/fip_client.py
+
+uv run python scripts/behavior_server.py            # then open and start behavior_client.bonsai
+```
+
+After changing the runtime, bump its `Version` (or delete `dotnet/artifacts`, `~/.nuget/packages/comrx` and `.bonsai/Packages/ComRx.*`) and run setup again.
+
+`dotnet/BonsaiHost` builds the same workflows from code and runs them with Bonsai's compiler, without the editor; `BonsaiHost export examples/bonsai` rewrites the `.bonsai` files from it.
 
 ## Layout
 
@@ -122,10 +146,12 @@ Guarantees:
 | `src/comrx/` | protocol declaration, messages, manifest, server, client, transports |
 | `src/comrx/codegen/` | Bonsai operator generator and bonsai.sgen runner |
 | `examples/` | `FipProtocol`, `BehaviorProtocol` |
-| `dotnet/ComRx/` | C# runtime and operator bases (net472, net8.0) |
-| `dotnet/BonsaiHost/` | runs the example workflows: FIP server, behavior client, error checks |
-| `generated/` | build output and demo transcripts |
-| `scripts/` | build and demos |
+| `examples/bonsai/` | Bonsai workflows and `Extensions` |
+| `.bonsai/` | Bonsai environment |
+| `dotnet/ComRx/` | C# runtime and operator bases (net472, net8.0), packed as `ComRx` |
+| `dotnet/BonsaiHost/` | runs and exports the example workflows; error checks |
+| `generated/` | manifests, schemas, demo transcripts |
+| `scripts/` | build, demos, demo client and server |
 | `docs/knowledge/` | architecture notes |
 
 ## Build and run

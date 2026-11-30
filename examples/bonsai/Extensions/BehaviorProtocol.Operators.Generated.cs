@@ -77,12 +77,29 @@ namespace Examples.DynamicForaging
     {
         IObservable<IMessage> shared;
 
+        public CreateBehaviorProtocolServer()
+        {
+            Name = "dynamic-foraging";
+            RpcAddress = "tcp://*:5555";
+            EventsAddress = "tcp://*:5556";
+            Timeout = TimeSpan.FromSeconds(10);
+        }
+
         [Description("Name the other operators use to find this connection.")]
-        public string Name { get; set; } = "dynamic-foraging";
-        public string RpcAddress { get; set; } = "tcp://*:5555";
-        public string EventsAddress { get; set; } = "tcp://*:5556";
-        [Description("How long a request may wait for its reply.")]
-        public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(10);
+        public string Name { get; set; }
+        public string RpcAddress { get; set; }
+        public string EventsAddress { get; set; }
+        [Description("How long a request may wait for its reply. Zero waits forever.")]
+        [System.Xml.Serialization.XmlIgnore]
+        public TimeSpan Timeout { get; set; }
+
+        [Browsable(false)]
+        [System.Xml.Serialization.XmlElement("Timeout")]
+        public string TimeoutXml
+        {
+            get { return System.Xml.XmlConvert.ToString(Timeout); }
+            set { Timeout = System.Xml.XmlConvert.ToTimeSpan(value); }
+        }
 
         public override IObservable<IMessage> Generate()
         {
@@ -97,12 +114,29 @@ namespace Examples.DynamicForaging
     {
         IObservable<IMessage> shared;
 
+        public CreateBehaviorProtocolClient()
+        {
+            Name = "dynamic-foraging";
+            RpcAddress = "tcp://localhost:5555";
+            EventsAddress = "tcp://localhost:5556";
+            Timeout = TimeSpan.FromSeconds(10);
+        }
+
         [Description("Name the other operators use to find this connection.")]
-        public string Name { get; set; } = "dynamic-foraging";
-        public string RpcAddress { get; set; } = "tcp://localhost:5555";
-        public string EventsAddress { get; set; } = "tcp://localhost:5556";
-        [Description("How long a request may wait for its reply.")]
-        public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(10);
+        public string Name { get; set; }
+        public string RpcAddress { get; set; }
+        public string EventsAddress { get; set; }
+        [Description("How long a request may wait for its reply. Zero waits forever.")]
+        [System.Xml.Serialization.XmlIgnore]
+        public TimeSpan Timeout { get; set; }
+
+        [Browsable(false)]
+        [System.Xml.Serialization.XmlElement("Timeout")]
+        public string TimeoutXml
+        {
+            get { return System.Xml.XmlConvert.ToString(Timeout); }
+            set { Timeout = System.Xml.XmlConvert.ToTimeSpan(value); }
+        }
 
         public override IObservable<IMessage> Generate()
         {
@@ -117,8 +151,8 @@ namespace Examples.DynamicForaging
         [Description("The request or channel to keep.")]
         public BehaviorProtocolMessage Type { get; set; }
 
-        protected override ProtocolInfo Protocol => BehaviorProtocolInfo.Instance;
-        protected override string Selected => Type.ToString();
+        protected override ProtocolInfo Protocol { get { return BehaviorProtocolInfo.Instance; } }
+        protected override string Selected { get { return Type.ToString(); } }
     }
 
     [Description("Answers one dynamic-foraging operation with the workflow inside.")]
@@ -126,11 +160,15 @@ namespace Examples.DynamicForaging
     {
         public Reply() { Server = "dynamic-foraging"; }
 
+        public Reply(Bonsai.Expressions.ExpressionBuilderGraph workflow) : base(workflow) { }
+
+        protected override void CopySelection(ReplyBuilder original) { Operation = ((Reply)original).Operation; }
+
         [Description("The operation to answer. Not needed when the input is a parsed request.")]
         public BehaviorProtocolOperation Operation { get; set; }
 
-        protected override ProtocolInfo Protocol => BehaviorProtocolInfo.Instance;
-        protected override string Selected => Operation == BehaviorProtocolOperation.Unspecified ? null : Operation.ToString();
+        protected override ProtocolInfo Protocol { get { return BehaviorProtocolInfo.Instance; } }
+        protected override string Selected { get { return Operation == BehaviorProtocolOperation.Unspecified ? null : Operation.ToString(); } }
     }
 
     [Description("Sends dynamic-foraging requests and emits the replies.")]
@@ -141,8 +179,8 @@ namespace Examples.DynamicForaging
         [Description("Needed only when several operations take the input type.")]
         public BehaviorProtocolOperation Operation { get; set; }
 
-        protected override ProtocolInfo Protocol => BehaviorProtocolInfo.Instance;
-        protected override string Selected => Operation == BehaviorProtocolOperation.Unspecified ? null : Operation.ToString();
+        protected override ProtocolInfo Protocol { get { return BehaviorProtocolInfo.Instance; } }
+        protected override string Selected { get { return Operation == BehaviorProtocolOperation.Unspecified ? null : Operation.ToString(); } }
     }
 
     [Description("Publishes on a dynamic-foraging channel.")]
@@ -153,8 +191,8 @@ namespace Examples.DynamicForaging
         [Description("The channel to publish on.")]
         public BehaviorProtocolChannel Channel { get; set; }
 
-        protected override ProtocolInfo Protocol => BehaviorProtocolInfo.Instance;
-        protected override string Selected => Channel.ToString();
+        protected override ProtocolInfo Protocol { get { return BehaviorProtocolInfo.Instance; } }
+        protected override string Selected { get { return Channel.ToString(); } }
     }
 
 }

@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WorkflowBuilder Version="2.9.1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:p1="clr-namespace:Examples.Fip;assembly=Extensions" xmlns:p2="clr-namespace:Examples.Rig;assembly=Extensions" xmlns:p3="clr-namespace:ComRx;assembly=ComRx" xmlns:rx="clr-namespace:Bonsai.Reactive;assembly=Bonsai.Core" xmlns="https://bonsai-rx.org/2018/workflow">
+  <Workflow>
+    <Nodes>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="p1:CreateFipProtocolServer">
+          <p1:Name>fip</p1:Name>
+          <p1:RpcAddress>tcp://*:6555</p1:RpcAddress>
+          <p1:EventsAddress>tcp://*:6556</p1:EventsAddress>
+          <p1:Timeout>PT10S</p1:Timeout>
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="p1:Reply">
+        <Workflow>
+          <Nodes>
+            <Expression xsi:type="WorkflowInput">
+              <Name>Source1</Name>
+            </Expression>
+            <Expression xsi:type="Combinator">
+              <Combinator xsi:type="p2:TryStart" />
+            </Expression>
+            <Expression xsi:type="Combinator">
+              <Combinator xsi:type="p2:StartAccepted" />
+            </Expression>
+            <Expression xsi:type="WorkflowOutput" />
+            <Expression xsi:type="Combinator">
+              <Combinator xsi:type="p2:StartRejected" />
+            </Expression>
+            <Expression xsi:type="Combinator">
+              <Combinator xsi:type="p3:Raise" />
+            </Expression>
+          </Nodes>
+          <Edges>
+            <Edge From="0" To="1" Label="Source1" />
+            <Edge From="1" To="2" Label="Source1" />
+            <Edge From="1" To="4" Label="Source1" />
+            <Edge From="2" To="3" Label="Source1" />
+            <Edge From="4" To="5" Label="Source1" />
+          </Edges>
+        </Workflow>
+        <p1:Server>fip</p1:Server>
+        <p1:MaxConcurrency>1</p1:MaxConcurrency>
+        <p1:RaiseErrors>false</p1:RaiseErrors>
+        <p1:Operation>Start</p1:Operation>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="p2:Print">
+          <p2:Label>start -&gt;</p2:Label>
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="p1:Parse">
+        <p1:Type>Stop</p1:Type>
+      </Expression>
+      <Expression xsi:type="p1:Reply">
+        <Workflow>
+          <Nodes>
+            <Expression xsi:type="WorkflowInput">
+              <Name>Source1</Name>
+            </Expression>
+            <Expression xsi:type="Combinator">
+              <Combinator xsi:type="p2:TryStop" />
+            </Expression>
+            <Expression xsi:type="Combinator">
+              <Combinator xsi:type="p2:StopAccepted" />
+            </Expression>
+            <Expression xsi:type="WorkflowOutput" />
+            <Expression xsi:type="Combinator">
+              <Combinator xsi:type="p2:StopRejected" />
+            </Expression>
+            <Expression xsi:type="Combinator">
+              <Combinator xsi:type="p3:Raise" />
+            </Expression>
+          </Nodes>
+          <Edges>
+            <Edge From="0" To="1" Label="Source1" />
+            <Edge From="1" To="2" Label="Source1" />
+            <Edge From="1" To="4" Label="Source1" />
+            <Edge From="2" To="3" Label="Source1" />
+            <Edge From="4" To="5" Label="Source1" />
+          </Edges>
+        </Workflow>
+        <p1:Server>fip</p1:Server>
+        <p1:MaxConcurrency>1</p1:MaxConcurrency>
+        <p1:RaiseErrors>false</p1:RaiseErrors>
+        <p1:Operation>Unspecified</p1:Operation>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="p2:Print">
+          <p2:Label>stop -&gt;</p2:Label>
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="p1:Parse">
+        <p1:Type>LedPower</p1:Type>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="p2:SetLed" />
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="p2:Print">
+          <p2:Label>led_power -&gt;</p2:Label>
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="p1:Publish">
+        <p1:Connection>fip</p1:Connection>
+        <p1:Channel>Heartbeat</p1:Channel>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="rx:Timer">
+          <rx:DueTime>PT0S</rx:DueTime>
+          <rx:Period>PT1S</rx:Period>
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="p2:MakeHeartbeat" />
+      </Expression>
+      <Expression xsi:type="p1:Publish">
+        <p1:Connection>fip</p1:Connection>
+        <p1:Channel>Heartbeat</p1:Channel>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="p2:MakeState" />
+      </Expression>
+      <Expression xsi:type="p1:Publish">
+        <p1:Connection>fip</p1:Connection>
+        <p1:Channel>State</p1:Channel>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="rx:Timer">
+          <rx:DueTime>PT0S</rx:DueTime>
+          <rx:Period>PT0.5S</rx:Period>
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="p2:MakeFrames" />
+      </Expression>
+      <Expression xsi:type="p1:Publish">
+        <p1:Connection>fip</p1:Connection>
+        <p1:Channel>Frames</p1:Channel>
+      </Expression>
+    </Nodes>
+    <Edges>
+      <Edge From="0" To="1" Label="Source1" />
+      <Edge From="0" To="3" Label="Source1" />
+      <Edge From="0" To="6" Label="Source1" />
+      <Edge From="1" To="2" Label="Source1" />
+      <Edge From="3" To="4" Label="Source1" />
+      <Edge From="4" To="5" Label="Source1" />
+      <Edge From="6" To="7" Label="Source1" />
+      <Edge From="7" To="8" Label="Source1" />
+      <Edge From="8" To="9" Label="Source1" />
+      <Edge From="10" To="11" Label="Source1" />
+      <Edge From="10" To="13" Label="Source1" />
+      <Edge From="11" To="12" Label="Source1" />
+      <Edge From="13" To="14" Label="Source1" />
+      <Edge From="15" To="16" Label="Source1" />
+      <Edge From="16" To="17" Label="Source1" />
+    </Edges>
+  </Workflow>
+</WorkflowBuilder>

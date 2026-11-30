@@ -6,3 +6,13 @@ bin/
 obj/
 .vs/
 *.user
+dotnet/artifacts/
+
+# Bonsai environment
+.bonsai/Packages
+.bonsai/Bonsai.exe.WebView2/
+.bonsai/Settings/
+.bonsai/*.exe
+.bonsai/*.exe.settings
+.bonsai/*.dll
+*.bonsai.layout
