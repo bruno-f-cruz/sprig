@@ -14,7 +14,7 @@ timestamp: 2026-11-30T00:00:00Z
 
 ## examples/bonsai
 
-Laid out like Aind.Behavior.VrForaging: workflows next to `Extensions` and `Extensions.csproj` (Bonsai.Core, ComRx, Bonsai.ComRx), environment in `.bonsai/`.
+Laid out like Aind.Behavior.VrForaging: workflows next to `Extensions` and `Extensions.csproj` (Bonsai.Core, Sprig, Bonsai.Sprig), environment in `.bonsai/`.
 
 | File | Contents |
 |---|---|
@@ -22,6 +22,6 @@ Laid out like Aind.Behavior.VrForaging: workflows next to `Extensions` and `Exte
 | `behavior_client.bonsai` | `CreateBehaviorProtocolClient` -> `ResourceSubject(Behavior)`; `Parse` for trial, state and lifecycle; `Request(start)` -> `RaiseFromError`; `Request(stop)` -> `RaiseFromError`; a second `stop` printed as an error value, then raised |
 | `Extensions/Rig.cs` | `SimulatedCamera`, `TryStart`/`TryStop` with accepted/rejected branches, `Measure`, state/frame makers, `Print` |
 
-Both `.bonsai` files are written by `ComRx.Interop export` from the graphs the tests run.
+Both `.bonsai` files are written by `Sprig.Interop export` from the graphs the tests run.
 
 `python -m examples.behavior.task` serves the behavior protocol for `behavior_client.bonsai`. See [build and run](build-and-run.md).

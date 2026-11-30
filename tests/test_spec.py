@@ -7,10 +7,10 @@ import textwrap
 import pytest
 from conftest import ROOT, SPECS
 
-from comrx import SpecError, load_spec
-from comrx.spec import BASE_CHANNELS, BUILTIN_TYPES, Direction
+from sprig import SpecError, load_spec
+from sprig.spec import BASE_CHANNELS, BUILTIN_TYPES, Direction
 
-HEAD = "comrx: 1\nprotocol: demo\nversion: 1.0.0\n"
+HEAD = "sprig: 1\nprotocol: demo\nversion: 1.0.0\n"
 
 
 def spec(body: str = "") -> str:
@@ -20,7 +20,7 @@ def spec(body: str = "") -> str:
 ERRORS = [
     ("protocol: Demo\n", "protocol: 'Demo' must be snake_case"),
     ("version: one\n", "version: 'one' is not a semantic version"),
-    ("comrx: 7\n", "spec format 7 is not supported"),
+    ("sprig: 7\n", "spec format 7 is not supported"),
     (
         "operations:\n  startTask: {request: Empty, reply: Empty}\n",
         "demo.yml:5: operations.startTask: 'startTask' must be snake_case",
@@ -73,7 +73,7 @@ ERRORS = [
 
 @pytest.mark.parametrize(("body", "message"), ERRORS, ids=[m[:40] for _, m in ERRORS])
 def test_errors_name_the_problem(body: str, message: str) -> None:
-    text = spec(body) if not body.startswith(("protocol:", "version:", "comrx:")) else _replace_head(body)
+    text = spec(body) if not body.startswith(("protocol:", "version:", "sprig:")) else _replace_head(body)
     with pytest.raises(SpecError) as info:
         load_spec(text, name="demo.yml")
     assert message in str(info.value)

@@ -2,7 +2,7 @@
 type: Component
 title: BaseProtocol
 description: The heartbeat and lifecycle channels every protocol inherits, and what servers and clients (Python and Bonsai) do with them without user code - heartbeat re-sending, started/stopping announcements, lost detection, expiry, server_stopped.
-resource: src/comrx/base.py
+resource: src/sprig/base.py
 tags: [protocol, heartbeat, lifecycle]
 timestamp: 2026-11-30T00:00:00Z
 ---
@@ -30,4 +30,4 @@ A `lost` event's `source` is the client that reported it.
 
 Running state is not part of the base; each protocol declares its own (the examples use a retained `state` channel).
 
-In C#, `Heartbeat`, `HeartbeatCode`, `Lifecycle` and `LifecycleState` live in the `ComRx` runtime; [codegen](../codegen/bonsai-operators.md) leaves them out of the sgen schema.
+In C#, `Heartbeat`, `HeartbeatCode`, `Lifecycle` and `LifecycleState` live in the `Sprig` runtime; [codegen](../codegen/bonsai-operators.md) leaves them out of the sgen schema.

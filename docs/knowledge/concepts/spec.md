@@ -2,7 +2,7 @@
 type: Reference
 title: The spec (protocol.yml)
 description: The authoring format - keys, defaults, the JSON Schema subset for types, the checks the loader runs (with file, line and key), normalization, and how the manifest relates.
-resource: src/comrx/spec.py
+resource: src/sprig/spec.py
 tags: [spec, yaml, schema, manifest]
 timestamp: 2026-11-30T00:00:00Z
 ---
@@ -11,7 +11,7 @@ timestamp: 2026-11-30T00:00:00Z
 
 | Key | Required | Meaning |
 |---|---|---|
-| `comrx` | no (1) | spec format version; others are refused |
+| `sprig` | no (1) | spec format version; others are refused |
 | `protocol` | yes | snake_case name: default server name, recording folder, C# prefix (`fip` -> `FipProtocol`) |
 | `version` | yes | semver; clients refuse another major version |
 | `description` | no | docstrings, Bonsai descriptions |
@@ -35,7 +35,7 @@ Names snake_case (members) and PascalCase (types); `describe`, `heartbeat`, `lif
 
 # Examples
 ```yaml
-comrx: 1
+sprig: 1
 protocol: fip
 version: 0.3.0
 endpoints:

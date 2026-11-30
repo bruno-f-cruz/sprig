@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net472;net8.0</TargetFrameworks>
+    <IsTestProject>true</IsTestProject>
+    <NoWarn>$(NoWarn);CS8981;CS0108</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="MSTest" Version="3.6.4" />
+  </ItemGroup>
+  <!-- Roslyn checks that generated code compiles as C# 5, the language Bonsai compiles Extensions with (sgen's pattern). -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net8.0'">
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.11.0" />
+    <PackageReference Include="Basic.Reference.Assemblies.Net80" Version="1.7.9" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Bonsai.Sprig\Bonsai.Sprig.csproj" />
+    <!-- The example protocols' generated code and the example operators, as Bonsai would compile them. -->
+    <Compile Include="..\..\..\examples\bonsai\Extensions\*.cs" />
+  </ItemGroup>
+</Project>

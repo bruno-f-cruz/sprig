@@ -1,4 +1,4 @@
-comrx: 1
+sprig: 1
 protocol: fip
 version: 0.3.0
 description: FIP photometry acquisition. The example server is a Bonsai workflow.

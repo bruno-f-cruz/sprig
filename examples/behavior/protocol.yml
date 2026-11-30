@@ -1,4 +1,4 @@
-comrx: 1
+sprig: 1
 protocol: behavior
 version: 0.3.0
 description: Dynamic foraging behavior task. The example server is plain Python.

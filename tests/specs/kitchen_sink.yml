@@ -1,5 +1,5 @@
 # Every feature the generators support. Golden outputs: tests/golden/ (pytest --update-golden rewrites them).
-comrx: 1
+sprig: 1
 protocol: kitchen_sink
 version: 2.1.0
 description: Exercises every type and member feature of the spec format.

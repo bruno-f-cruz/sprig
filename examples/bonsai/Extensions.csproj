@@ -8,8 +8,8 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Bonsai.Core" Version="2.9.1" />
-    <PackageReference Include="ComRx" Version="0.1.0" />
-    <PackageReference Include="Bonsai.ComRx" Version="0.1.0" />
+    <PackageReference Include="BFC.Sprig" Version="0.1.0" />
+    <PackageReference Include="BFC.Sprig.Bonsai" Version="0.1.0" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
   </ItemGroup>
 </Project>

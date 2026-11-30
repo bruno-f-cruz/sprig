@@ -1,9 +1,10 @@
 # Change Log
 
 ## 2026-11-30
-* **bonsai.sgen**: found in the tool manifest or globally; when missing, `comrx generate` warns with install steps and still writes Python (`--check` fails); version other than 0.9.0 warns ([generation](codegen/generation.md)).
-* **YAML specs**: `protocol.yml` is the source; `comrx generate` and `comrx.load` share one template; default ports in the spec ([spec](concepts/spec.md), [generation](codegen/generation.md)).
-* **Packages**: `comrx` (PyPI), `ComRx` and `Bonsai.ComRx` (NuGet); CI and release workflows ([packaging](workflows/packaging.md)).
+* **Name**: comrx is now sprig: PyPI `pysprig` (`import sprig`), NuGet `BFC.Sprig` and `BFC.Sprig.Bonsai`, spec key `sprig: 1`, `sprig.toml`; releases from `vX.Y.Z` / `vX.Y.Z-devW` tags with trusted publishing on both registries ([packaging](workflows/packaging.md)).
+* **bonsai.sgen**: found in the tool manifest or globally; when missing, `sprig generate` warns with install steps and still writes Python (`--check` fails); version other than 0.9.0 warns ([generation](codegen/generation.md)).
+* **YAML specs**: `protocol.yml` is the source; `sprig generate` and `sprig.load` share one template; default ports in the spec ([spec](concepts/spec.md), [generation](codegen/generation.md)).
+* **Packages**: `sprig` (PyPI), `Sprig` and `Bonsai.Sprig` (NuGet); CI and release workflows ([packaging](workflows/packaging.md)).
 * **Tests**: golden files, MSTest with Roslyn C# 5 compiles, pytest-driven Python<->Bonsai interop on net472 and net8.0 ([testing](workflows/testing.md)).
 * **Replies as values**: `reply.error` / `raise_from_error()`, `Reply<T>` / `RaiseFromError` ([messages](concepts/envelopes.md)).
 * **Parity**: Bonsai schema checks and version check; Python unhandled operations; HTTP `server_stopped`; `received_at`, clock offset, internal client table ([server](concepts/server.md), [client](concepts/client.md)).
@@ -15,9 +16,9 @@
 * **Typed Python API**: `Rpc`/`Channel` members are objects; `server.handle`, `client.invoke/listen/send` ([server](concepts/server.md), [client](concepts/client.md)).
 * **Bonsai operators**: `Parse`, nested `Reply`, `Raise`, `Request`, `Publish`, client source; guarantees table ([operators](codegen/bonsai-operators.md)).
 * **Base protocol**: heartbeat only (code + message), shipped once in the C# runtime ([base](concepts/base-protocol.md)).
-* **Bytes**: `comrx.Bytes` for binary fields ([spec](concepts/spec.md)).
+* **Bytes**: `sprig.Bytes` for binary fields ([spec](concepts/spec.md)).
 * **Host**: `BonsaiHost` replaces `FipServer` ([runtime](codegen/csharp-runtime.md)).
-* **Bonsai example**: `.bonsai/` environment and `examples/bonsai/` workflows with `Extensions`; ComRx packed as a NuGet package; generated code is C# 5 ([examples](workflows/examples.md), [build and run](workflows/build-and-run.md)).
+* **Bonsai example**: `.bonsai/` environment and `examples/bonsai/` workflows with `Extensions`; Sprig packed as a NuGet package; generated code is C# 5 ([examples](workflows/examples.md), [build and run](workflows/build-and-run.md)).
 
 ## 2026-11-29
 * **Initialization**: Created the bundle covering protocol, wire format, transports, codegen, and workflows.

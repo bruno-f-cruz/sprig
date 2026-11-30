@@ -14,8 +14,8 @@ import itertools
 import random
 import sys
 
-from comrx import Empty, Heartbeat, Request, RpcFault, Server
-from comrx.transports import ZmqServerTransport
+from sprig import Empty, Heartbeat, Request, RpcFault, Server
+from sprig.transports import ZmqServerTransport
 
 from .behavior import BehaviorProtocol, Choice, StartTaskReply, StopTaskReply, TaskNotRunning, TaskState, TrialOutcome
 

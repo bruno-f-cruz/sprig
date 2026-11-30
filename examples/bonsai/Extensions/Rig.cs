@@ -4,7 +4,7 @@ using System;
 using System.ComponentModel;
 using System.Reactive.Linq;
 using Bonsai;
-using ComRx;
+using Sprig;
 using Fip = Examples.Fip;
 using Df = Examples.Behavior;
 

@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TESTS = ROOT / "tests"
 SPECS = TESTS / "specs"
 GOLDEN = TESTS / "golden"
-INTEROP = ROOT / "dotnet" / "tests" / "ComRx.Interop" / "ComRx.Interop.csproj"
+INTEROP = ROOT / "dotnet" / "tests" / "Sprig.Interop" / "Sprig.Interop.csproj"
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -105,7 +105,7 @@ def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
 
 @dataclass
 class Host:
-    """A running ComRx.Interop scenario. Lines it prints are collected; closing stdin stops it."""
+    """A running Sprig.Interop scenario. Lines it prints are collected; closing stdin stops it."""
 
     proc: subprocess.Popen[str]
     lines: list[str] = field(default_factory=list)
@@ -142,7 +142,7 @@ class Host:
 
 
 def start_host(framework: str, *args: str, wait_ready: bool = True) -> Host:
-    """Start ``ComRx.Interop <args>`` for a framework and wait for it to print 'ready'."""
+    """Start ``Sprig.Interop <args>`` for a framework and wait for it to print 'ready'."""
     proc = subprocess.Popen(
         [*run_command(framework), *args],
         stdin=subprocess.PIPE,

@@ -2,7 +2,7 @@
 type: Component
 title: Recording
 description: The recording layout both runtimes write (protocol.yml, session.json, rpc.jsonl, a JSONL file per channel), the line format, append rules, and reading recordings typed from their own spec.
-resource: src/comrx/recording.py
+resource: src/sprig/recording.py
 tags: [recording, jsonl, data]
 timestamp: 2026-11-30T00:00:00Z
 ---
@@ -12,7 +12,7 @@ timestamp: 2026-11-30T00:00:00Z
 ```text
 <root>/<folder>/          folder: the protocol name unless given
   protocol.yml            exact spec text the recording endpoint's code was generated from
-  session.json            {comrx, protocol, version, recorder: "python x" | "bonsai x", side, name, endpoints?, runs: [{started, stopped}]}
+  session.json            {sprig, protocol, version, recorder: "python x" | "bonsai x", side, name, endpoints?, runs: [{started, stopped}]}
   rpc.jsonl               requests, replies, errors (both directions)
   <channel>.jsonl         events / notifications per channel
 ```

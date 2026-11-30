@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Sprig/Sprig.csproj" />
+    <Project Path="src/Bonsai.Sprig/Bonsai.Sprig.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Sprig.Interop/Sprig.Interop.csproj" />
+    <Project Path="tests/Sprig.Tests/Sprig.Tests.csproj" />
+  </Folder>
+</Solution>

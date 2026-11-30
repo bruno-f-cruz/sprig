@@ -1,25 +1,25 @@
-# comrx
+# sprig
 
 Request/reply operations and pub/sub channels written once, as a YAML spec, with generated servers and clients for Python and Bonsai (C#).
 
 ```text
-protocol.yml ──► comrx generate ──► Python module (pydantic models + protocol class)
+protocol.yml ──► sprig generate ──► Python module (pydantic models + protocol class)
              │                  └─► Bonsai operators + C# payload types (bonsai.sgen)
-             └─► comrx.load ─────► the same Python module, built at run time (from a file, a server, or a recording)
+             └─► sprig.load ─────► the same Python module, built at run time (from a file, a server, or a recording)
 ```
 
 Transports: ZeroMQ (Python and Bonsai) and HTTP with server-sent events (Python). Both runtimes handle lifecycle, heartbeats, timeouts, schema checks, timestamps and recording for you.
 
 | Package | Install |
 |---|---|
-| `comrx` (Python) | `pip install comrx` (`comrx[http]` for HTTP) |
-| `ComRx` (C# runtime) and `Bonsai.ComRx` (operators) | NuGet, or the Bonsai package manager |
+| `pysprig` (Python; `import sprig`) | `pip install pysprig` (`pysprig[http]` for HTTP) |
+| `BFC.Sprig` (C# runtime) and `BFC.Sprig.Bonsai` (operators) | NuGet, or the Bonsai package manager |
 
 ## Write a spec
 
 ```yaml
 # protocol.yml
-comrx: 1
+sprig: 1
 protocol: fip
 version: 0.3.0
 endpoints:
@@ -48,7 +48,7 @@ types:                                  # JSON Schema; `type: object` is implied
 ## Generate
 
 ```toml
-# comrx.toml
+# sprig.toml
 [[protocol]]
 spec = "examples/fip/protocol.yml"
 python = "examples/fip/fip.py"
@@ -57,12 +57,12 @@ namespace = "Examples.Fip"
 ```
 
 ```sh
-comrx generate            # write every target
-comrx generate --check    # CI: fail if generated files are stale
-comrx check protocol.yml  # validate a spec
+sprig generate            # write every target
+sprig generate --check    # CI: fail if generated files are stale
+sprig check protocol.yml  # validate a spec
 ```
 
-Bonsai targets also need [bonsai.sgen](https://github.com/bonsai-rx/sgen) for the C# payload classes; `comrx generate` says how to install it when it is missing, and still writes the Python:
+Bonsai targets also need [bonsai.sgen](https://github.com/bonsai-rx/sgen) for the C# payload classes; `sprig generate` says how to install it when it is missing, and still writes the Python:
 
 ```sh
 # .NET 8 SDK or newer, then in your repository:
@@ -70,13 +70,13 @@ dotnet new tool-manifest
 dotnet tool install bonsai.sgen --version 0.9.0
 ```
 
-Without a build step: `fip = comrx.load("protocol.yml")` gives the same module in memory.
+Without a build step: `fip = sprig.load("protocol.yml")` gives the same module in memory.
 
 ## Python
 
 ```python
-from comrx import Server, RpcFault, connect
-from comrx.transports import ZmqServerTransport
+from sprig import Server, RpcFault, connect
+from sprig.transports import ZmqServerTransport
 from examples.fip.fip import AlreadyRunning, FipProtocol, StartReply, StartRequest
 
 server = Server(FipProtocol)
@@ -119,15 +119,15 @@ SubscribeSubject (Fip) -> Record (Path = D:\sessions)
 - Every request gets exactly one response; `expired` for requests older than the timeout, `server_stopped` when a server stops first; clients never queue for an absent server.
 - Servers check requests against the spec's schemas; clients check the server's protocol and major version.
 - `received_at` on every message, a clock-offset estimate, an internal table of live clients.
-- Recordings: `protocol.yml`, `session.json`, `rpc.jsonl`, one JSONL file per channel; `comrx.open_recording(path)` reads them typed from their own spec, from Python or Bonsai.
+- Recordings: `protocol.yml`, `session.json`, `rpc.jsonl`, one JSONL file per channel; `sprig.open_recording(path)` reads them typed from their own spec, from Python or Bonsai.
 
 ## Repository
 
 | Path | Contents |
 |---|---|
-| `src/comrx/` | spec loader, generator and CLI, runtime, transports, recording |
-| `dotnet/src/` | `ComRx` and `Bonsai.ComRx` (net472, net8.0) |
-| `dotnet/tests/` | MSTest suite; `ComRx.Interop`, the host the Python interop tests drive |
+| `src/sprig/` | spec loader, generator and CLI, runtime, transports, recording |
+| `dotnet/src/` | `Sprig` and `Bonsai.Sprig` (net472, net8.0) |
+| `dotnet/tests/` | MSTest suite; `Sprig.Interop`, the host the Python interop tests drive |
 | `examples/` | FIP and behavior specs, generated modules, `examples/bonsai/` workflows and `Extensions` |
 | `tests/` | pytest: spec, golden files, runtime, recording, Python <-> Bonsai |
 | `scripts/` | `demo.ps1` (Bonsai FIP server + keyboard client), `regenerate.ps1` |
@@ -137,8 +137,8 @@ SubscribeSubject (Fip) -> Record (Path = D:\sessions)
 
 ```sh
 uv sync --all-extras && dotnet tool restore
-uv run comrx generate && dotnet build dotnet/ComRx.slnx
-uv run pytest && uv run pytest -m interop && dotnet test dotnet/ComRx.slnx
+uv run sprig generate && dotnet build dotnet/Sprig.slnx
+uv run pytest && uv run pytest -m interop && dotnet test dotnet/Sprig.slnx
 .bonsai/setup.cmd && scripts/demo.ps1        # the example in the Bonsai editor with a keyboard-driven Python client
 ```
 

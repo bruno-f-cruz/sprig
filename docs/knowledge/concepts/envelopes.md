@@ -2,7 +2,7 @@
 type: Reference
 title: Messages
 description: The one message header every message shares (kind, name, timestamp, source, id/seq, payload), receive timestamps, replies as values, Python and C# types, and the error codes.
-resource: src/comrx/envelope.py
+resource: src/sprig/envelope.py
 tags: [wire, envelope, errors, message]
 timestamp: 2026-11-30T00:00:00Z
 ---

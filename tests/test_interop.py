@@ -1,6 +1,6 @@
 """Python <-> Bonsai: the generated operators, built by Bonsai's compiler, against the Python runtime.
 
-Runs once per target framework of dotnet/tests/ComRx.Interop (net472, net8.0). Needs the .NET SDK:
+Runs once per target framework of dotnet/tests/Sprig.Interop (net472, net8.0). Needs the .NET SDK:
     uv run pytest -m interop
 """
 
@@ -17,12 +17,12 @@ import zmq
 import zmq.asyncio
 from conftest import FipHost, free_ports, start_host
 
-from comrx import Empty, ErrorCode, RemoteError, Request, Server, connect, open_recording
-from comrx.envelope import dump, utcnow
-from comrx.transports import ZmqServerTransport
 from examples.behavior.behavior import BehaviorProtocol, TaskState
 from examples.behavior.task import BehaviorTask
 from examples.fip.fip import AlreadyRunning, FipProtocol, Led, LedPower, MeasureRequest, StartRequest
+from sprig import Empty, ErrorCode, RemoteError, Request, Server, connect, open_recording
+from sprig.envelope import dump, utcnow
+from sprig.transports import ZmqServerTransport
 
 pytestmark = pytest.mark.interop
 
@@ -209,9 +209,9 @@ async def test_a_bonsai_recording_reads_back_in_python(framework: str, tmp_path:
 
 async def test_bonsai_client_refuses_another_major_version(framework: str) -> None:
     """The Bonsai client describes the server on connect and stops on a protocol or major-version mismatch."""
-    import comrx
+    import sprig
 
-    newer = comrx.load(BehaviorProtocol.spec().to_yaml().replace("version: 0.3.0", "version: 9.0.0"))
+    newer = sprig.load(BehaviorProtocol.spec().to_yaml().replace("version: 0.3.0", "version: 9.0.0"))
     rpc, events = free_ports()
     server = Server(newer.BehaviorProtocol)
     await server.start(ZmqServerTransport(f"tcp://*:{rpc}", f"tcp://*:{events}"))

@@ -2,7 +2,7 @@
 type: Component
 title: Python server
 description: Transport-independent Server - typed handle(op), dispatch with exactly one response, publish with seq and retained values, receive() for client-to-server channels, lifecycle and heartbeat, expiry, server_stopped, internal client table, recorder taps.
-resource: src/comrx/server.py
+resource: src/sprig/server.py
 tags: [server, runtime, python]
 timestamp: 2026-11-30T00:00:00Z
 ---

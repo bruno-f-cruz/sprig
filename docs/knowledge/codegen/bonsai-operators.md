@@ -2,7 +2,7 @@
 type: Component
 title: Bonsai operators
 description: The per-protocol generated operators and the runtime ones (Reply, Raise, RaiseFromError, Record), input order, and the guarantees they give at build and at run time.
-resource: dotnet/src/Bonsai.ComRx/Operators.cs
+resource: dotnet/src/Bonsai.Sprig/Operators.cs
 tags: [bonsai, operators, codegen]
 timestamp: 2026-11-30T00:00:00Z
 ---
@@ -46,4 +46,4 @@ The server or client is always the last input. `Parse`, `Reply`, `Request` and `
 | No `Parse` for an operation | `method_not_found`; `handled: false` in `describe` |
 | Client connects to another protocol or major version | the client faults; its streams and requests fail with both versions named |
 
-`dotnet/tests/ComRx.Tests` asserts each.
+`dotnet/tests/Sprig.Tests` asserts each.

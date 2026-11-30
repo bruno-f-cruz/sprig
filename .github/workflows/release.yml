@@ -1,9 +1,14 @@
-# Publishes comrx to PyPI and ComRx + Bonsai.ComRx to NuGet.org when a GitHub release is published.
-# The release tag is the version for all three packages: v0.1.0 -> 0.1.0.
+# Publishes pysprig to PyPI and BFC.Sprig + BFC.Sprig.Bonsai to NuGet.org when a GitHub release is published.
+# The release tag sets the version of all three packages:
+#   v0.1.0      -> PyPI 0.1.0       NuGet 0.1.0
+#   v0.1.0-dev3 -> PyPI 0.1.0.dev3  NuGet 0.1.0-dev3
+# Both registries use trusted publishing (GitHub OIDC); no API keys are stored.
 #
 # One-time setup:
-#   PyPI:  add a trusted publisher for this repository and workflow (environment "pypi"); no token needed.
-#   NuGet: add the repository secret NUGET_API_KEY (scoped to push ComRx and Bonsai.ComRx).
+#   PyPI:  add a (pending) trusted publisher for project "pysprig": this repository, workflow release.yml,
+#          environment "pypi".
+#   NuGet: on nuget.org, add a trusted publishing policy for this repository, workflow release.yml, environment
+#          "nuget"; add the repository secret NUGET_USER (your nuget.org profile name, not the email).
 name: release
 on:
   release:
@@ -16,32 +21,39 @@ env:
 jobs:
   build:
     runs-on: windows-latest
-    outputs:
-      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
         with: {fetch-depth: 0}
       - id: version
+        name: Versions from the tag
         shell: pwsh
         run: |
-          $v = "${{ github.event.release.tag_name }}".TrimStart("v")
-          if ($v -notmatch '^\d+\.\d+\.\d+([-+].+)?$') { throw "tag must be vX.Y.Z, got ${{ github.event.release.tag_name }}" }
-          "version=$v" >> $env:GITHUB_OUTPUT
+          $tag = "${{ github.event.release.tag_name }}"
+          if ($tag -notmatch '^v(\d+\.\d+\.\d+)(-dev(\d+))?$') { throw "tag must be vX.Y.Z or vX.Y.Z-devW, got $tag" }
+          $nuget = $tag.Substring(1)
+          $python = if ($Matches[2]) { "$($Matches[1]).dev$($Matches[3])" } else { $Matches[1] }
+          "nuget=$nuget" >> $env:GITHUB_OUTPUT
+          "python=$python" >> $env:GITHUB_OUTPUT
       - uses: actions/setup-dotnet@v5
         with: {dotnet-version: 8.x}
       - uses: astral-sh/setup-uv@v6
         with: {python-version: '3.13'}
       - run: dotnet tool restore
       - run: uv sync --all-extras
-      - run: uv run comrx generate --check
-      - run: dotnet build dotnet/ComRx.slnx -c Release -p:Version=${{ steps.version.outputs.version }}
-      - run: dotnet test dotnet/ComRx.slnx -c Release --no-build
+      - run: uv run sprig generate --check
+      - run: dotnet build dotnet/Sprig.slnx -c Release -p:Version=${{ steps.version.outputs.nuget }}
+      - run: dotnet test dotnet/Sprig.slnx -c Release --no-build
       - run: uv run pytest -m "interop or not interop"
-      - run: dotnet pack dotnet/ComRx.slnx -c Release --no-build -p:Version=${{ steps.version.outputs.version }} -o dist/nuget
+      - run: dotnet pack dotnet/Sprig.slnx -c Release --no-build -p:Version=${{ steps.version.outputs.nuget }} -o dist/nuget
       - run: uv build -o dist/python
-      - name: Wheel version matches the tag
+      - name: Package versions match the tag
         shell: pwsh
-        run: if (!(Get-ChildItem dist/python/comrx-${{ steps.version.outputs.version }}-*.whl)) { throw "wheel version != tag" }
+        run: |
+          $py = "${{ steps.version.outputs.python }}"; $nu = "${{ steps.version.outputs.nuget }}"
+          if (!(Test-Path "dist/python/pysprig-$py-py3-none-any.whl")) { throw "wheel is not pysprig $py: $(Get-ChildItem dist/python)" }
+          foreach ($id in "BFC.Sprig", "BFC.Sprig.Bonsai") {
+            if (!(Test-Path "dist/nuget/$id.$nu.nupkg")) { throw "missing $id.$nu.nupkg: $(Get-ChildItem dist/nuget)" }
+          }
       - uses: actions/upload-artifact@v4
         with: {name: dist, path: dist}
 
@@ -50,7 +62,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
-      id-token: write  # trusted publishing
+      id-token: write
     steps:
       - uses: actions/download-artifact@v4
         with: {name: dist, path: dist}
@@ -60,9 +72,15 @@ jobs:
   nuget:
     needs: build
     runs-on: ubuntu-latest
+    environment: nuget
+    permissions:
+      id-token: write
     steps:
       - uses: actions/download-artifact@v4
         with: {name: dist, path: dist}
       - uses: actions/setup-dotnet@v5
         with: {dotnet-version: 8.x}
-      - run: dotnet nuget push "dist/nuget/*.nupkg" --api-key "${{ secrets.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
+      - uses: NuGet/login@v1
+        id: login
+        with: {user: '${{ secrets.NUGET_USER }}'}
+      - run: dotnet nuget push "dist/nuget/*.nupkg" --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate

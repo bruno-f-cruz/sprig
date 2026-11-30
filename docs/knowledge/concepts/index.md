@@ -1,6 +1,6 @@
 # Core concepts
 
-Transport-independent parts of comrx, under `src/comrx/`.
+Transport-independent parts of sprig, under `src/sprig/`.
 
 ## Contents
 - [spec.md](spec.md) — `protocol.yml`: keys, schema subset, checks, normalization, manifest.

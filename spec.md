@@ -1,10 +1,10 @@
-# comrx protocol specification
+# sprig protocol specification
 
 ## Abstract
 
-comrx is a request/reply and publish/subscribe protocol between the parts of a rig. One YAML document per protocol (the spec) declares its operations, channels and types; servers and clients in any language are generated from it and speak one JSON wire format over ZeroMQ or HTTP. Every conforming implementation provides lifecycle, heartbeat, timeouts, schema checks, timestamps and recording, so applications never re-implement them.
+sprig is a request/reply and publish/subscribe protocol between the parts of a rig. One YAML document per protocol (the spec) declares its operations, channels and types; servers and clients in any language are generated from it and speak one JSON wire format over ZeroMQ or HTTP. Every conforming implementation provides lifecycle, heartbeat, timeouts, schema checks, timestamps and recording, so applications never re-implement them.
 
-**Status:** spec format `comrx: 1`, implemented by comrx 0.1 (Python `comrx`, C# `ComRx` and `Bonsai.ComRx`).
+**Status:** spec format `sprig: 1`, implemented by sprig 0.1 (Python `sprig`, C# `Sprig` and `Bonsai.Sprig`).
 
 **Conventions:** MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as in RFC 2119. JSON examples are illustrative; field order is not significant. Times are UTC ISO 8601 unless stated.
 
@@ -30,7 +30,7 @@ One server owns a protocol instance; any number of clients connect to it. Both s
 
 ```text
                          protocol.yml
-                              │  comrx generate / comrx.load
+                              │  sprig generate / sprig.load
               ┌───────────────┴────────────────┐
               ▼                                ▼
 ┌──────────────────────────┐        ┌──────────────────────────────┐
@@ -54,7 +54,7 @@ A spec is a YAML 1.2 mapping. Unknown keys MUST be refused at every level.
 
 | Key | Required | Meaning |
 | --- | --- | --- |
-| `comrx` | no, default 1 | Spec format version. A loader MUST refuse a version it does not know. |
+| `sprig` | no, default 1 | Spec format version. A loader MUST refuse a version it does not know. |
 | `protocol` | yes | snake_case name. Default server name, recording folder and code prefix (`fip` -> `FipProtocol`). |
 | `version` | yes | Semantic version of the protocol (section 11). |
 | `description` | no | Human text, carried into generated docs. |
@@ -73,7 +73,7 @@ A spec is a YAML 1.2 mapping. Unknown keys MUST be refused at every level.
 **Normalization.** Loading fills every default, expands references and adds the built-ins. A normalized spec MUST load back unchanged. Its digest (a hash of the normalized form without runtime fields) identifies generated code built from it.
 
 ```yaml
-comrx: 1
+sprig: 1
 protocol: fip
 version: 0.3.0
 endpoints:
@@ -103,7 +103,7 @@ Supported keywords: `type` (including `[T, "null"]`), `properties`, `required`, 
 | Schema | JSON value | Python | C# |
 | --- | --- | --- | --- |
 | `string` | string | `str` | `string` |
-| `string`, `format: byte` | base64 string | `comrx.Bytes` | `byte[]` |
+| `string`, `format: byte` | base64 string | `sprig.Bytes` | `byte[]` |
 | `string`, `format: date-time` | ISO 8601 string | `datetime` | `DateTimeOffset` |
 | `integer` | number | `int` | `int` or `long` |
 | `number` | number | `float` | `double` |
@@ -250,11 +250,11 @@ A transport carries messages unchanged; the semantics above do not depend on it.
 | `GET /events/{channel}` | none | server-sent events: `id:` is `seq`, `data:` is the event message |
 | `POST /events/{channel}` | notification payload | 202 |
 
-The header fields travel as `x-comrx-id`, `x-comrx-source` and `x-comrx-seq`; the server sets `timestamp` on receipt. Error status codes: 404 `method_not_found`, 422 `invalid_params`, 409 declared error, 408 `expired`, 504 `timeout`, 503 `server_stopped`, 500 `internal_error` and `no_reply`. Stopping ends every event stream. The default port is `endpoints.http.port`.
+The header fields travel as `x-sprig-id`, `x-sprig-source` and `x-sprig-seq`; the server sets `timestamp` on receipt. Error status codes: 404 `method_not_found`, 422 `invalid_params`, 409 declared error, 408 `expired`, 504 `timeout`, 503 `server_stopped`, 500 `internal_error` and `no_reply`. Stopping ends every event stream. The default port is `endpoints.http.port`.
 
 ## 11. Versioning and compatibility
 
-Three versions are independent: the spec format (`comrx: 1`), each protocol's `version`, and the library packages.
+Three versions are independent: the spec format (`sprig: 1`), each protocol's `version`, and the library packages.
 
 **On connect.** A client built from a spec MUST call `describe` and refuse the server if its `protocol` differs or its major version differs. A client with no generated code MAY build its types from the manifest instead.
 
@@ -268,7 +268,7 @@ Three versions are independent: the spec format (`comrx: 1`), each protocol's `v
 
 The minor rules hold because receivers ignore undeclared fields (section 4), a client never calls an operation it does not know, and a server answers an unknown operation with `method_not_found`.
 
-**Wire format.** The header (section 5) and the base protocol (section 8) belong to spec format 1. Changing either needs a new `comrx` value.
+**Wire format.** The header (section 5) and the base protocol (section 8) belong to spec format 1. Changing either needs a new `sprig` value.
 
 ## 12. Recording format
 
@@ -277,7 +277,7 @@ A recording is a folder that carries its own spec, so it can be read without the
 ```text
 <root>/<folder>/      folder defaults to the protocol name
   protocol.yml        exact spec text the recording endpoint was built from
-  session.json        {comrx, protocol, version, recorder, side, name, endpoints, runs: [{started, stopped}]}
+  session.json        {sprig, protocol, version, recorder, side, name, endpoints, runs: [{started, stopped}]}
   rpc.jsonl           requests, replies and errors, both directions
   <channel>.jsonl     one file per channel
 ```
@@ -319,8 +319,8 @@ An implementation conforms when every item below holds without application code.
 
 ## 14. Security considerations
 
-comrx assumes a trusted rig network. It has no authentication, authorization or encryption: any host that reaches the ports can call every operation, publish on client-to-server channels and read every event.
+sprig assumes a trusted rig network. It has no authentication, authorization or encryption: any host that reaches the ports can call every operation, publish on client-to-server channels and read every event.
 
 - Servers SHOULD bind only the interfaces they need, and rigs SHOULD keep the ports off untrusted networks.
 - Schema validation bounds what handlers receive, but handlers MUST still treat payloads as untrusted input.
-- `comrx.load` executes code generated from a spec, a manifest or a recording; load only from sources you trust.
+- `sprig.load` executes code generated from a spec, a manifest or a recording; load only from sources you trust.

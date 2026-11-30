@@ -10,9 +10,9 @@ import pytest
 from conftest import free_ports
 from test_runtime import Behavior
 
-from comrx import Empty, Recorder, Server, connect, open_recording
-from comrx.transports import ZmqServerTransport
 from examples.behavior.behavior import SPEC, BehaviorProtocol, Choice, TaskState, TrialOutcome
+from sprig import Empty, Recorder, Server, connect, open_recording
+from sprig.transports import ZmqServerTransport
 
 
 async def _session(tmp_path: Path, record: str) -> Path:

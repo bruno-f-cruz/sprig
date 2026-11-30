@@ -1,8 +1,8 @@
 ---
 type: Component
 title: HTTP transport
-description: FastAPI endpoints for describe, requests and channels, with SSE for events; payload bodies with x-comrx-* headers; server_stopped on stop. Python only, behind the http extra.
-resource: src/comrx/transports/http.py
+description: FastAPI endpoints for describe, requests and channels, with SSE for events; payload bodies with x-sprig-* headers; server_stopped on stop. Python only, behind the http extra.
+resource: src/sprig/transports/http.py
 tags: [http, sse, transport]
 timestamp: 2026-11-30T00:00:00Z
 ---
@@ -14,4 +14,4 @@ timestamp: 2026-11-30T00:00:00Z
 | `GET /events/{channel}` | | SSE; `id:` is `seq`, `data:` the event message |
 | `POST /events/{channel}` | payload | 202 |
 
-Headers `x-comrx-id`, `x-comrx-source`, `x-comrx-seq` fill in the message header; the server stamps the timestamp on receipt. Port defaults to the spec's `endpoints.http.port`. Stopping answers running requests with `server_stopped` and ends event streams. Install with `pip install comrx[http]`. Bonsai does not speak HTTP.
+Headers `x-sprig-id`, `x-sprig-source`, `x-sprig-seq` fill in the message header; the server stamps the timestamp on receipt. Port defaults to the spec's `endpoints.http.port`. Stopping answers running requests with `server_stopped` and ends event streams. Install with `pip install pysprig[http]`. Bonsai does not speak HTTP.

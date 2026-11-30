@@ -11,9 +11,6 @@ import zmq
 import zmq.asyncio
 from conftest import free_port, free_ports
 
-from comrx import Empty, ErrorCode, ParamsError, RemoteError, Request, RpcFault, Server, connect
-from comrx.envelope import dump, utcnow
-from comrx.transports import ZmqServerTransport
 from examples.behavior.behavior import (
     BehaviorProtocol,
     Choice,
@@ -24,6 +21,9 @@ from examples.behavior.behavior import (
     TrialOutcome,
 )
 from examples.fip.fip import FipProtocol, Led, MeasureReply, MeasureRequest, StartReply, StartRequest
+from sprig import Empty, ErrorCode, ParamsError, RemoteError, Request, RpcFault, Server, connect
+from sprig.envelope import dump, utcnow
+from sprig.transports import ZmqServerTransport
 
 
 class Behavior:
@@ -264,7 +264,7 @@ async def test_unhandled_operations_are_allowed() -> None:
 
 async def test_http_server_stopped_answers_running_requests() -> None:
     pytest.importorskip("fastapi")
-    from comrx.transports import HttpServerTransport
+    from sprig.transports import HttpServerTransport
 
     port = free_port()
     server = Server(FipProtocol, timeout=30)
@@ -285,7 +285,7 @@ async def test_http_server_stopped_answers_running_requests() -> None:
 
 async def test_http_transport() -> None:
     pytest.importorskip("fastapi")
-    from comrx.transports import HttpServerTransport
+    from sprig.transports import HttpServerTransport
 
     port = free_port()
     server = Server(BehaviorProtocol)

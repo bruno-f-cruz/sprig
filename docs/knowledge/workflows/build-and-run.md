@@ -12,13 +12,13 @@ Requires uv and the .NET 8 SDK.
 ```sh
 uv sync --all-extras
 dotnet tool restore                      # bonsai.sgen
-uv run comrx generate                    # every target in comrx.toml (Python modules, C# types and operators)
-dotnet build dotnet/ComRx.slnx
+uv run sprig generate                    # every target in sprig.toml (Python modules, C# types and operators)
+dotnet build dotnet/Sprig.slnx
 uv run pytest                            # Python; add -m interop for Python <-> Bonsai
-dotnet test dotnet/ComRx.slnx            # C#, net472 and net8.0
+dotnet test dotnet/Sprig.slnx            # C#, net472 and net8.0
 ```
 
-`scripts/regenerate.ps1` does everything after a spec or runtime change: `uv sync`, `comrx generate`, build, repack ComRx and Bonsai.ComRx (after deleting `dotnet/artifacts`, the NuGet cache copies and `.bonsai/Packages/*ComRx.*`), build `Extensions.csproj` (C# 5), export the workflows, reinstall the Bonsai packages.
+`scripts/regenerate.ps1` does everything after a spec or runtime change: `uv sync`, `sprig generate`, build, repack Sprig and Bonsai.Sprig (after deleting `dotnet/artifacts`, the NuGet cache copies and `.bonsai/Packages/*Sprig.*`), build `Extensions.csproj` (C# 5), export the workflows, reinstall the Bonsai packages.
 
 ## In Bonsai
 

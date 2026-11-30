@@ -1,23 +1,23 @@
 ---
 type: System Overview
-title: comrx overview
-description: What comrx is; how one protocol.yml yields Python and Bonsai code (static and runtime), the shared wire, and the behaviors both runtimes give without user code.
+title: sprig overview
+description: What sprig is; how one protocol.yml yields Python and Bonsai code (static and runtime), the shared wire, and the behaviors both runtimes give without user code.
 resource: README.md
 tags: [overview, rpc, pubsub, bonsai, yaml]
 timestamp: 2026-11-30T00:00:00Z
 ---
 
-comrx defines request/reply operations and pub/sub channels once, in a YAML spec (`protocol.yml`), for rigs whose parts are written in Python and Bonsai (C#). Everything else is generated from the spec.
+sprig defines request/reply operations and pub/sub channels once, in a YAML spec (`protocol.yml`), for rigs whose parts are written in Python and Bonsai (C#). Everything else is generated from the spec.
 
 ## Dataflow
 
 ```text
 protocol.yml ── load + check + normalize ──► Spec
-    ├─ Python template ──► <protocol>.py           static module: pydantic models + protocol class (comrx generate)
-    ├─ same template, exec'd in memory ──► module   runtime: comrx.load(spec | manifest | recording)
+    ├─ Python template ──► <protocol>.py           static module: pydantic models + protocol class (sprig generate)
+    ├─ same template, exec'd in memory ──► module   runtime: sprig.load(spec | manifest | recording)
     ├─ C# template ──► <P>Protocol.Operators.Generated.cs   Bonsai operators, endpoint classes, protocol table
     └─ bonsai.sgen ──► <P>Protocol.Types.Generated.cs       C# payload classes
-Python runtime (comrx)  ◄── one wire: ZeroMQ ROUTER/DEALER + XPUB/SUB, one message header ──►  C# runtime (ComRx, Bonsai.ComRx)
+Python runtime (sprig)  ◄── one wire: ZeroMQ ROUTER/DEALER + XPUB/SUB, one message header ──►  C# runtime (Sprig, Bonsai.Sprig)
 ```
 
 ## Vocabulary

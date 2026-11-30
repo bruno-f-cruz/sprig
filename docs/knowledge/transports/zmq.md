@@ -2,7 +2,7 @@
 type: Component
 title: ZeroMQ transport
 description: ROUTER/DEALER for requests and notifications, XPUB/SUB for events with retained-value replay, IMMEDIATE clients, flush on stop, default ports from the spec; Windows event-loop caveat.
-resource: src/comrx/transports/zmq.py
+resource: src/sprig/transports/zmq.py
 tags: [zmq, transport]
 timestamp: 2026-11-30T00:00:00Z
 ---

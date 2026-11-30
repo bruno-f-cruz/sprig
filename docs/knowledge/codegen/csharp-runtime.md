@@ -1,23 +1,23 @@
 ---
 type: Component
 title: C# runtime
-description: The ComRx package (messages, RpcServer, RpcClient, SchemaValidator, Recorder; no Bonsai dependency) and Bonsai.ComRx (operators), their behaviors, and the Bonsai specifics behind them.
+description: The Sprig package (messages, RpcServer, RpcClient, SchemaValidator, Recorder; no Bonsai dependency) and Bonsai.Sprig (operators), their behaviors, and the Bonsai specifics behind them.
 resource: dotnet/src/
 tags: [csharp, netmq, bonsai, nuget]
 timestamp: 2026-11-30T00:00:00Z
 ---
 
-`dotnet/src/ComRx` and `dotnet/src/Bonsai.ComRx` target net472 and net8.0. ComRx uses NetMQ 4.0.1.12, Newtonsoft.Json and the Rx Bonsai.Core 2.9 uses (Rx-Linq 2.2.5 on net472, System.Reactive 6.0.1 on net8.0).
+`dotnet/src/Sprig` and `dotnet/src/Bonsai.Sprig` target net472 and net8.0. Sprig uses NetMQ 4.0.1.12, Newtonsoft.Json and the Rx Bonsai.Core 2.9 uses (Rx-Linq 2.2.5 on net472, System.Reactive 6.0.1 on net8.0).
 
 | File | Contents |
 |---|---|
-| `ComRx/Messages.cs` | `IMessage` (`ReceivedAt`), `RawMessage`, `Message<T>`, `Event<T>`, `RpcCall<TReq, TRep>`, `Reply<T>`, `ErrorInfo`, `Exchange`, `RpcFault`, `RpcException`, `Empty`, `Heartbeat`, `Lifecycle`, `ClientInfo`, `ManagedChannels` |
-| `ComRx/Protocol.cs` | `ProtocolInfo` (manifest JSON, spec YAML, endpoint types, operation/channel table) |
-| `ComRx/RpcServer.cs` | ROUTER + XPUB; `Claim`, pending table, schema checks, expiry, lifecycle, heartbeat status, `Clients`, farewell on dispose (`server_stopped`, stopping, flush) |
-| `ComRx/RpcClient.cs` | DEALER + SUB; `Send` (exactly one `Exchange`, errors as values), `Request`, `Publish`, `Events`; backlog that never sends a request whose caller gave up; describe check (`Fault`); `lost`; `Dropped(channel)`; `ClockOffset`; `_alive` keepalive |
-| `ComRx/SchemaValidator.cs` | validation for the spec's JSON Schema subset |
-| `ComRx/Recorder.cs` | the recording layout |
-| `Bonsai.ComRx/Operators.cs` | `ParseBuilder`, `Reply`, `RequestBuilder`, `PublishBuilder`, `Raise`, `RaiseFromError`, `Record`, `MessageNameConverter` |
+| `Sprig/Messages.cs` | `IMessage` (`ReceivedAt`), `RawMessage`, `Message<T>`, `Event<T>`, `RpcCall<TReq, TRep>`, `Reply<T>`, `ErrorInfo`, `Exchange`, `RpcFault`, `RpcException`, `Empty`, `Heartbeat`, `Lifecycle`, `ClientInfo`, `ManagedChannels` |
+| `Sprig/Protocol.cs` | `ProtocolInfo` (manifest JSON, spec YAML, endpoint types, operation/channel table) |
+| `Sprig/RpcServer.cs` | ROUTER + XPUB; `Claim`, pending table, schema checks, expiry, lifecycle, heartbeat status, `Clients`, farewell on dispose (`server_stopped`, stopping, flush) |
+| `Sprig/RpcClient.cs` | DEALER + SUB; `Send` (exactly one `Exchange`, errors as values), `Request`, `Publish`, `Events`; backlog that never sends a request whose caller gave up; describe check (`Fault`); `lost`; `Dropped(channel)`; `ClockOffset`; `_alive` keepalive |
+| `Sprig/SchemaValidator.cs` | validation for the spec's JSON Schema subset |
+| `Sprig/Recorder.cs` | the recording layout |
+| `Bonsai.Sprig/Operators.cs` | `ParseBuilder`, `Reply`, `RequestBuilder`, `PublishBuilder`, `Raise`, `RaiseFromError`, `Record`, `MessageNameConverter` |
 
 JSON is read with date parsing off; `byte[]` is base64.
 
@@ -32,4 +32,4 @@ JSON is read with date parsing off; `byte[]` is base64.
 
 ## Interop host
 
-`dotnet/tests/ComRx.Interop` builds the example workflows from code and runs them as the editor does (`ToInspectableGraph().BuildObservable()`). Modes: `serve [rpc events [record dir]]`, `call-behavior`, `watch-behavior <s>`, `export <dir>`.
+`dotnet/tests/Sprig.Interop` builds the example workflows from code and runs them as the editor does (`ToInspectableGraph().BuildObservable()`). Modes: `serve [rpc events [record dir]]`, `call-behavior`, `watch-behavior <s>`, `export <dir>`.

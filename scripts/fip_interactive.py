@@ -12,8 +12,8 @@ import typing as t
 
 from pydantic import ValidationError
 
-from comrx import Client, Empty, Reply, connect
 from examples.fip.fip import FipProtocol, LedPower, MeasureRequest, StartRequest
+from sprig import Client, Empty, Reply, connect
 
 if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())  # pyzmq asyncio needs a selector loop
