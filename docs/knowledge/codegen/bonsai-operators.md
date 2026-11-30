@@ -12,6 +12,7 @@ timestamp: 2026-11-30T00:00:00Z
 ```text
 CreateFipProtocolServer -> ResourceSubject (Fip)
 SubscribeSubject (Fip) -> Parse (Type = Start) -> Reply { ... -> StartReply }
+SubscribeSubject (Fip) ---------------------------^
 SubscribeSubject (Fip) -> Parse (Type = LedPower) -> SetLed -> Publish (Channel = Heartbeat)
 SubscribeSubject (Fip) ---------------------------------------^
 ```
@@ -23,14 +24,14 @@ SubscribeSubject (Fip) ---------------------------------------^
 | `Create<P>Server` | addresses, `Name`, `Timeout` | Emits one `<P>Server` and completes. A `ResourceSubject` holds it and disposes it when the workflow stops. |
 | `Create<P>Client` | addresses, `Name`, `Timeout` | Emits one `<P>Client` and completes. |
 | `Parse` | `Type` (string; dropdown of operations and channels, plus empty) | Input: server or client. Empty: every message as `IMessage`. Operation (server only): claims it, emits `<Op>Call`. Channel: `Event<T>`; a client replays the latest value of retained channels to late subscribers. |
-| `Reply` | none | Runtime operator, nested. Input: `<Op>Call`. Runs the inside once per request, concurrently; the first output is the reply. |
+| `Reply` | none | Runtime operator, nested. Two inputs, either order: `<Op>Call` requests and the server they came from. Runs the inside once per request, concurrently, with the request as its first input and the server as its second; the first output is the reply. |
 | `Raise` | | Runtime operator. Inside a `Reply`: sends the input as a declared error. |
 | `Request` | `Operation` (`<P>Operation`) | Two inputs, either order: client and requests. Emits `Message<TReply>` as replies arrive; requests overlap. `Operation` needed only when several operations take the input type. Error replies raise `RpcException`. |
 | `Publish` | `Channel` (`<P>Channel`) | Two inputs, either order: server or client, and values. Sends each value. |
 
 Also generated: `<P>Info` (manifest JSON, endpoint types, operation and channel table), `<P>MessageNames` (the `Type` dropdown), and one `<Op>Call : RpcCall<TReq, TRep>` per operation, marked `[RpcOperation("op", declared errors...)]`.
 
-`Parse`, `Request` and `Publish` bind to the first server or client they receive and keep it while they run; a different one arriving later is an error. Using a disposed server or client throws `ObjectDisposedException`.
+`Parse`, `Reply`, `Request` and `Publish` bind to the first server or client they receive and keep it while they run; a different one arriving later is an error. Using a disposed server or client throws `ObjectDisposedException`.
 
 `Reply` has no properties because Bonsai copies nested operators by passing only the inner workflow to their constructor; the operation comes from the input type and each call carries its server.
 
@@ -39,7 +40,8 @@ Also generated: `<P>Info` (manifest JSON, endpoint types, operation and channel 
 | Situation | Result |
 |---|---|
 | Inside of `Reply` outputs the wrong type | build error |
-| `Reply` fed anything but parsed requests | build error |
+| `Reply` without both requests and a server | build error |
+| `Reply` gets a request from a server other than its server input | the caller gets `internal_error`; the `Reply` fails |
 | `Parse` input is not this protocol's server or client | build error |
 | `Parse`/`Publish` on a channel in the wrong direction; `Parse` of an operation on a client | build error |
 | `Parse` with an unknown `Type` | build error listing the valid names |

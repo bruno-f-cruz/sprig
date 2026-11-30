@@ -37,9 +37,9 @@ static class Workflows
     public const string BehaviorRpc = "tcp://localhost:7555", BehaviorEvents = "tcp://localhost:7556";
 
     // CreateFipProtocolServer -> ResourceSubject(Fip)
-    // Fip -> Parse(Start)   -> Reply { TryStart -> StartAccepted -> output; TryStart -> StartRejected -> Raise }
-    // Fip -> Parse(Stop)    -> Reply { TryStop -> StopAccepted -> output; TryStop -> StopRejected -> Raise }
-    // Fip -> Parse(Measure) -> Reply { Measure -> output }   (slow; requests overlap)
+    // Fip -> Parse(Start)   -> Reply <- Fip { TryStart -> StartAccepted -> output; TryStart -> StartRejected -> Raise }
+    // Fip -> Parse(Stop)    -> Reply <- Fip { TryStop -> StopAccepted -> output; TryStop -> StopRejected -> Raise }
+    // Fip -> Parse(Measure) -> Reply <- Fip { Measure -> output }   (slow; requests overlap)
     // Fip -> Parse(LedPower) -> SetLed -> Publish(Heartbeat) <- Fip
     // Timer(1 s)   -> MakeHeartbeat -> Publish(Heartbeat) <- Fip;  MakeState -> Publish(State) <- Fip
     // Timer(0.5 s) -> MakeFrames -> Publish(Frames) <- Fip
@@ -49,9 +49,9 @@ static class Workflows
         g.Chain(g.Add(new Fip.CreateFipProtocolServer { RpcAddress = rpc, EventsAddress = events }), new Bonsai.Reactive.ResourceSubject { Name = "Fip" });
         Node FipSubject() => g.Add(new SubscribeSubject { Name = "Fip" });
 
-        g.Chain(FipSubject(), new Fip.Parse { Type = "Start" }, Nested(new TryStart(), new StartAccepted(), new StartRejected()), new Print { Label = "start ->" });
-        g.Chain(FipSubject(), new Fip.Parse { Type = "Stop" }, Nested(new TryStop(), new StopAccepted(), new StopRejected()), new Print { Label = "stop ->" });
-        g.Chain(FipSubject(), new Fip.Parse { Type = "Measure" }, Nested(new Measure()), new Print { Label = "measure ->" });
+        g.Chain(g.Answer(FipSubject(), new Fip.Parse { Type = "Start" }, Nested(new TryStart(), new StartAccepted(), new StartRejected())), new Print { Label = "start ->" });
+        g.Chain(g.Answer(FipSubject(), new Fip.Parse { Type = "Stop" }, Nested(new TryStop(), new StopAccepted(), new StopRejected())), new Print { Label = "stop ->" });
+        g.Chain(g.Answer(FipSubject(), new Fip.Parse { Type = "Measure" }, Nested(new Measure())), new Print { Label = "measure ->" });
 
         var fip = FipSubject();
         g.Publish(fip, g.Chain(fip, new Fip.Parse { Type = "LedPower" }, new SetLed(), new Print { Label = "led_power ->" }),
@@ -136,15 +136,30 @@ static class Workflows
         }
 
         Attempt("Parse(Stop) -> Reply whose inside handles start", g =>
-            g.Chain(Server(g), new Fip.Parse { Type = "Stop" }, Nested(new TryStart(), new StartAccepted())));
+            g.Answer(Server(g), new Fip.Parse { Type = "Stop" }, Nested(new TryStart(), new StartAccepted())));
         Attempt("Reply's inside outputs the request instead of StartReply", g =>
         {
             var reply = new Reply();
             reply.Workflow.AddEdge(reply.Workflow.Add(new WorkflowInputBuilder()), reply.Workflow.Add(new WorkflowOutputBuilder()), new ExpressionBuilderArgument(0));
-            g.Chain(Server(g), new Fip.Parse { Type = "Start" }, reply);
+            g.Answer(Server(g), new Fip.Parse { Type = "Start" }, reply);
         });
-        Attempt("Reply fed the server directly, without Parse", g =>
-            g.Chain(Server(g), Nested(new TryStart(), new StartAccepted())));
+        Attempt("Reply without its server input", g =>
+            g.Chain(Server(g), new Fip.Parse { Type = "Start" }, Nested(new TryStart(), new StartAccepted())));
+        Attempt("Reply fed the server twice, no requests", g =>
+        {
+            var server = Server(g);
+            g.Publish(server, server, Nested(new TryStart(), new StartAccepted()));
+        });
+        Attempt("Reply wired to a different server than its Parse (a request arrives)", g =>
+        {
+            var a = Server(g);
+            var b = g.Add(new Fip.CreateFipProtocolServer { Name = "fip-b", RpcAddress = "tcp://*:6661", EventsAddress = "tcp://*:6662" });
+            var reply = g.Add(Nested(new TryStart(), new StartAccepted()));
+            g.Edge(g.Chain(a, new Fip.Parse { Type = "Start" }), reply, 0);
+            g.Edge(b, reply, 1);
+            var client = g.Add(new Fip.CreateFipProtocolClient { Name = "probe", RpcAddress = "tcp://localhost:6655", EventsAddress = "tcp://localhost:6656" });
+            g.Publish(client, g.Chain(g.Add(new Bonsai.Reactive.Timer { DueTime = TimeSpan.FromMilliseconds(300) }), new MakeStartRequest()), new Fip.Request());
+        });
         Attempt("Parse(Frames) on the server: frames go server to client", g =>
             g.Chain(Server(g), new Fip.Parse { Type = "Frames" }));
         Attempt("Parse(Stat): no such operation or channel", g =>
@@ -163,7 +178,7 @@ static class Workflows
         Attempt("two Parse(Start) on one server", g =>
         {
             for (var i = 0; i < 2; i++)
-                g.Chain(Server(g), new Fip.Parse { Type = "Start" }, Nested(new TryStart(), new StartAccepted()));
+                g.Answer(Server(g), new Fip.Parse { Type = "Start" }, Nested(new TryStart(), new StartAccepted()));
         });
         Attempt("Publish fed a second server: endpoints bind once", g =>
         {
@@ -214,6 +229,13 @@ static class Workflows
     }
 }
 
+/// <summary>A default start request, for checks that need a client to send one.</summary>
+sealed class MakeStartRequest : Transform<long, Fip.StartRequest>
+{
+    public override IObservable<Fip.StartRequest> Process(IObservable<long> source) =>
+        System.Reactive.Linq.Observable.Select(source, _ => new Fip.StartRequest { FrameRateHz = 10 });
+}
+
 /// <summary>Small helper over Bonsai's workflow graph.</summary>
 sealed class Graph
 {
@@ -236,6 +258,15 @@ sealed class Graph
             from = node;
         }
         return from;
+    }
+
+    /// <summary>server -> parse -> reply, and server -> reply: the Reply's two inputs, requests first.</summary>
+    public Node Answer(Node server, object parse, object reply)
+    {
+        var node = Add(reply);
+        Edge(Chain(server, parse), node, 0);
+        Edge(server, node, 1);
+        return node;
     }
 
     /// <summary>A two-input operator (Publish, Request): the endpoint first, the values second.</summary>

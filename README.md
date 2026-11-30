@@ -99,6 +99,7 @@ Handlers, payloads and replies are checked by mypy/pyright against the protocol.
 ```text
 CreateFipProtocolServer -> ResourceSubject (Fip)
 SubscribeSubject (Fip) -> Parse (Type = Start) -> Reply { ... -> StartReply }
+SubscribeSubject (Fip) ---------------------------^
 SubscribeSubject (Fip) -> Parse (Type = LedPower) -> SetLed -> Publish (Channel = Heartbeat)
 SubscribeSubject (Fip) ---------------------------------------^
 ```
@@ -108,7 +109,7 @@ SubscribeSubject (Fip) ---------------------------------------^
 | `Create<P>Server` | Serves the protocol. Emits the server (`<P>Server`) once and completes; keep it in a `ResourceSubject`, which disposes it when the workflow stops. Request timeout (10 s default). |
 | `Create<P>Client` | Connects to a server. Emits the client (`<P>Client`) once, same pattern. |
 | `Parse` (`Type`) | Takes a server or client and subscribes. `Type` empty: every message, as `IMessage`. An operation (server only): claims it and emits its requests as `StartCall`. A channel: emits `Event<LedPower>`. |
-| `Reply` | Nested, no properties. Takes requests from `Parse`; the operation comes from the input type. Runs the inside once per request; the first value it outputs is the reply. |
+| `Reply` | Nested, no properties. Two inputs: requests from `Parse`, and the server they came from. The operation comes from the request type. Runs the inside once per request; the first value it outputs is the reply. A request from a different server is an error. |
 | `Raise` | Inside a `Reply`: sends the input value back as a declared error. |
 | `Request` (`Operation`) | Two inputs: a client and the requests. Emits `Message<TReply>`. `Operation` is needed only when several operations take the input type. Error replies raise `RpcException`. |
 | `Publish` (`Channel`) | Two inputs: a server or client, and the values. Sends each value on the channel. |
@@ -117,7 +118,7 @@ Guarantees:
 
 - Wrong types do not build: the inside of a `Reply` must output the operation's reply type; `Publish` values must be the channel's payload; `Parse` and `Publish` refuse a channel in the wrong direction.
 - One `Parse` per operation per server. A second one fails when the workflow starts.
-- `Parse`, `Request` and `Publish` bind to the first server or client they receive; a different one later is an error. A disposed server or client throws `ObjectDisposedException`.
+- `Parse`, `Reply`, `Request` and `Publish` bind to the first server or client they receive; a different one later is an error. A disposed server or client throws `ObjectDisposedException`.
 - Every request gets exactly one response: the reply, an error (exceptions become `internal_error`, `Raise` sends the declared error), `no_reply`, `timeout`, or `method_not_found` when nothing parses it.
 - Requests run concurrently: `Reply` starts the inside for each request as it arrives, off the socket thread, and replies as each finishes. `Request` sends without waiting for earlier replies. Errors go to the caller and do not stop the `Reply`.
 

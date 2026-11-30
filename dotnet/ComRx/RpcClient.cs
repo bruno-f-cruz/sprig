@@ -178,6 +178,13 @@ namespace ComRx
         public void Dispose()
         {
             if (Interlocked.Exchange(ref disposed, 1) == 1) return;
+            // Disposing from the poller's own thread would wait on itself forever: finish on another thread.
+            if (poller.CanExecuteTaskInline) System.Threading.Tasks.Task.Run(() => Close());
+            else Close();
+        }
+
+        void Close()
+        {
             poller.Stop();
             poller.Dispose();
             dealer.Dispose();

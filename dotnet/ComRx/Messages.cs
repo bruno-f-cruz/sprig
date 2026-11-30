@@ -76,8 +76,14 @@ namespace ComRx
         public override string ToString() => $"{Kind} {Name} from {Source} at {Timestamp:O}";
     }
 
+    /// <summary>Gives the runtime the received message behind a typed one.</summary>
+    internal interface IRawMessage
+    {
+        RawMessage Raw { get; }
+    }
+
     /// <summary>A message with a typed payload.</summary>
-    public class Message<T> : IMessage
+    public class Message<T> : IMessage, IRawMessage
     {
         internal Message(RawMessage raw, T payload)
         {
@@ -86,6 +92,7 @@ namespace ComRx
         }
 
         internal RawMessage Raw { get; }
+        RawMessage IRawMessage.Raw => Raw;
         public MessageKind Kind => Raw.Kind;
         public string Name => Raw.Name;
         public DateTimeOffset Timestamp => Raw.Timestamp;

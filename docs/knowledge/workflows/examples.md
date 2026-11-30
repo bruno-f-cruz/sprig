@@ -16,7 +16,7 @@ Laid out like Aind.Behavior.VrForaging: workflows next to an `Extensions` folder
 
 | File | Contents |
 |---|---|
-| `fip_server.bonsai` | `CreateFipProtocolServer` -> `ResourceSubject(Fip)`; `Parse(Start)`, `Parse(Stop)`, `Parse(Measure)` each -> `Reply`; `Parse(LedPower)` -> `SetLed` -> `Publish(Heartbeat)`; timers publishing heartbeat, state, frames |
+| `fip_server.bonsai` | `CreateFipProtocolServer` -> `ResourceSubject(Fip)`; `Parse(Start)`, `Parse(Stop)`, `Parse(Measure)` each -> `Reply` (second input: `Fip`); `Parse(LedPower)` -> `SetLed` -> `Publish(Heartbeat)`; timers publishing heartbeat, state, frames |
 | `behavior_client.bonsai` | `CreateBehaviorProtocolClient` -> `ResourceSubject(Behavior)`; `Parse` for trial and state; timed `Request(start)`, `Request(stop)`, and a second `stop` that raises `TaskNotRunning` |
 | `Extensions/Rig.cs` | `SimulatedCamera`, `TryStart`/`TryStop` with accepted/rejected branches, `Measure` (replies after `duration_s`), heartbeat/state/frame makers, `Print` |
 

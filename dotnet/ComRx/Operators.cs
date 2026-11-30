@@ -178,13 +178,14 @@ namespace ComRx
     }
 
     /// <summary>
-    /// Answers requests from <c>Parse</c>. The workflow inside runs once per request, with the request as input,
+    /// Answers requests from <c>Parse</c>. Two inputs, either order: the requests, and the server they came from.
+    /// The workflow inside runs once per request, with the request as its first input (the server is the second),
     /// and its first output is the reply. Requests are handled concurrently: a new one starts while earlier ones
-    /// are still running. The operation comes from the input type; the inside must output its reply type.
+    /// are still running. The operation comes from the request type; the inside must output its reply type.
     /// Exceptions become error replies (declared errors via <see cref="Raise"/>) and do not stop the Reply.
     /// </summary>
     [WorkflowElementCategory(ElementCategory.Combinator)]
-    [Description("Answers parsed requests with the workflow inside, concurrently. The operation comes from the input type.")]
+    [Description("Answers parsed requests (two inputs: requests, server) with the workflow inside, concurrently.")]
     public class Reply : WorkflowExpressionBuilder
     {
         static readonly MethodInfo ReturnMethod = typeof(Observable).GetMethods()
@@ -195,32 +196,32 @@ namespace ComRx
         /// <summary>Used by Bonsai when it copies the workflow. Reply has no settings, so nothing is lost.</summary>
         public Reply(ExpressionBuilderGraph workflow) : base(workflow) { }
 
-        public override Bonsai.Range<int> ArgumentRange => Bonsai.Range.Create(1, 1);
+        public override Bonsai.Range<int> ArgumentRange => Bonsai.Range.Create(2, 2);
 
         public override Expression Build(IEnumerable<Expression> arguments)
         {
-            var source = arguments.First();
+            var inputs = arguments.ToArray();
+            if (!Generic.SplitEndpoint(inputs, t => typeof(RpcServer).IsAssignableFrom(t), out var server, out var source))
+                throw new InvalidOperationException(
+                    "Reply takes two inputs: the requests (from Parse with Type set to an operation) and the server they came from.");
             var input = Generic.ElementType(source);
             var types = Generic.CallTypes(input);
             var operation = RpcOperationAttribute.Of(input);
             if (types == null || operation == null)
-            {
-                if (typeof(RpcServer).IsAssignableFrom(input))
-                    throw new InvalidOperationException("Reply answers parsed requests: put a Parse with Type set to an operation before it.");
                 throw new InvalidOperationException($"Reply takes requests from Parse (Type set to an operation), not {Generic.Describe(input)}.");
-            }
 
             var reply = types[1];
             var parameter = Expression.Parameter(input);
             var workflowInput = Expression.Call(ReturnMethod.MakeGenericMethod(input), parameter);
-            return BuildWorkflow(arguments, workflowInput, body =>
+            // BuildWorkflow puts workflowInput in the inside's first input and passes the rest through: requests first.
+            return BuildWorkflow(new[] { source, server }, workflowInput, body =>
             {
                 var output = Generic.ElementType(body);
                 if (output != reply)
                     throw new InvalidOperationException($"The workflow inside Reply for '{operation.Name}' must output {reply.Name}, but it outputs {output.Name}.");
                 var handler = Expression.Lambda(body, parameter);
-                return Expression.Call(Generic.Method(typeof(ReplyOps), nameof(ReplyOps.Process)).MakeGenericMethod(input, reply),
-                                       source, handler, Expression.Constant(operation));
+                return Expression.Call(Generic.Method(typeof(ReplyOps), nameof(ReplyOps.Process)).MakeGenericMethod(Generic.ElementType(server), input, reply),
+                                       server, source, handler, Expression.Constant(operation));
             });
         }
     }
@@ -356,11 +357,19 @@ namespace ComRx
 
     static class ReplyOps
     {
-        internal static IObservable<TReply> Process<TCall, TReply>(IObservable<TCall> source, Func<TCall, IObservable<TReply>> handler, RpcOperationAttribute operation)
+        internal static IObservable<TReply> Process<TServer, TCall, TReply>(IObservable<TServer> servers, IObservable<TCall> source, Func<TCall, IObservable<TReply>> handler, RpcOperationAttribute operation)
+            where TServer : RpcServer
             where TCall : IRpcCall
         {
-            // SelectMany: each request gets its own run of the inside, started as soon as it arrives.
-            return source.SelectMany(call => Handle(call, handler, operation));
+            // Each request gets its own run of the inside, started as soon as it arrives (SelectMany inside WithEndpoint).
+            return EndpointOps.WithEndpoint(servers, source, (server, call) =>
+            {
+                var from = ((IRawMessage)call).Raw.Server;
+                if (ReferenceEquals(from, server)) return Handle(call, handler, operation);
+                var message = $"Reply got a '{operation.Name}' request from server '{from.Name}', but its server input is '{server.Name}'. Wire the Reply to the server its Parse reads from.";
+                call.Fail(ErrorCode.InternalError, message, null);
+                return Observable.Throw<TReply>(new InvalidOperationException(message));
+            });
         }
 
         static IObservable<TReply> Handle<TCall, TReply>(TCall call, Func<TCall, IObservable<TReply>> handler, RpcOperationAttribute operation)

@@ -58,6 +58,9 @@ namespace ComRx
             }
 
             xpub.Options.XPubVerbose = true;
+            // No linger: a stopped server releases its ports at once, even with clients connected.
+            router.Options.Linger = TimeSpan.Zero;
+            xpub.Options.Linger = TimeSpan.Zero;
             try
             {
                 Bind(router, rpcAddress);
@@ -286,6 +289,14 @@ namespace ComRx
                 foreach (var timer in pending.Values) timer.Dispose();
                 pending.Clear();
             }
+            // Disposing from the poller's own thread (an error raised while handling a message) would wait on
+            // itself forever and keep the ports bound: finish on another thread.
+            if (poller.CanExecuteTaskInline) System.Threading.Tasks.Task.Run(() => Close());
+            else Close();
+        }
+
+        void Close()
+        {
             poller.Stop();
             poller.Dispose();
             router.Dispose();

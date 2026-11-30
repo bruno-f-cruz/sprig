@@ -21,6 +21,7 @@ JSON is read with date parsing off, so timestamps and date-like strings stay tex
 ## Bonsai specifics
 
 - Bonsai connects a node with several outputs only after all of them subscribe. `Request` and `Publish` subscribe to both inputs at once, so the endpoint and the values can come from the same `SubscribeSubject`.
+- An error raised while handling a message tears the workflow down on the endpoint's own NetMQ poller thread; `Dispose` then finishes on another thread, since the poller cannot wait for itself. Server sockets have zero linger, so ports are free as soon as the server stops.
 - `ResourceSubject` is an AsyncSubject: it emits once its source completes. The `Create` sources emit the endpoint and complete; the subject disposes it when the workflow stops.
 - Bonsai copies nested operators with `Activator.CreateInstance(type, workflow)` and keeps only `Name`, `Description` and `InstanceNumber`, so `Reply` has no settings.
 - .NET Framework's `XmlSerializer` cannot read `TimeSpan`; generated sources serialize `Timeout` through a string `TimeoutXml` property, as Bonsai's own operators do.
