@@ -7,5 +7,5 @@ Architecture and context for comrx: pydantic-defined request/reply and pub/sub p
 - [concepts/](concepts/index.md) — protocol declaration, manifest, JSON Schema, envelopes, server, client.
 - [transports/](transports/index.md) — ZeroMQ and HTTP framing.
 - [codegen/](codegen/index.md) — Bonsai operators, sgen types, the C# runtime.
-- [workflows/](workflows/index.md) — build, demos, examples, known gaps.
+- [workflows/](workflows/index.md) — build, demos, examples.
 - [log.md](log.md) — change history.
