@@ -1,14 +1,11 @@
-"""Runtime client built from a server's manifest.
+"""Client of a running server.
 
-``await connect(url)`` asks the server to ``describe`` itself. Two ways to use the result:
+``await connect(url, FipProtocol)`` asks the server to ``describe`` itself, checks the protocol and major
+version, and returns a client: ``invoke(FipProtocol.start, StartRequest(...))``,
+``listen(FipProtocol.frames)``, ``send(FipProtocol.led_power, LedPower(...))``. Results are messages
+(``Reply[StartReply]``, ``Event[FrameStats]``) with their header.
 
-- Typed, with the protocol class: ``invoke(FipProtocol.start, StartRequest(...))``,
-  ``listen(FipProtocol.frames)``, ``send(FipProtocol.led_power, LedPower(...))``.
-  Returns messages (``Reply[StartReply]``, ``Event[FrameStats]``) with their header.
-- Dynamic, without it: ``client.call.start(...)``, ``client.subscribe.frames()``,
-  ``client.publish.led_power(...)``. Returns payloads as ``Record`` objects, or pydantic
-  models when ``connect(url, protocol=...)`` was given.
-
+Without the generated code, ``client.module`` builds the same classes from the server's manifest.
 Values are checked against the manifest's JSON Schema before sending.
 """
 
@@ -17,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import types
 import typing as t
 from collections import defaultdict
 from urllib.parse import urlparse
@@ -26,9 +24,9 @@ from pydantic import BaseModel
 
 from .base import Lifecycle
 from .envelope import ErrorReply, Event, Notification, Reply, Request, dump, new_id, parse_message
-from .manifest import Manifest
+from .loader import load
 from .protocol import Channel, Direction, Protocol, Rpc
-from .transports.http import HttpClientTransport
+from .spec import Spec, load_spec
 from .transports.zmq import ZmqClientTransport
 
 logger = logging.getLogger(__name__)
@@ -37,20 +35,6 @@ T = t.TypeVar("T")
 TReq = t.TypeVar("TReq", bound=BaseModel)
 TRep = t.TypeVar("TRep", bound=BaseModel)
 TPay = t.TypeVar("TPay", bound=BaseModel)
-
-
-class Record(dict):  # type: ignore[type-arg]
-    """A dict with attribute access, for results of an untyped client."""
-
-    def __getattr__(self, name: str) -> t.Any:
-        try:
-            value = self[name]
-        except KeyError:
-            raise AttributeError(name) from None
-        return Record(value) if isinstance(value, dict) else value
-
-    def __repr__(self) -> str:
-        return "Record(" + ", ".join(f"{k}={v!r}" for k, v in self.items()) + ")"
 
 
 class RemoteError(Exception):
@@ -65,7 +49,7 @@ class ParamsError(ValueError):
 
 
 class _Validator:
-    def __init__(self, manifest: Manifest) -> None:
+    def __init__(self, manifest: Spec) -> None:
         self._manifest = manifest
         self._cache: dict[str, jsonschema.protocols.Validator] = {}
 
@@ -126,21 +110,6 @@ class Subscription(t.Generic[T]):
         aclose = getattr(self._events, "aclose", None)
         if aclose is not None:
             await aclose()
-
-
-class _Namespace:
-    def __init__(self, kind: str, members: dict[str, t.Callable[..., t.Any]], hint: dict[str, str]) -> None:
-        self._kind, self._members, self._hint = kind, members, hint
-
-    def __getattr__(self, name: str) -> t.Callable[..., t.Any]:
-        try:
-            return self._members[name]
-        except KeyError:
-            extra = f" ({self._hint[name]})" if name in self._hint else ""
-            raise AttributeError(f"no {self._kind} '{name}'{extra}") from None
-
-    def __dir__(self) -> list[str]:
-        return sorted(self._members)
 
 
 class _Monitor:
@@ -244,7 +213,7 @@ class _Monitor:
 
 class Client:
     def __init__(
-        self, transport: t.Any, manifest: Manifest, protocol: type[Protocol] | None, timeout: float, name: str
+        self, transport: t.Any, manifest: Spec, protocol: type[Protocol] | None, timeout: float, name: str
     ) -> None:
         self._transport = transport
         self.manifest = manifest
@@ -254,26 +223,18 @@ class Client:
         managed = "lifecycle" in manifest.channels and "heartbeat" in manifest.channels
         self._monitor: _Monitor | None = _Monitor(self) if managed else None
         self._validator = _Validator(manifest)
-        self._models: dict[str, type[BaseModel]] = {}
         self._seq: dict[str, int] = defaultdict(int)
+        self._module: types.ModuleType | None = None
         if protocol is not None:
             self._check_protocol(protocol)
-            self._models = {m.__name__: m for m in protocol.models()}
 
-        ops = manifest.operations
-        out = {n for n, c in manifest.channels.items() if c.direction is Direction.SERVER_TO_CLIENT}
-        inb = {n for n, c in manifest.channels.items() if c.direction is Direction.CLIENT_TO_SERVER}
-        self.call = _Namespace("operation", {n: self._make_call(n) for n in ops}, {})
-        self.subscribe = _Namespace(
-            "subscribable channel",
-            {n: self._make_subscribe(n) for n in out},
-            {n: "the client publishes to it" for n in inb},
-        )
-        self.publish = _Namespace(
-            "publishable channel",
-            {n: self._make_publish(n) for n in inb},
-            {n: "only the server publishes to it" for n in out},
-        )
+    @property
+    def module(self) -> types.ModuleType:
+        """The protocol module built from the server's manifest (``comrx.load``): models and the protocol class,
+        for talking to a server without its generated code."""
+        if self._module is None:
+            self._module = load(self.manifest)
+        return self._module
 
     def _check_protocol(self, protocol: type[Protocol]) -> None:
         name, version = protocol.__protocol_name__, protocol.__protocol_version__
@@ -351,54 +312,6 @@ class Client:
         note = Notification[t.Any](name=name, seq=self._seq[name], source=self.name, payload=payload)
         await asyncio.wait_for(self._transport.notify(dump(note)), self.timeout)  # not sent if the server is gone
 
-    # -- dynamic API --------------------------------------------------------
-    def _to_value(self, type_name: str, data: t.Any) -> t.Any:
-        model = self._models.get(type_name)
-        if model is not None:
-            return model.model_validate(data)
-        return Record(data) if isinstance(data, dict) else data
-
-    @staticmethod
-    def _to_params(args: tuple[t.Any, ...], kwargs: dict[str, t.Any]) -> dict[str, t.Any]:
-        if args:
-            if len(args) != 1 or kwargs:
-                raise TypeError("pass one model/dict or keyword arguments")
-            value = args[0]
-            return value.model_dump(mode="json") if isinstance(value, BaseModel) else dict(value)
-        return kwargs
-
-    def _make_call(self, name: str) -> t.Callable[..., t.Awaitable[t.Any]]:
-        spec = self.manifest.operations[name]
-
-        async def call(*args: t.Any, **kwargs: t.Any) -> t.Any:
-            reply = await self._request(name, self._to_params(args, kwargs), self._models)
-            return self._to_value(spec.reply, reply.payload)
-
-        call.__name__ = name
-        call.__doc__ = f"{spec.request} -> {spec.reply}" + (
-            f"; errors: {', '.join(spec.errors)}" if spec.errors else ""
-        )
-        return call
-
-    def _make_subscribe(self, name: str) -> t.Callable[[], Subscription[t.Any]]:
-        spec = self.manifest.channels[name]
-
-        def subscribe() -> Subscription[t.Any]:
-            convert = lambda e: self._to_value(spec.payload, e["payload"])
-            if name == "lifecycle" and self._monitor is not None:
-                return Subscription(self._monitor.listen(), convert, dedupe=False)
-            return Subscription(self._transport.events(name), convert)
-
-        subscribe.__name__ = name
-        return subscribe
-
-    def _make_publish(self, name: str) -> t.Callable[..., t.Awaitable[None]]:
-        async def publish(*args: t.Any, **kwargs: t.Any) -> None:
-            await self._notify(name, self._to_params(args, kwargs))
-
-        publish.__name__ = name
-        return publish
-
     async def close(self) -> None:
         if self._monitor is not None:
             await self._monitor.stop()
@@ -414,24 +327,32 @@ class Client:
 async def connect(
     url: str, protocol: type[Protocol] | None = None, timeout: float = 10.0, name: str | None = None
 ) -> Client:
-    """Connect to ``zmq://host:port`` or ``http://host:port`` and build a client from its manifest."""
-    scheme = urlparse(url).scheme
-    if scheme == "zmq":
-        transport: t.Any = ZmqClientTransport(url)
-    elif scheme in ("http", "https"):
+    """Connect to ``zmq://host[:port]`` or ``http://host[:port]`` and build a client from its manifest.
+
+    Without a port, the protocol's spec gives it (``endpoints``).
+    """
+    parsed = urlparse(url)
+    ports = protocol.spec().endpoints if protocol is not None and protocol.__protocol_spec__ is not None else None
+    if parsed.scheme == "zmq":
+        transport: t.Any = ZmqClientTransport(url, ports.zmq.rpc if ports else None)
+    elif parsed.scheme in ("http", "https"):
+        if parsed.port is None and ports is not None:
+            url = f"{parsed.scheme}://{parsed.hostname}:{ports.http.port}{parsed.path}"
+        from .transports import HttpClientTransport  # the http extra
+
         transport = HttpClientTransport(url)
     else:
-        raise ValueError(f"unsupported scheme '{scheme}'")
+        raise ValueError(f"unsupported scheme '{parsed.scheme}'")
     name = name or f"client-{new_id()[:6]}"
     await transport.open()
     try:
         request = Request[t.Any](name="describe", source=name, payload={})
         reply = parse_message(await transport.request(dump(request), timeout))
-        manifest = Manifest.model_validate(reply.payload)
+        manifest = load_spec(reply.payload, name=f"{url} manifest")
     except BaseException:
         await transport.close()
         raise
-    transport.bind_endpoints(manifest.endpoints)
+    transport.bind_endpoints(manifest.bound)
     client = Client(transport, manifest, protocol, timeout, name)
     if client._monitor is not None:
         client._monitor.start()

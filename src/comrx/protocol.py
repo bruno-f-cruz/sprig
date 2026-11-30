@@ -1,8 +1,9 @@
-"""Declaring a protocol as a pydantic-style class.
+"""Protocol classes, as generated from a spec.
 
 A protocol is a class whose annotations are ``Rpc[Request, Reply]`` (request/reply)
 or ``Channel[Payload]`` (pub/sub). The class is never instantiated; it is read once,
-when it is defined, and checked.
+when it is defined, and checked. Generated classes pass ``spec=`` (the spec text they
+were generated from); ``Protocol.spec()`` returns it loaded.
 """
 
 from __future__ import annotations
@@ -15,6 +16,10 @@ from dataclasses import dataclass
 
 from pydantic import BaseModel, PlainSerializer
 
+from .spec import Direction, Spec, load_spec
+
+__all__ = ["Channel", "Direction", "Empty", "Protocol", "ProtocolError", "Rpc", "channel", "rpc"]
+
 TRequest = t.TypeVar("TRequest", bound=BaseModel)
 TReply = t.TypeVar("TReply", bound=BaseModel)
 TPayload = t.TypeVar("TPayload", bound=BaseModel)
@@ -25,11 +30,6 @@ _NAME = re.compile(r"^[a-z][a-z0-9_]*$")
 
 class ProtocolError(TypeError):
     """A protocol definition is invalid."""
-
-
-class Direction(enum.StrEnum):
-    SERVER_TO_CLIENT = "server_to_client"
-    CLIENT_TO_SERVER = "client_to_server"
 
 
 @dataclass(frozen=True)
@@ -98,11 +98,18 @@ class Protocol:
 
     __protocol_name__: t.ClassVar[str | None] = None
     __protocol_version__: t.ClassVar[str | None] = None
+    __protocol_spec__: t.ClassVar[Spec | None] = None
     __operations__: t.ClassVar[dict[str, Rpc[t.Any, t.Any]]] = {}
     __channels__: t.ClassVar[dict[str, Channel[t.Any]]] = {}
 
-    def __init_subclass__(cls, *, name: str | None = None, version: str | None = None, **kwargs: t.Any) -> None:
+    def __init_subclass__(
+        cls, *, name: str | None = None, version: str | None = None, spec: str | None = None, **kwargs: t.Any
+    ) -> None:
         super().__init_subclass__(**kwargs)
+        if spec is not None:
+            loaded = load_spec(spec, name=f"{cls.__name__} spec")
+            cls.__protocol_spec__ = loaded
+            name, version = loaded.protocol, loaded.version
         operations = dict(cls.__operations__)
         channels = dict(cls.__channels__)
         hints = t.get_type_hints(cls)
@@ -141,6 +148,19 @@ class Protocol:
         if version is not None:
             cls.__protocol_version__ = version
         _check_unique_type_names(cls)
+        loaded_spec = cls.__protocol_spec__
+        if spec is not None and loaded_spec is not None:
+            declared = set(loaded_spec.operations) | set(loaded_spec.channels)
+            defined = set(operations) | set(channels)
+            if declared != defined:
+                raise ProtocolError(f"{cls.__name__} does not match its spec: {sorted(declared ^ defined)}")
+
+    @classmethod
+    def spec(cls) -> Spec:
+        """The spec this protocol was generated from."""
+        if cls.__protocol_spec__ is None:
+            raise ProtocolError(f"{cls.__name__} has no spec: protocols are generated from protocol.yml")
+        return cls.__protocol_spec__
 
     @classmethod
     def models(cls) -> list[type[BaseModel]]:

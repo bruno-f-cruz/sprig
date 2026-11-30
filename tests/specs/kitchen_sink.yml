@@ -1,0 +1,80 @@
+# Every feature the generators support. Golden outputs: tests/golden/ (pytest --update-golden rewrites them).
+comrx: 1
+protocol: kitchen_sink
+version: 2.1.0
+description: Exercises every type and member feature of the spec format.
+
+endpoints:
+  zmq: {rpc: 9100, events: 9101}
+  http: {port: 9180}
+
+operations:
+  configure:
+    request: Configuration
+    reply: Applied
+    errors: [Rejected, Busy]
+    description: Apply a configuration
+  ping:
+    request: Empty
+    reply: Empty
+
+channels:
+  readings: {payload: Reading, description: Sensor readings}
+  status: {payload: Status, retain_last: true}
+  command: {payload: Command, direction: client_to_server, description: Commands from clients}
+
+types:
+  Mode:
+    enum: [idle, run, calibrate]
+    description: Operating mode
+  Level:
+    enum: [1, 2, 5]
+    x-enumNames: [Low, Medium, High]
+  Configuration:
+    description: A full configuration with "quotes" and a backslash \ in its description.
+    properties:
+      name: {type: string, minLength: 1, maxLength: 32, pattern: "^[a-z]+$"}
+      mode: {$ref: Mode, default: idle}
+      level: {$ref: Level, default: 2}
+      gains: {type: array, items: {type: number, minimum: 0}, default: [1.0, 1.0], minItems: 1, maxItems: 8}
+      labels: {type: object, additionalProperties: {type: string}}
+      threshold: {type: [number, "null"], default: null}
+      started: {type: string, format: date-time}
+      blob: {type: string, format: byte}
+      channel: {type: string, enum: [a, b]}
+      count: {type: integer, minimum: 0, exclusiveMaximum: 100, default: 3}
+      enabled: {type: boolean, default: true}
+      target: {oneOf: [{$ref: Point}, {$ref: Region}]}
+    required: [name, started]
+  Point:
+    properties:
+      x: {type: number}
+      y: {type: number}
+    required: [x, y]
+  Region:
+    properties:
+      corners: {type: array, items: {$ref: Point}}
+    required: [corners]
+  Applied:
+    properties:
+      revision: {type: integer}
+    required: [revision]
+  Rejected:
+    properties:
+      reason: {type: string}
+    required: [reason]
+  Busy: {}
+  Reading:
+    properties:
+      value: {type: number}
+      at: {type: string, format: date-time}
+    required: [value, at]
+  Status:
+    properties:
+      mode: {$ref: Mode}
+    required: [mode]
+  Command:
+    properties:
+      verb: {type: string}
+      args: {type: array, items: {type: string}, default: []}
+    required: [verb]

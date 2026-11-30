@@ -1,9 +1,0 @@
-  1.32s FIP running; baseline 1.0s
-  2.45s behavior started: df-1
-  2.76s   trial 1: right, rewarded=True
-  3.07s   trial 2: left, rewarded=True
-  3.37s   trial 3: right, rewarded=True
-  3.68s   trial 4: left, rewarded=False
-  3.99s   trial 5: right, rewarded=True
-  3.99s behavior finished; FIP keeps recording 0.5s
-  4.51s FIP stopped: 82 frames

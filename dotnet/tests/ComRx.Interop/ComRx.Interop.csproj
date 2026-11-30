@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Runs the example workflows (generated operators + examples/bonsai/Extensions) with Bonsai's compiler.
+    The Python interop tests start it once per target framework, like bonsai.sgen's interop runner.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net472;net8.0</TargetFrameworks>
+    <NoWarn>$(NoWarn);CS8981;CS0108</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Bonsai.ComRx\Bonsai.ComRx.csproj" />
+    <Compile Include="..\..\..\examples\bonsai\Extensions\*.cs" />
+  </ItemGroup>
+</Project>

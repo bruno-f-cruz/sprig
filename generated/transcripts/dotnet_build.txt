@@ -1,2 +1,0 @@
-      2     0 Warning(s)
-      2 Build succeeded.

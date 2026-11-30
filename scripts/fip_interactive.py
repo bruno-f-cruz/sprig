@@ -14,7 +14,7 @@ import servers  # noqa: F401  (selector event loop on Windows)
 from pydantic import ValidationError
 
 from comrx import Client, Empty, RemoteError, Reply, connect
-from examples.fip_protocol import FipProtocol, LedPower, MeasureRequest, StartRequest
+from examples.fip.fip import FipProtocol, LedPower, MeasureRequest, StartRequest
 
 URL = "zmq://localhost:6555"
 MENU = """

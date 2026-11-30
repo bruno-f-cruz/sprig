@@ -31,8 +31,10 @@ FLUSH_MS = 500  # how long closing sockets may take to deliver the last messages
 
 
 class ZmqServerTransport:
-    def __init__(self, rpc: str = "tcp://*:5555", events: str = "tcp://*:5556") -> None:
-        self._rpc_addr, self._events_addr = rpc, events
+    """``rpc`` and ``events`` default to ``tcp://*:<port>`` with the ports in the protocol's spec."""
+
+    def __init__(self, rpc: str | None = None, events: str | None = None) -> None:
+        self._rpc_addr, self._events_addr = rpc or "", events or ""
         self._ctx = zmq.asyncio.Context.instance()
         self._tasks: list[asyncio.Task[None]] = []
         self._inflight: dict[asyncio.Task[None], tuple[bytes, str, str]] = {}  # task -> (identity, id, name)
@@ -42,6 +44,9 @@ class ZmqServerTransport:
 
     async def start(self, server: Server) -> None:
         self._server = server
+        ports = server.protocol.spec().endpoints.zmq
+        self._rpc_addr = self._rpc_addr or f"tcp://*:{ports.rpc}"
+        self._events_addr = self._events_addr or f"tcp://*:{ports.events}"
         self._router = self._ctx.socket(zmq.ROUTER)
         self._router.bind(self._rpc_addr)
         self._xpub = self._ctx.socket(zmq.XPUB)
@@ -97,10 +102,13 @@ class ZmqServerTransport:
 
 
 class ZmqClientTransport:
-    def __init__(self, url: str) -> None:
+    def __init__(self, url: str, default_port: int | None = None) -> None:
         u = urlparse(url)
         self.host = u.hostname or "localhost"
-        self._rpc_addr = f"tcp://{self.host}:{u.port or 5555}"
+        port = u.port or default_port
+        if port is None:
+            raise ValueError(f"{url}: give a port, or pass the protocol so its spec's port is used")
+        self._rpc_addr = f"tcp://{self.host}:{port}"
         self._ctx = zmq.asyncio.Context.instance()
         self._pending: dict[str, asyncio.Future[dict[str, t.Any]]] = {}
         self._events_addr: str | None = None
@@ -142,20 +150,25 @@ class ZmqClientTransport:
     async def notify(self, envelope: dict[str, t.Any]) -> None:
         await self._dealer.send(_dumps(envelope))
 
-    async def events(self, channel: str) -> t.AsyncIterator[dict[str, t.Any]]:
+    def events(self, channel: str) -> t.AsyncIterator[dict[str, t.Any]]:
+        """Subscribe now (not on first iteration), so events published after this call are not missed."""
         if self._events_addr is None:
             raise RuntimeError("server did not advertise a zmq.events endpoint")
         sub = self._ctx.socket(zmq.SUB)
         sub.setsockopt(zmq.LINGER, 0)
         sub.setsockopt(zmq.SUBSCRIBE, channel.encode())
         sub.connect(self._events_addr)
-        try:
-            while True:
-                topic, body = await sub.recv_multipart()
-                if topic.decode() == channel:  # SUB filters by prefix; keep exact matches only
-                    yield json.loads(body)
-        finally:
-            sub.close(0)
+
+        async def read() -> t.AsyncIterator[dict[str, t.Any]]:
+            try:
+                while True:
+                    topic, body = await sub.recv_multipart()
+                    if topic.decode() == channel:  # SUB filters by prefix; keep exact matches only
+                        yield json.loads(body)
+            finally:
+                sub.close(0)
+
+        return read()
 
     async def _read_loop(self) -> None:
         while True:

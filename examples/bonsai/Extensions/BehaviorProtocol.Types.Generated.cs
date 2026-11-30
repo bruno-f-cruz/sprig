@@ -5,57 +5,9 @@
 //----------------------
 
 
-namespace Examples.DynamicForaging
+namespace Examples.Behavior
 {
     #pragma warning disable // Disable all warnings
-
-    /// <summary>
-    /// No parameters or no result.
-    /// </summary>
-    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0)")]
-    [System.ComponentModel.DescriptionAttribute("No parameters or no result.")]
-    [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
-    [Bonsai.CombinatorAttribute(MethodName="Generate")]
-    public partial class Empty
-    {
-    
-        public Empty()
-        {
-        }
-    
-        protected Empty(Empty other)
-        {
-        }
-    
-        public System.IObservable<Empty> Generate()
-        {
-            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new Empty(this)));
-        }
-    
-        public System.IObservable<Empty> Generate<TSource>(System.IObservable<TSource> source)
-        {
-            return System.Reactive.Linq.Observable.Select(source, _ => new Empty(this));
-        }
-    
-        protected virtual bool PrintMembers(System.Text.StringBuilder stringBuilder)
-        {
-            return false;
-        }
-    
-        public override string ToString()
-        {
-            System.Text.StringBuilder stringBuilder = new System.Text.StringBuilder();
-            stringBuilder.Append(GetType().Name);
-            stringBuilder.Append(" { ");
-            if (PrintMembers(stringBuilder))
-            {
-                stringBuilder.Append(" ");
-            }
-            stringBuilder.Append("}");
-            return stringBuilder.ToString();
-        }
-    }
-
 
     [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0)")]
     [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
@@ -241,6 +193,114 @@ namespace Examples.DynamicForaging
 
 
     [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0)")]
+    [Newtonsoft.Json.JsonConverter(typeof(Newtonsoft.Json.Converters.StringEnumConverter))]
+    public enum Choice
+    {
+    
+        [System.Runtime.Serialization.EnumMemberAttribute(Value="left")]
+        Left = 0,
+    
+        [System.Runtime.Serialization.EnumMemberAttribute(Value="right")]
+        Right = 1,
+    }
+
+
+    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0)")]
+    [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
+    [Bonsai.CombinatorAttribute(MethodName="Generate")]
+    public partial class TrialOutcome
+    {
+    
+        private int _trial;
+    
+        private Choice _choice;
+    
+        private bool _rewarded;
+    
+        public TrialOutcome()
+        {
+        }
+    
+        protected TrialOutcome(TrialOutcome other)
+        {
+            _trial = other._trial;
+            _choice = other._choice;
+            _rewarded = other._rewarded;
+        }
+    
+        [Newtonsoft.Json.JsonPropertyAttribute("trial", Required=Newtonsoft.Json.Required.Always)]
+        public int Trial
+        {
+            get
+            {
+                return _trial;
+            }
+            set
+            {
+                _trial = value;
+            }
+        }
+    
+        [Newtonsoft.Json.JsonPropertyAttribute("choice", Required=Newtonsoft.Json.Required.Always)]
+        public Choice Choice
+        {
+            get
+            {
+                return _choice;
+            }
+            set
+            {
+                _choice = value;
+            }
+        }
+    
+        [Newtonsoft.Json.JsonPropertyAttribute("rewarded", Required=Newtonsoft.Json.Required.Always)]
+        public bool Rewarded
+        {
+            get
+            {
+                return _rewarded;
+            }
+            set
+            {
+                _rewarded = value;
+            }
+        }
+    
+        public System.IObservable<TrialOutcome> Generate()
+        {
+            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new TrialOutcome(this)));
+        }
+    
+        public System.IObservable<TrialOutcome> Generate<TSource>(System.IObservable<TSource> source)
+        {
+            return System.Reactive.Linq.Observable.Select(source, _ => new TrialOutcome(this));
+        }
+    
+        protected virtual bool PrintMembers(System.Text.StringBuilder stringBuilder)
+        {
+            stringBuilder.Append("Trial = " + _trial + ", ");
+            stringBuilder.Append("Choice = " + _choice + ", ");
+            stringBuilder.Append("Rewarded = " + _rewarded);
+            return true;
+        }
+    
+        public override string ToString()
+        {
+            System.Text.StringBuilder stringBuilder = new System.Text.StringBuilder();
+            stringBuilder.Append(GetType().Name);
+            stringBuilder.Append(" { ");
+            if (PrintMembers(stringBuilder))
+            {
+                stringBuilder.Append(" ");
+            }
+            stringBuilder.Append("}");
+            return stringBuilder.ToString();
+        }
+    }
+
+
+    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0)")]
     [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
     [Bonsai.CombinatorAttribute(MethodName="Generate")]
     public partial class TaskState
@@ -301,101 +361,6 @@ namespace Examples.DynamicForaging
     }
 
 
-    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0)")]
-    [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
-    [Bonsai.CombinatorAttribute(MethodName="Generate")]
-    public partial class TrialOutcome
-    {
-    
-        private int _trial;
-    
-        private string _choice;
-    
-        private bool _rewarded;
-    
-        public TrialOutcome()
-        {
-        }
-    
-        protected TrialOutcome(TrialOutcome other)
-        {
-            _trial = other._trial;
-            _choice = other._choice;
-            _rewarded = other._rewarded;
-        }
-    
-        [Newtonsoft.Json.JsonPropertyAttribute("trial", Required=Newtonsoft.Json.Required.Always)]
-        public int Trial
-        {
-            get
-            {
-                return _trial;
-            }
-            set
-            {
-                _trial = value;
-            }
-        }
-    
-        [Newtonsoft.Json.JsonPropertyAttribute("choice", Required=Newtonsoft.Json.Required.Always)]
-        public string Choice
-        {
-            get
-            {
-                return _choice;
-            }
-            set
-            {
-                _choice = value;
-            }
-        }
-    
-        [Newtonsoft.Json.JsonPropertyAttribute("rewarded", Required=Newtonsoft.Json.Required.Always)]
-        public bool Rewarded
-        {
-            get
-            {
-                return _rewarded;
-            }
-            set
-            {
-                _rewarded = value;
-            }
-        }
-    
-        public System.IObservable<TrialOutcome> Generate()
-        {
-            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new TrialOutcome(this)));
-        }
-    
-        public System.IObservable<TrialOutcome> Generate<TSource>(System.IObservable<TSource> source)
-        {
-            return System.Reactive.Linq.Observable.Select(source, _ => new TrialOutcome(this));
-        }
-    
-        protected virtual bool PrintMembers(System.Text.StringBuilder stringBuilder)
-        {
-            stringBuilder.Append("Trial = " + _trial + ", ");
-            stringBuilder.Append("Choice = " + _choice + ", ");
-            stringBuilder.Append("Rewarded = " + _rewarded);
-            return true;
-        }
-    
-        public override string ToString()
-        {
-            System.Text.StringBuilder stringBuilder = new System.Text.StringBuilder();
-            stringBuilder.Append(GetType().Name);
-            stringBuilder.Append(" { ");
-            if (PrintMembers(stringBuilder))
-            {
-                stringBuilder.Append(" ");
-            }
-            stringBuilder.Append("}");
-            return stringBuilder.ToString();
-        }
-    }
-
-
     /// <summary>
     /// Serializes a sequence of data model objects into JSON strings.
     /// </summary>
@@ -414,11 +379,6 @@ namespace Examples.DynamicForaging
             return System.Reactive.Linq.Observable.Select(source, value => Newtonsoft.Json.JsonConvert.SerializeObject(value, formatting));
         }
 
-        public System.IObservable<string> Process(System.IObservable<Empty> source)
-        {
-            return Process<Empty>(source);
-        }
-
         public System.IObservable<string> Process(System.IObservable<StartTaskReply> source)
         {
             return Process<StartTaskReply>(source);
@@ -434,14 +394,14 @@ namespace Examples.DynamicForaging
             return Process<TaskNotRunning>(source);
         }
 
-        public System.IObservable<string> Process(System.IObservable<TaskState> source)
-        {
-            return Process<TaskState>(source);
-        }
-
         public System.IObservable<string> Process(System.IObservable<TrialOutcome> source)
         {
             return Process<TrialOutcome>(source);
+        }
+
+        public System.IObservable<string> Process(System.IObservable<TaskState> source)
+        {
+            return Process<TaskState>(source);
         }
     }
 
@@ -453,18 +413,17 @@ namespace Examples.DynamicForaging
     [System.ComponentModel.DescriptionAttribute("Deserializes a sequence of JSON strings into data model objects.")]
     [System.ComponentModel.DefaultPropertyAttribute("Type")]
     [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Transform)]
-    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<Empty>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<StartTaskReply>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<StopTaskReply>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<TaskNotRunning>))]
-    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<TaskState>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<TrialOutcome>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<TaskState>))]
     public partial class DeserializeFromJson : Bonsai.Expressions.SingleArgumentExpressionBuilder
     {
     
         public DeserializeFromJson()
         {
-            Type = new Bonsai.Expressions.TypeMapping<Empty>();
+            Type = new Bonsai.Expressions.TypeMapping<StartTaskReply>();
         }
 
         public Bonsai.Expressions.TypeMapping Type { get; set; }

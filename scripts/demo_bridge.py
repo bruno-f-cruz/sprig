@@ -9,8 +9,8 @@ import asyncio
 from servers import bonsai_fip_server, python_behavior_server, say
 
 from comrx import Empty, connect
-from examples.behavior_protocol import BehaviorProtocol
-from examples.fip_protocol import FipProtocol, StartRequest
+from examples.behavior.behavior import BehaviorProtocol
+from examples.fip.fip import FipProtocol, StartRequest
 
 
 async def run_session(fip_url: str, behavior_url: str, baseline_s: float, end_delay_s: float) -> None:

@@ -16,8 +16,8 @@ from servers import bonsai_fip_server, python_behavior_server, say
 
 from comrx import RemoteError, connect
 from comrx.envelope import Request, dump, utcnow
-from examples.behavior_protocol import BehaviorProtocol
-from examples.fip_protocol import FipProtocol, MeasureRequest
+from examples.behavior.behavior import BehaviorProtocol
+from examples.fip.fip import FipProtocol, MeasureRequest
 
 RPC, EVENTS = 6755, 6756
 URL = f"zmq://localhost:{RPC}"

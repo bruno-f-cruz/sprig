@@ -1,4 +1,9 @@
 <Solution>
-  <Project Path="ComRx/ComRx.csproj" />
-  <Project Path="BonsaiHost/BonsaiHost.csproj" />
+  <Folder Name="/src/">
+    <Project Path="src/ComRx/ComRx.csproj" />
+    <Project Path="src/Bonsai.ComRx/Bonsai.ComRx.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ComRx.Interop/ComRx.Interop.csproj" />
+  </Folder>
 </Solution>

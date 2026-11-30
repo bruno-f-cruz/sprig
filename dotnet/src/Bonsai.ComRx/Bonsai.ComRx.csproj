@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net472;net8.0</TargetFrameworks>
+    <IsPackable>true</IsPackable>
+    <PackageId>Bonsai.ComRx</PackageId>
+    <Description>Bonsai operators for comrx protocols: Parse, Reply, Request, Publish, Raise. Per-protocol operators are generated from the protocol's YAML spec.</Description>
+    <PackageTags>Bonsai Rx rpc pubsub zeromq</PackageTags>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Bonsai.Core" Version="2.9.1" />
+    <ProjectReference Include="..\ComRx\ComRx.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ComRx.Tests" />
+    <None Include="..\..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>

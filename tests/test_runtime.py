@@ -1,0 +1,200 @@
+"""Python server and client over ZeroMQ (and HTTP): calls, errors, events, lifecycle, expiry, stop."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import typing as t
+
+import pytest
+import zmq
+import zmq.asyncio
+from conftest import free_port, free_ports
+
+from comrx import Empty, ErrorCode, ParamsError, RemoteError, Request, RpcFault, Server, connect
+from comrx.envelope import dump, utcnow
+from comrx.transports import ZmqServerTransport
+from examples.behavior.behavior import (
+    BehaviorProtocol,
+    Choice,
+    StartTaskReply,
+    StopTaskReply,
+    TaskNotRunning,
+    TaskState,
+    TrialOutcome,
+)
+from examples.fip.fip import FipProtocol, Led, MeasureReply, MeasureRequest, StartReply, StartRequest
+
+
+class Behavior:
+    """A minimal behavior server: start/stop and a trial event per publish()."""
+
+    def __init__(self, server: Server) -> None:
+        self.server, self.running, self.trials = server, False, 0
+        server.handle(BehaviorProtocol.start)(self.start)
+        server.handle(BehaviorProtocol.stop)(self.stop)
+
+    async def start(self, request: Request[Empty]) -> StartTaskReply:
+        self.running = True
+        await self.server.publish(BehaviorProtocol.state, TaskState(running=True))
+        return StartTaskReply(session_id="s1")
+
+    async def stop(self, request: Request[Empty]) -> StopTaskReply:
+        if not self.running:
+            raise RpcFault(TaskNotRunning())
+        self.running = False
+        return StopTaskReply(trials=self.trials, rewards=0)
+
+
+@pytest.fixture
+async def behavior() -> t.AsyncIterator[tuple[Server, str]]:
+    rpc, events = free_ports()
+    server = Server(BehaviorProtocol, heartbeat_period=0.2)
+    Behavior(server)
+    await server.start(ZmqServerTransport(f"tcp://*:{rpc}", f"tcp://*:{events}"))
+    await server.publish(BehaviorProtocol.state, TaskState(running=False))
+    try:
+        yield server, f"zmq://localhost:{rpc}"
+    finally:
+        await server.stop()
+
+
+async def test_typed_calls_events_and_declared_errors(behavior: tuple[Server, str]) -> None:
+    server, url = behavior
+    async with await connect(url, BehaviorProtocol) as client:
+        assert (await client.listen(BehaviorProtocol.state).first(timeout=3)).payload == TaskState(running=False)
+        reply = await client.invoke(BehaviorProtocol.start, Empty())
+        assert reply.payload == StartTaskReply(session_id="s1") and reply.source == "behavior"
+        trials = client.listen(BehaviorProtocol.trial)
+        await asyncio.sleep(0.2)
+        await server.publish(BehaviorProtocol.trial, TrialOutcome(trial=1, choice=Choice.LEFT, rewarded=True))
+        event = await trials.first(timeout=3)
+        assert event.payload.choice is Choice.LEFT and event.seq >= 1
+        assert (await client.invoke(BehaviorProtocol.stop, Empty())).payload.trials == 0
+        with pytest.raises(RemoteError) as info:
+            await client.invoke(BehaviorProtocol.stop, Empty())
+        assert info.value.code == "TaskNotRunning" and isinstance(info.value.error, TaskNotRunning)
+
+
+async def test_values_are_checked_before_sending() -> None:
+    rpc, events = free_ports()
+    server = Server(FipProtocol)
+    server.handle(FipProtocol.start)(lambda r: StartReply(session_id="x"))
+    server.handle(FipProtocol.stop)(lambda r: None)
+    server.handle(FipProtocol.measure)(lambda r: MeasureReply(led=r.payload.led, duration_s=0, mean_counts=0))
+    await server.start(ZmqServerTransport(f"tcp://*:{rpc}", f"tcp://*:{events}"))
+    try:
+        async with await connect(f"zmq://localhost:{rpc}", FipProtocol) as fip:
+            with pytest.raises(ParamsError, match="frame_rate_hz"):
+                await fip.invoke(FipProtocol.start, StartRequest.model_construct(frame_rate_hz=500))
+    finally:
+        await server.stop()
+
+
+async def test_port_comes_from_the_spec() -> None:
+    server = Server(BehaviorProtocol)  # spec: 7555 / 7556
+    Behavior(server)
+    await server.start(ZmqServerTransport())
+    try:
+        assert server.manifest().bound["zmq.rpc"] == "tcp://*:7555"
+        async with await connect("zmq://localhost", BehaviorProtocol) as client:
+            assert client.manifest.protocol == "behavior"
+    finally:
+        await server.stop()
+
+
+async def test_client_built_from_the_manifest(behavior: tuple[Server, str]) -> None:
+    _, url = behavior
+    async with await connect(url) as client:
+        proto = client.module
+        assert proto.BehaviorProtocol.spec().digest() == BehaviorProtocol.spec().digest()
+        reply = await client.invoke(proto.BehaviorProtocol.start, proto.Empty())
+        assert reply.payload.session_id == "s1"
+
+
+async def test_lifecycle_started_then_stopping() -> None:
+    rpc, events = free_ports()
+    server = Server(BehaviorProtocol, heartbeat_period=0.2)
+    Behavior(server)
+    await server.start(ZmqServerTransport(f"tcp://*:{rpc}", f"tcp://*:{events}"))
+    async with await connect(f"zmq://localhost:{rpc}", BehaviorProtocol) as client:
+        started = await client.listen(BehaviorProtocol.lifecycle).first(timeout=3)
+        assert started.payload.state == "started" and started.payload.instance == server.instance
+        assert client.alive is True
+        stopping = asyncio.create_task(
+            client.listen(BehaviorProtocol.lifecycle).first(lambda e: e.payload.state == "stopping", timeout=5)
+        )
+        await asyncio.sleep(0.2)
+        await server.stop()
+        assert (await stopping).payload.instance == server.instance
+        assert client.alive is False
+
+
+async def test_lost_when_heartbeats_stop() -> None:
+    rpc, events = free_ports()
+    server = Server(BehaviorProtocol, heartbeat_period=0.2)
+    Behavior(server)
+    transport = ZmqServerTransport(f"tcp://*:{rpc}", f"tcp://*:{events}")
+    await server.start(transport)
+    async with await connect(f"zmq://localhost:{rpc}", BehaviorProtocol) as client:
+        await client.listen(BehaviorProtocol.lifecycle).first(timeout=3)
+        lost = asyncio.create_task(
+            client.listen(BehaviorProtocol.lifecycle).first(lambda e: e.payload.state == "lost", timeout=5)
+        )
+        # A crash: the heartbeat stops and nothing says goodbye.
+        assert server._heartbeat_task is not None
+        server._heartbeat_task.cancel()
+        await transport.stop()
+        event = await lost
+        assert event.source == client.name and client.alive is False
+
+
+async def test_server_stopped_answers_a_running_request() -> None:
+    rpc, events = free_ports()
+    server = Server(FipProtocol, timeout=30)
+
+    async def slow(request: Request[MeasureRequest]) -> MeasureReply:
+        await asyncio.sleep(10)
+        raise AssertionError("not reached")
+
+    server.handle(FipProtocol.start)(lambda r: StartReply(session_id="x"))
+    server.handle(FipProtocol.stop)(lambda r: None)
+    server.handle(FipProtocol.measure)(slow)
+    await server.start(ZmqServerTransport(f"tcp://*:{rpc}", f"tcp://*:{events}"))
+    async with await connect(f"zmq://localhost:{rpc}", FipProtocol, timeout=30) as fip:
+        pending = asyncio.create_task(fip.invoke(FipProtocol.measure, MeasureRequest(led=Led.RED)))
+        await asyncio.sleep(0.3)
+        await server.stop()
+        with pytest.raises(RemoteError) as info:
+            await pending
+        assert info.value.code == ErrorCode.SERVER_STOPPED
+
+
+async def test_requests_older_than_the_timeout_expire(behavior: tuple[Server, str]) -> None:
+    _, url = behavior
+    dealer = zmq.asyncio.Context.instance().socket(zmq.DEALER)
+    dealer.connect(url.replace("zmq://", "tcp://"))
+    old = Request(name="start", source="old", payload={})
+    old.timestamp = utcnow().replace(year=utcnow().year - 1)
+    await dealer.send(json.dumps(dump(old)).encode())
+    reply = json.loads(await asyncio.wait_for(dealer.recv(), 5))
+    dealer.close(0)
+    assert reply["kind"] == "error" and reply["payload"]["code"] == ErrorCode.EXPIRED
+
+
+async def test_http_transport() -> None:
+    pytest.importorskip("fastapi")
+    from comrx.transports import HttpServerTransport
+
+    port = free_port()
+    server = Server(BehaviorProtocol)
+    Behavior(server)
+    await server.start(HttpServerTransport("127.0.0.1", port))
+    try:
+        async with await connect(f"http://127.0.0.1:{port}", BehaviorProtocol) as client:
+            assert (await client.invoke(BehaviorProtocol.start, Empty())).payload.session_id == "s1"
+            with pytest.raises(RemoteError):
+                await client.invoke(BehaviorProtocol.stop, Empty())
+                await client.invoke(BehaviorProtocol.stop, Empty())
+    finally:
+        await server.stop()

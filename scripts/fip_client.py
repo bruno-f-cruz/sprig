@@ -10,7 +10,7 @@ import asyncio
 import servers  # noqa: F401  (selector event loop on Windows)
 
 from comrx import Empty, RemoteError, connect
-from examples.fip_protocol import FipProtocol, LedPower, StartRequest
+from examples.fip.fip import FipProtocol, LedPower, StartRequest
 
 
 async def main() -> None:

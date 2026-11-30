@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import itertools
-import random
 import subprocess
 import sys
 import threading
@@ -13,17 +11,10 @@ import time
 import typing as t
 from pathlib import Path
 
-from comrx import Empty, Request, RpcFault, Server
-from comrx.base import Heartbeat
+from comrx import Server
 from comrx.transports import HttpServerTransport, ZmqServerTransport
-from examples.behavior_protocol import (
-    BehaviorProtocol,
-    StartTaskReply,
-    StopTaskReply,
-    TaskNotRunning,
-    TaskState,
-    TrialOutcome,
-)
+from examples.behavior.behavior import BehaviorProtocol, TaskState
+from examples.behavior.task import BehaviorTask
 
 ROOT = Path(__file__).resolve().parents[1]
 T0 = time.monotonic()
@@ -33,7 +24,7 @@ def say(*parts: object) -> None:
     print(f"{time.monotonic() - T0:6.2f}s", *parts, flush=True)
 
 
-BONSAI_HOST = ROOT / "dotnet" / "BonsaiHost" / "bin" / "Debug" / "net8.0" / "BonsaiHost.exe"
+BONSAI_HOST = ROOT / "dotnet" / "tests" / "ComRx.Interop" / "bin" / "Debug" / "net8.0" / "ComRx.Interop.exe"
 
 
 async def bonsai_call_behavior(rpc_port: int = 7555, events_port: int = 7556) -> list[str]:
@@ -88,57 +79,6 @@ async def bonsai_fip_server(rpc_port: int = 6555, events_port: int = 6556) -> t.
             proc.stdin.close()  # the host stops the workflow when stdin closes
         await asyncio.to_thread(proc.wait, 10)
         await asyncio.to_thread(reader.join, 5)
-
-
-class BehaviorTask:
-    """A pretend dynamic-foraging task: one trial every `trial_s` until stopped or `max_trials`."""
-
-    def __init__(self, server: Server, trial_s: float = 0.3, max_trials: int | None = None) -> None:
-        self.server, self.trial_s, self.max_trials = server, trial_s, max_trials
-        self.running = False
-        self.trials = self.rewards = 0
-        self.session = itertools.count(1)
-        self._task: asyncio.Task[None] | None = None
-        server.handle(BehaviorProtocol.start)(self.start)
-        server.handle(BehaviorProtocol.stop)(self.stop)
-
-    async def start(self, request: Request[Empty]) -> StartTaskReply:
-        self.running, self.trials, self.rewards = True, 0, 0
-        self._task = asyncio.create_task(self._run())
-        await self.server.publish(BehaviorProtocol.state, TaskState(running=True))
-        return StartTaskReply(session_id=f"df-{next(self.session)}")
-
-    async def stop(self, request: Request[Empty]) -> StopTaskReply:
-        if not self.running:
-            raise RpcFault(TaskNotRunning(), "the task is not running")
-        await self._end()
-        return StopTaskReply(trials=self.trials, rewards=self.rewards)
-
-    async def _run(self) -> None:
-        rng = random.Random(self.trials + 11)
-        while self.running:
-            await asyncio.sleep(self.trial_s)
-            self.trials += 1
-            rewarded = rng.random() < 0.6
-            self.rewards += rewarded
-            await self.server.publish(
-                BehaviorProtocol.trial,
-                TrialOutcome(trial=self.trials, choice=rng.choice(["left", "right"]), rewarded=rewarded),
-            )
-            if self.max_trials and self.trials >= self.max_trials:
-                await self.server.publish(
-                    BehaviorProtocol.heartbeat, Heartbeat(message=f"task finished after {self.trials} trials")
-                )
-                self.running = False
-                await self.server.publish(BehaviorProtocol.state, TaskState(running=False))
-
-    async def _end(self) -> None:
-        self.running = False
-        if self._task:
-            self._task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._task
-        await self.server.publish(BehaviorProtocol.state, TaskState(running=False))
 
 
 @contextlib.asynccontextmanager

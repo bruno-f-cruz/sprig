@@ -9,49 +9,195 @@ namespace Examples.Fip
 {
     #pragma warning disable // Disable all warnings
 
+    /// <summary>
+    /// Excitation LED
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0)")]
+    [Newtonsoft.Json.JsonConverter(typeof(Newtonsoft.Json.Converters.StringEnumConverter))]
+    public enum Led
+    {
+    
+        [System.Runtime.Serialization.EnumMemberAttribute(Value="green")]
+        Green = 0,
+    
+        [System.Runtime.Serialization.EnumMemberAttribute(Value="red")]
+        Red = 1,
+    
+        [System.Runtime.Serialization.EnumMemberAttribute(Value="uv")]
+        Uv = 2,
+    }
+
+
     [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0)")]
     [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
     [Bonsai.CombinatorAttribute(MethodName="Generate")]
-    public partial class AcquisitionState
+    public partial class StartRequest
     {
     
-        private bool _running;
+        private double _frameRateHz;
     
-        public AcquisitionState()
+        public StartRequest()
         {
+            _frameRateHz = 20D;
         }
     
-        protected AcquisitionState(AcquisitionState other)
+        protected StartRequest(StartRequest other)
         {
-            _running = other._running;
+            _frameRateHz = other._frameRateHz;
         }
     
-        [Newtonsoft.Json.JsonPropertyAttribute("running", Required=Newtonsoft.Json.Required.Always)]
-        public bool Running
+        /// <summary>
+        /// Camera frame rate
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("frame_rate_hz")]
+        [System.ComponentModel.DescriptionAttribute("Camera frame rate")]
+        public double FrameRateHz
         {
             get
             {
-                return _running;
+                return _frameRateHz;
             }
             set
             {
-                _running = value;
+                _frameRateHz = value;
             }
         }
     
-        public System.IObservable<AcquisitionState> Generate()
+        public System.IObservable<StartRequest> Generate()
         {
-            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new AcquisitionState(this)));
+            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new StartRequest(this)));
         }
     
-        public System.IObservable<AcquisitionState> Generate<TSource>(System.IObservable<TSource> source)
+        public System.IObservable<StartRequest> Generate<TSource>(System.IObservable<TSource> source)
         {
-            return System.Reactive.Linq.Observable.Select(source, _ => new AcquisitionState(this));
+            return System.Reactive.Linq.Observable.Select(source, _ => new StartRequest(this));
         }
     
         protected virtual bool PrintMembers(System.Text.StringBuilder stringBuilder)
         {
-            stringBuilder.Append("Running = " + _running);
+            stringBuilder.Append("FrameRateHz = " + _frameRateHz);
+            return true;
+        }
+    
+        public override string ToString()
+        {
+            System.Text.StringBuilder stringBuilder = new System.Text.StringBuilder();
+            stringBuilder.Append(GetType().Name);
+            stringBuilder.Append(" { ");
+            if (PrintMembers(stringBuilder))
+            {
+                stringBuilder.Append(" ");
+            }
+            stringBuilder.Append("}");
+            return stringBuilder.ToString();
+        }
+    }
+
+
+    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0)")]
+    [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
+    [Bonsai.CombinatorAttribute(MethodName="Generate")]
+    public partial class StartReply
+    {
+    
+        private string _sessionId;
+    
+        public StartReply()
+        {
+        }
+    
+        protected StartReply(StartReply other)
+        {
+            _sessionId = other._sessionId;
+        }
+    
+        [Newtonsoft.Json.JsonPropertyAttribute("session_id", Required=Newtonsoft.Json.Required.Always)]
+        public string SessionId
+        {
+            get
+            {
+                return _sessionId;
+            }
+            set
+            {
+                _sessionId = value;
+            }
+        }
+    
+        public System.IObservable<StartReply> Generate()
+        {
+            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new StartReply(this)));
+        }
+    
+        public System.IObservable<StartReply> Generate<TSource>(System.IObservable<TSource> source)
+        {
+            return System.Reactive.Linq.Observable.Select(source, _ => new StartReply(this));
+        }
+    
+        protected virtual bool PrintMembers(System.Text.StringBuilder stringBuilder)
+        {
+            stringBuilder.Append("SessionId = " + _sessionId);
+            return true;
+        }
+    
+        public override string ToString()
+        {
+            System.Text.StringBuilder stringBuilder = new System.Text.StringBuilder();
+            stringBuilder.Append(GetType().Name);
+            stringBuilder.Append(" { ");
+            if (PrintMembers(stringBuilder))
+            {
+                stringBuilder.Append(" ");
+            }
+            stringBuilder.Append("}");
+            return stringBuilder.ToString();
+        }
+    }
+
+
+    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0)")]
+    [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
+    [Bonsai.CombinatorAttribute(MethodName="Generate")]
+    public partial class StopReply
+    {
+    
+        private int _framesAcquired;
+    
+        public StopReply()
+        {
+        }
+    
+        protected StopReply(StopReply other)
+        {
+            _framesAcquired = other._framesAcquired;
+        }
+    
+        [Newtonsoft.Json.JsonPropertyAttribute("frames_acquired", Required=Newtonsoft.Json.Required.Always)]
+        public int FramesAcquired
+        {
+            get
+            {
+                return _framesAcquired;
+            }
+            set
+            {
+                _framesAcquired = value;
+            }
+        }
+    
+        public System.IObservable<StopReply> Generate()
+        {
+            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new StopReply(this)));
+        }
+    
+        public System.IObservable<StopReply> Generate<TSource>(System.IObservable<TSource> source)
+        {
+            return System.Reactive.Linq.Observable.Select(source, _ => new StopReply(this));
+        }
+    
+        protected virtual bool PrintMembers(System.Text.StringBuilder stringBuilder)
+        {
+            stringBuilder.Append("FramesAcquired = " + _framesAcquired);
             return true;
         }
     
@@ -131,37 +277,212 @@ namespace Examples.Fip
     }
 
 
-    /// <summary>
-    /// No parameters or no result.
-    /// </summary>
     [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0)")]
-    [System.ComponentModel.DescriptionAttribute("No parameters or no result.")]
     [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
     [Bonsai.CombinatorAttribute(MethodName="Generate")]
-    public partial class Empty
+    public partial class NotRunning
     {
     
-        public Empty()
+        public NotRunning()
         {
         }
     
-        protected Empty(Empty other)
+        protected NotRunning(NotRunning other)
         {
         }
     
-        public System.IObservable<Empty> Generate()
+        public System.IObservable<NotRunning> Generate()
         {
-            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new Empty(this)));
+            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new NotRunning(this)));
         }
     
-        public System.IObservable<Empty> Generate<TSource>(System.IObservable<TSource> source)
+        public System.IObservable<NotRunning> Generate<TSource>(System.IObservable<TSource> source)
         {
-            return System.Reactive.Linq.Observable.Select(source, _ => new Empty(this));
+            return System.Reactive.Linq.Observable.Select(source, _ => new NotRunning(this));
         }
     
         protected virtual bool PrintMembers(System.Text.StringBuilder stringBuilder)
         {
             return false;
+        }
+    
+        public override string ToString()
+        {
+            System.Text.StringBuilder stringBuilder = new System.Text.StringBuilder();
+            stringBuilder.Append(GetType().Name);
+            stringBuilder.Append(" { ");
+            if (PrintMembers(stringBuilder))
+            {
+                stringBuilder.Append(" ");
+            }
+            stringBuilder.Append("}");
+            return stringBuilder.ToString();
+        }
+    }
+
+
+    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0)")]
+    [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
+    [Bonsai.CombinatorAttribute(MethodName="Generate")]
+    public partial class MeasureRequest
+    {
+    
+        private Led _led;
+    
+        private double _durationS;
+    
+        public MeasureRequest()
+        {
+            _led = Led.Green;
+            _durationS = 1D;
+        }
+    
+        protected MeasureRequest(MeasureRequest other)
+        {
+            _led = other._led;
+            _durationS = other._durationS;
+        }
+    
+        [Newtonsoft.Json.JsonPropertyAttribute("led")]
+        public Led Led
+        {
+            get
+            {
+                return _led;
+            }
+            set
+            {
+                _led = value;
+            }
+        }
+    
+        /// <summary>
+        /// How long to average
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("duration_s")]
+        [System.ComponentModel.DescriptionAttribute("How long to average")]
+        public double DurationS
+        {
+            get
+            {
+                return _durationS;
+            }
+            set
+            {
+                _durationS = value;
+            }
+        }
+    
+        public System.IObservable<MeasureRequest> Generate()
+        {
+            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new MeasureRequest(this)));
+        }
+    
+        public System.IObservable<MeasureRequest> Generate<TSource>(System.IObservable<TSource> source)
+        {
+            return System.Reactive.Linq.Observable.Select(source, _ => new MeasureRequest(this));
+        }
+    
+        protected virtual bool PrintMembers(System.Text.StringBuilder stringBuilder)
+        {
+            stringBuilder.Append("Led = " + _led + ", ");
+            stringBuilder.Append("DurationS = " + _durationS);
+            return true;
+        }
+    
+        public override string ToString()
+        {
+            System.Text.StringBuilder stringBuilder = new System.Text.StringBuilder();
+            stringBuilder.Append(GetType().Name);
+            stringBuilder.Append(" { ");
+            if (PrintMembers(stringBuilder))
+            {
+                stringBuilder.Append(" ");
+            }
+            stringBuilder.Append("}");
+            return stringBuilder.ToString();
+        }
+    }
+
+
+    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0)")]
+    [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
+    [Bonsai.CombinatorAttribute(MethodName="Generate")]
+    public partial class MeasureReply
+    {
+    
+        private Led _led;
+    
+        private double _durationS;
+    
+        private double _meanCounts;
+    
+        public MeasureReply()
+        {
+        }
+    
+        protected MeasureReply(MeasureReply other)
+        {
+            _led = other._led;
+            _durationS = other._durationS;
+            _meanCounts = other._meanCounts;
+        }
+    
+        [Newtonsoft.Json.JsonPropertyAttribute("led", Required=Newtonsoft.Json.Required.Always)]
+        public Led Led
+        {
+            get
+            {
+                return _led;
+            }
+            set
+            {
+                _led = value;
+            }
+        }
+    
+        [Newtonsoft.Json.JsonPropertyAttribute("duration_s", Required=Newtonsoft.Json.Required.Always)]
+        public double DurationS
+        {
+            get
+            {
+                return _durationS;
+            }
+            set
+            {
+                _durationS = value;
+            }
+        }
+    
+        [Newtonsoft.Json.JsonPropertyAttribute("mean_counts", Required=Newtonsoft.Json.Required.Always)]
+        public double MeanCounts
+        {
+            get
+            {
+                return _meanCounts;
+            }
+            set
+            {
+                _meanCounts = value;
+            }
+        }
+    
+        public System.IObservable<MeasureReply> Generate()
+        {
+            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new MeasureReply(this)));
+        }
+    
+        public System.IObservable<MeasureReply> Generate<TSource>(System.IObservable<TSource> source)
+        {
+            return System.Reactive.Linq.Observable.Select(source, _ => new MeasureReply(this));
+        }
+    
+        protected virtual bool PrintMembers(System.Text.StringBuilder stringBuilder)
+        {
+            stringBuilder.Append("Led = " + _led + ", ");
+            stringBuilder.Append("DurationS = " + _durationS + ", ");
+            stringBuilder.Append("MeanCounts = " + _meanCounts);
+            return true;
         }
     
         public override string ToString()
@@ -260,10 +581,71 @@ namespace Examples.Fip
     [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0)")]
     [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
     [Bonsai.CombinatorAttribute(MethodName="Generate")]
+    public partial class AcquisitionState
+    {
+    
+        private bool _running;
+    
+        public AcquisitionState()
+        {
+        }
+    
+        protected AcquisitionState(AcquisitionState other)
+        {
+            _running = other._running;
+        }
+    
+        [Newtonsoft.Json.JsonPropertyAttribute("running", Required=Newtonsoft.Json.Required.Always)]
+        public bool Running
+        {
+            get
+            {
+                return _running;
+            }
+            set
+            {
+                _running = value;
+            }
+        }
+    
+        public System.IObservable<AcquisitionState> Generate()
+        {
+            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new AcquisitionState(this)));
+        }
+    
+        public System.IObservable<AcquisitionState> Generate<TSource>(System.IObservable<TSource> source)
+        {
+            return System.Reactive.Linq.Observable.Select(source, _ => new AcquisitionState(this));
+        }
+    
+        protected virtual bool PrintMembers(System.Text.StringBuilder stringBuilder)
+        {
+            stringBuilder.Append("Running = " + _running);
+            return true;
+        }
+    
+        public override string ToString()
+        {
+            System.Text.StringBuilder stringBuilder = new System.Text.StringBuilder();
+            stringBuilder.Append(GetType().Name);
+            stringBuilder.Append(" { ");
+            if (PrintMembers(stringBuilder))
+            {
+                stringBuilder.Append(" ");
+            }
+            stringBuilder.Append("}");
+            return stringBuilder.ToString();
+        }
+    }
+
+
+    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0)")]
+    [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
+    [Bonsai.CombinatorAttribute(MethodName="Generate")]
     public partial class LedPower
     {
     
-        private string _led;
+        private Led _led;
     
         private double _powerPercent;
     
@@ -277,12 +659,8 @@ namespace Examples.Fip
             _powerPercent = other._powerPercent;
         }
     
-        /// <summary>
-        /// green | red | uv
-        /// </summary>
         [Newtonsoft.Json.JsonPropertyAttribute("led", Required=Newtonsoft.Json.Required.Always)]
-        [System.ComponentModel.DescriptionAttribute("green | red | uv")]
-        public string Led
+        public Led Led
         {
             get
             {
@@ -339,421 +717,6 @@ namespace Examples.Fip
     }
 
 
-    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0)")]
-    [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
-    [Bonsai.CombinatorAttribute(MethodName="Generate")]
-    public partial class MeasureReply
-    {
-    
-        private string _led;
-    
-        private double _durationS;
-    
-        private double _meanCounts;
-    
-        public MeasureReply()
-        {
-        }
-    
-        protected MeasureReply(MeasureReply other)
-        {
-            _led = other._led;
-            _durationS = other._durationS;
-            _meanCounts = other._meanCounts;
-        }
-    
-        [Newtonsoft.Json.JsonPropertyAttribute("led", Required=Newtonsoft.Json.Required.Always)]
-        public string Led
-        {
-            get
-            {
-                return _led;
-            }
-            set
-            {
-                _led = value;
-            }
-        }
-    
-        [Newtonsoft.Json.JsonPropertyAttribute("duration_s", Required=Newtonsoft.Json.Required.Always)]
-        public double DurationS
-        {
-            get
-            {
-                return _durationS;
-            }
-            set
-            {
-                _durationS = value;
-            }
-        }
-    
-        [Newtonsoft.Json.JsonPropertyAttribute("mean_counts", Required=Newtonsoft.Json.Required.Always)]
-        public double MeanCounts
-        {
-            get
-            {
-                return _meanCounts;
-            }
-            set
-            {
-                _meanCounts = value;
-            }
-        }
-    
-        public System.IObservable<MeasureReply> Generate()
-        {
-            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new MeasureReply(this)));
-        }
-    
-        public System.IObservable<MeasureReply> Generate<TSource>(System.IObservable<TSource> source)
-        {
-            return System.Reactive.Linq.Observable.Select(source, _ => new MeasureReply(this));
-        }
-    
-        protected virtual bool PrintMembers(System.Text.StringBuilder stringBuilder)
-        {
-            stringBuilder.Append("Led = " + _led + ", ");
-            stringBuilder.Append("DurationS = " + _durationS + ", ");
-            stringBuilder.Append("MeanCounts = " + _meanCounts);
-            return true;
-        }
-    
-        public override string ToString()
-        {
-            System.Text.StringBuilder stringBuilder = new System.Text.StringBuilder();
-            stringBuilder.Append(GetType().Name);
-            stringBuilder.Append(" { ");
-            if (PrintMembers(stringBuilder))
-            {
-                stringBuilder.Append(" ");
-            }
-            stringBuilder.Append("}");
-            return stringBuilder.ToString();
-        }
-    }
-
-
-    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0)")]
-    [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
-    [Bonsai.CombinatorAttribute(MethodName="Generate")]
-    public partial class MeasureRequest
-    {
-    
-        private string _led;
-    
-        private double _durationS;
-    
-        public MeasureRequest()
-        {
-            _led = "green";
-            _durationS = 1D;
-        }
-    
-        protected MeasureRequest(MeasureRequest other)
-        {
-            _led = other._led;
-            _durationS = other._durationS;
-        }
-    
-        /// <summary>
-        /// green | red | uv
-        /// </summary>
-        [Newtonsoft.Json.JsonPropertyAttribute("led")]
-        [System.ComponentModel.DescriptionAttribute("green | red | uv")]
-        public string Led
-        {
-            get
-            {
-                return _led;
-            }
-            set
-            {
-                _led = value;
-            }
-        }
-    
-        /// <summary>
-        /// How long to average
-        /// </summary>
-        [Newtonsoft.Json.JsonPropertyAttribute("duration_s")]
-        [System.ComponentModel.DescriptionAttribute("How long to average")]
-        public double DurationS
-        {
-            get
-            {
-                return _durationS;
-            }
-            set
-            {
-                _durationS = value;
-            }
-        }
-    
-        public System.IObservable<MeasureRequest> Generate()
-        {
-            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new MeasureRequest(this)));
-        }
-    
-        public System.IObservable<MeasureRequest> Generate<TSource>(System.IObservable<TSource> source)
-        {
-            return System.Reactive.Linq.Observable.Select(source, _ => new MeasureRequest(this));
-        }
-    
-        protected virtual bool PrintMembers(System.Text.StringBuilder stringBuilder)
-        {
-            stringBuilder.Append("Led = " + _led + ", ");
-            stringBuilder.Append("DurationS = " + _durationS);
-            return true;
-        }
-    
-        public override string ToString()
-        {
-            System.Text.StringBuilder stringBuilder = new System.Text.StringBuilder();
-            stringBuilder.Append(GetType().Name);
-            stringBuilder.Append(" { ");
-            if (PrintMembers(stringBuilder))
-            {
-                stringBuilder.Append(" ");
-            }
-            stringBuilder.Append("}");
-            return stringBuilder.ToString();
-        }
-    }
-
-
-    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0)")]
-    [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
-    [Bonsai.CombinatorAttribute(MethodName="Generate")]
-    public partial class NotRunning
-    {
-    
-        public NotRunning()
-        {
-        }
-    
-        protected NotRunning(NotRunning other)
-        {
-        }
-    
-        public System.IObservable<NotRunning> Generate()
-        {
-            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new NotRunning(this)));
-        }
-    
-        public System.IObservable<NotRunning> Generate<TSource>(System.IObservable<TSource> source)
-        {
-            return System.Reactive.Linq.Observable.Select(source, _ => new NotRunning(this));
-        }
-    
-        protected virtual bool PrintMembers(System.Text.StringBuilder stringBuilder)
-        {
-            return false;
-        }
-    
-        public override string ToString()
-        {
-            System.Text.StringBuilder stringBuilder = new System.Text.StringBuilder();
-            stringBuilder.Append(GetType().Name);
-            stringBuilder.Append(" { ");
-            if (PrintMembers(stringBuilder))
-            {
-                stringBuilder.Append(" ");
-            }
-            stringBuilder.Append("}");
-            return stringBuilder.ToString();
-        }
-    }
-
-
-    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0)")]
-    [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
-    [Bonsai.CombinatorAttribute(MethodName="Generate")]
-    public partial class StartReply
-    {
-    
-        private string _sessionId;
-    
-        public StartReply()
-        {
-        }
-    
-        protected StartReply(StartReply other)
-        {
-            _sessionId = other._sessionId;
-        }
-    
-        [Newtonsoft.Json.JsonPropertyAttribute("session_id", Required=Newtonsoft.Json.Required.Always)]
-        public string SessionId
-        {
-            get
-            {
-                return _sessionId;
-            }
-            set
-            {
-                _sessionId = value;
-            }
-        }
-    
-        public System.IObservable<StartReply> Generate()
-        {
-            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new StartReply(this)));
-        }
-    
-        public System.IObservable<StartReply> Generate<TSource>(System.IObservable<TSource> source)
-        {
-            return System.Reactive.Linq.Observable.Select(source, _ => new StartReply(this));
-        }
-    
-        protected virtual bool PrintMembers(System.Text.StringBuilder stringBuilder)
-        {
-            stringBuilder.Append("SessionId = " + _sessionId);
-            return true;
-        }
-    
-        public override string ToString()
-        {
-            System.Text.StringBuilder stringBuilder = new System.Text.StringBuilder();
-            stringBuilder.Append(GetType().Name);
-            stringBuilder.Append(" { ");
-            if (PrintMembers(stringBuilder))
-            {
-                stringBuilder.Append(" ");
-            }
-            stringBuilder.Append("}");
-            return stringBuilder.ToString();
-        }
-    }
-
-
-    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0)")]
-    [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
-    [Bonsai.CombinatorAttribute(MethodName="Generate")]
-    public partial class StartRequest
-    {
-    
-        private double _frameRateHz;
-    
-        public StartRequest()
-        {
-            _frameRateHz = 20D;
-        }
-    
-        protected StartRequest(StartRequest other)
-        {
-            _frameRateHz = other._frameRateHz;
-        }
-    
-        /// <summary>
-        /// Camera frame rate
-        /// </summary>
-        [Newtonsoft.Json.JsonPropertyAttribute("frame_rate_hz")]
-        [System.ComponentModel.DescriptionAttribute("Camera frame rate")]
-        public double FrameRateHz
-        {
-            get
-            {
-                return _frameRateHz;
-            }
-            set
-            {
-                _frameRateHz = value;
-            }
-        }
-    
-        public System.IObservable<StartRequest> Generate()
-        {
-            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new StartRequest(this)));
-        }
-    
-        public System.IObservable<StartRequest> Generate<TSource>(System.IObservable<TSource> source)
-        {
-            return System.Reactive.Linq.Observable.Select(source, _ => new StartRequest(this));
-        }
-    
-        protected virtual bool PrintMembers(System.Text.StringBuilder stringBuilder)
-        {
-            stringBuilder.Append("FrameRateHz = " + _frameRateHz);
-            return true;
-        }
-    
-        public override string ToString()
-        {
-            System.Text.StringBuilder stringBuilder = new System.Text.StringBuilder();
-            stringBuilder.Append(GetType().Name);
-            stringBuilder.Append(" { ");
-            if (PrintMembers(stringBuilder))
-            {
-                stringBuilder.Append(" ");
-            }
-            stringBuilder.Append("}");
-            return stringBuilder.ToString();
-        }
-    }
-
-
-    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0)")]
-    [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
-    [Bonsai.CombinatorAttribute(MethodName="Generate")]
-    public partial class StopReply
-    {
-    
-        private int _framesAcquired;
-    
-        public StopReply()
-        {
-        }
-    
-        protected StopReply(StopReply other)
-        {
-            _framesAcquired = other._framesAcquired;
-        }
-    
-        [Newtonsoft.Json.JsonPropertyAttribute("frames_acquired", Required=Newtonsoft.Json.Required.Always)]
-        public int FramesAcquired
-        {
-            get
-            {
-                return _framesAcquired;
-            }
-            set
-            {
-                _framesAcquired = value;
-            }
-        }
-    
-        public System.IObservable<StopReply> Generate()
-        {
-            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new StopReply(this)));
-        }
-    
-        public System.IObservable<StopReply> Generate<TSource>(System.IObservable<TSource> source)
-        {
-            return System.Reactive.Linq.Observable.Select(source, _ => new StopReply(this));
-        }
-    
-        protected virtual bool PrintMembers(System.Text.StringBuilder stringBuilder)
-        {
-            stringBuilder.Append("FramesAcquired = " + _framesAcquired);
-            return true;
-        }
-    
-        public override string ToString()
-        {
-            System.Text.StringBuilder stringBuilder = new System.Text.StringBuilder();
-            stringBuilder.Append(GetType().Name);
-            stringBuilder.Append(" { ");
-            if (PrintMembers(stringBuilder))
-            {
-                stringBuilder.Append(" ");
-            }
-            stringBuilder.Append("}");
-            return stringBuilder.ToString();
-        }
-    }
-
-
     /// <summary>
     /// Serializes a sequence of data model objects into JSON strings.
     /// </summary>
@@ -772,44 +735,9 @@ namespace Examples.Fip
             return System.Reactive.Linq.Observable.Select(source, value => Newtonsoft.Json.JsonConvert.SerializeObject(value, formatting));
         }
 
-        public System.IObservable<string> Process(System.IObservable<AcquisitionState> source)
+        public System.IObservable<string> Process(System.IObservable<StartRequest> source)
         {
-            return Process<AcquisitionState>(source);
-        }
-
-        public System.IObservable<string> Process(System.IObservable<AlreadyRunning> source)
-        {
-            return Process<AlreadyRunning>(source);
-        }
-
-        public System.IObservable<string> Process(System.IObservable<Empty> source)
-        {
-            return Process<Empty>(source);
-        }
-
-        public System.IObservable<string> Process(System.IObservable<FrameStats> source)
-        {
-            return Process<FrameStats>(source);
-        }
-
-        public System.IObservable<string> Process(System.IObservable<LedPower> source)
-        {
-            return Process<LedPower>(source);
-        }
-
-        public System.IObservable<string> Process(System.IObservable<MeasureReply> source)
-        {
-            return Process<MeasureReply>(source);
-        }
-
-        public System.IObservable<string> Process(System.IObservable<MeasureRequest> source)
-        {
-            return Process<MeasureRequest>(source);
-        }
-
-        public System.IObservable<string> Process(System.IObservable<NotRunning> source)
-        {
-            return Process<NotRunning>(source);
+            return Process<StartRequest>(source);
         }
 
         public System.IObservable<string> Process(System.IObservable<StartReply> source)
@@ -817,14 +745,44 @@ namespace Examples.Fip
             return Process<StartReply>(source);
         }
 
-        public System.IObservable<string> Process(System.IObservable<StartRequest> source)
-        {
-            return Process<StartRequest>(source);
-        }
-
         public System.IObservable<string> Process(System.IObservable<StopReply> source)
         {
             return Process<StopReply>(source);
+        }
+
+        public System.IObservable<string> Process(System.IObservable<AlreadyRunning> source)
+        {
+            return Process<AlreadyRunning>(source);
+        }
+
+        public System.IObservable<string> Process(System.IObservable<NotRunning> source)
+        {
+            return Process<NotRunning>(source);
+        }
+
+        public System.IObservable<string> Process(System.IObservable<MeasureRequest> source)
+        {
+            return Process<MeasureRequest>(source);
+        }
+
+        public System.IObservable<string> Process(System.IObservable<MeasureReply> source)
+        {
+            return Process<MeasureReply>(source);
+        }
+
+        public System.IObservable<string> Process(System.IObservable<FrameStats> source)
+        {
+            return Process<FrameStats>(source);
+        }
+
+        public System.IObservable<string> Process(System.IObservable<AcquisitionState> source)
+        {
+            return Process<AcquisitionState>(source);
+        }
+
+        public System.IObservable<string> Process(System.IObservable<LedPower> source)
+        {
+            return Process<LedPower>(source);
         }
     }
 
@@ -836,23 +794,22 @@ namespace Examples.Fip
     [System.ComponentModel.DescriptionAttribute("Deserializes a sequence of JSON strings into data model objects.")]
     [System.ComponentModel.DefaultPropertyAttribute("Type")]
     [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Transform)]
-    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<AcquisitionState>))]
-    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<AlreadyRunning>))]
-    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<Empty>))]
-    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<FrameStats>))]
-    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<LedPower>))]
-    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<MeasureReply>))]
-    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<MeasureRequest>))]
-    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<NotRunning>))]
-    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<StartReply>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<StartRequest>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<StartReply>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<StopReply>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<AlreadyRunning>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<NotRunning>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<MeasureRequest>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<MeasureReply>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<FrameStats>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<AcquisitionState>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<LedPower>))]
     public partial class DeserializeFromJson : Bonsai.Expressions.SingleArgumentExpressionBuilder
     {
     
         public DeserializeFromJson()
         {
-            Type = new Bonsai.Expressions.TypeMapping<AcquisitionState>();
+            Type = new Bonsai.Expressions.TypeMapping<StartRequest>();
         }
 
         public Bonsai.Expressions.TypeMapping Type { get; set; }

@@ -24,8 +24,8 @@ from .envelope import (
     parse_message,
     utcnow,
 )
-from .manifest import Manifest, build_manifest
 from .protocol import Channel, Direction, Protocol, ProtocolError, Rpc
+from .spec import Spec
 
 logger = logging.getLogger(__name__)
 
@@ -102,12 +102,13 @@ class Server:
             raise ProtocolError(f"{self.protocol.__name__} has no channel {name!r}")
         return ch
 
-    def manifest(self) -> Manifest:
-        m = build_manifest(self.protocol)
-        for name, spec in m.operations.items():
-            spec.handled = name in self._handlers
+    def manifest(self) -> Spec:
+        """The protocol's spec with ``handled`` per operation and the addresses bound (what ``describe`` returns)."""
+        m = self.protocol.spec().model_copy(deep=True)
+        for name, op in m.operations.items():
+            op.handled = name in self._handlers
         for tr in self._transports:
-            m.endpoints.update(tr.endpoints())
+            m.bound.update(tr.endpoints())
         return m
 
     # -- lifecycle ----------------------------------------------------------

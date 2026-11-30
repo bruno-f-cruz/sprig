@@ -1,3 +1,1 @@
-from .bonsai import generate, generate_operators
-
-__all__ = ["generate", "generate_operators"]
+"""Code generation from protocol specs: ``comrx generate`` (static) and ``comrx.load`` (runtime)."""

@@ -1,9 +1,12 @@
+"""comrx: request/reply and pub/sub protocols written as YAML specs, for Python and Bonsai."""
+
 from .base import BaseProtocol, Heartbeat, HeartbeatCode, Lifecycle, LifecycleState
-from .client import Client, ParamsError, Record, RemoteError, Subscription, connect
+from .client import Client, ParamsError, RemoteError, Subscription, connect
 from .envelope import ErrorCode, ErrorInfo, ErrorReply, Event, Message, MessageKind, Notification, Reply, Request
-from .manifest import Manifest, build_manifest
+from .loader import load
 from .protocol import Channel, Direction, Empty, Protocol, ProtocolError, Rpc, channel, rpc
 from .server import RpcFault, Server
+from .spec import Spec, SpecError, load_spec
 from .types import Bytes
 
 __all__ = [
@@ -21,23 +24,24 @@ __all__ = [
     "HeartbeatCode",
     "Lifecycle",
     "LifecycleState",
-    "Manifest",
     "Message",
     "MessageKind",
     "Notification",
     "ParamsError",
     "Protocol",
     "ProtocolError",
-    "Record",
     "RemoteError",
     "Reply",
     "Request",
     "Rpc",
     "RpcFault",
     "Server",
+    "Spec",
+    "SpecError",
     "Subscription",
-    "build_manifest",
     "channel",
     "connect",
+    "load",
+    "load_spec",
     "rpc",
 ]

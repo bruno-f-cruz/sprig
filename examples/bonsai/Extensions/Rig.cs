@@ -6,7 +6,7 @@ using System.Reactive.Linq;
 using Bonsai;
 using ComRx;
 using Fip = Examples.Fip;
-using Df = Examples.DynamicForaging;
+using Df = Examples.Behavior;
 
 namespace Examples.Rig
 {
@@ -131,7 +131,7 @@ namespace Examples.Rig
             {
                 Led = call.Payload.Led,
                 DurationS = call.Payload.DurationS,
-                MeanCounts = 1000 + 10 * call.Payload.Led.Length + call.Payload.DurationS
+                MeanCounts = 1000 + 10 * (int)call.Payload.Led + call.Payload.DurationS
             }));
         }
     }
@@ -141,7 +141,7 @@ namespace Examples.Rig
     {
         public override IObservable<Heartbeat> Process(IObservable<Event<Fip.LedPower>> source)
         {
-            return source.Select(m => new Heartbeat { Message = string.Format("{0} LED set to {1}%", m.Payload.Led, m.Payload.PowerPercent) });
+            return source.Select(m => new Heartbeat { Message = string.Format("{0} LED set to {1}%", m.Payload.Led.ToString().ToLowerInvariant(), m.Payload.PowerPercent) });
         }
     }
 
@@ -174,11 +174,11 @@ namespace Examples.Rig
     }
 
     [Description("An empty request for the behavior task.")]
-    public class MakeEmpty : Transform<long, Df.Empty>
+    public class MakeEmpty : Transform<long, Empty>
     {
-        public override IObservable<Df.Empty> Process(IObservable<long> source)
+        public override IObservable<Empty> Process(IObservable<long> source)
         {
-            return source.Select(x => new Df.Empty());
+            return source.Select(x => new Empty());
         }
     }
 

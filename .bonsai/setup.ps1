@@ -1,7 +1,7 @@
 Push-Location $PSScriptRoot
-# ComRx is not on nuget.org: pack it into the local feed NuGet.config points at.
-if (!(Get-ChildItem "../dotnet/artifacts/ComRx.*.nupkg" -ErrorAction SilentlyContinue)) {
-    dotnet pack ../dotnet/ComRx/ComRx.csproj -c Release -v q
+# ComRx and Bonsai.ComRx are not on nuget.org yet: pack them into the local feed NuGet.config points at.
+if (!(Get-ChildItem "../dotnet/artifacts/Bonsai.ComRx.*.nupkg" -ErrorAction SilentlyContinue)) {
+    dotnet pack ../dotnet/ComRx.slnx -c Release -v q
 }
 if (!(Test-Path "./Bonsai.exe")) {
     $release = "https://github.com/bonsai-rx/bonsai/releases/latest/download/Bonsai.zip"

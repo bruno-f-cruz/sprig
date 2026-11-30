@@ -1,0 +1,52 @@
+comrx: 1
+protocol: behavior
+version: 0.3.0
+description: Dynamic foraging behavior task. The example server is plain Python.
+
+endpoints:
+  zmq: {rpc: 7555, events: 7556}
+  http: {port: 8090}
+
+operations:
+  start:
+    request: Empty
+    reply: StartTaskReply
+    description: Start the task
+  stop:
+    request: Empty
+    reply: StopTaskReply
+    errors: [TaskNotRunning]
+    description: Stop the task
+
+channels:
+  state: {payload: TaskState, retain_last: true, description: Whether the task is running}
+  trial: {payload: TrialOutcome, description: One event per completed trial}
+
+types:
+  StartTaskReply:
+    properties:
+      session_id: {type: string}
+    required: [session_id]
+
+  StopTaskReply:
+    properties:
+      trials: {type: integer}
+      rewards: {type: integer}
+    required: [trials, rewards]
+
+  TaskNotRunning: {}
+
+  Choice:
+    enum: [left, right]
+
+  TrialOutcome:
+    properties:
+      trial: {type: integer}
+      choice: {$ref: Choice}
+      rewarded: {type: boolean}
+    required: [trial, choice, rewarded]
+
+  TaskState:
+    properties:
+      running: {type: boolean}
+    required: [running]

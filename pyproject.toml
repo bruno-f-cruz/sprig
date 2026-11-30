@@ -1,32 +1,85 @@
 [project]
 name = "comrx"
-version = "0.0.1"
-description = "Request/reply and pub/sub protocols defined in pydantic, for Python and Bonsai"
+dynamic = ["version"]
+description = "Request/reply and pub/sub protocols written as YAML specs, with generated clients and servers for Python and Bonsai"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
+authors = [{ name = "Bruno Cruz" }]
+keywords = ["bonsai", "zeromq", "rpc", "pubsub", "codegen", "neuroscience"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Typing :: Typed",
+]
 dependencies = [
     "pydantic>=2.10",
     "pyzmq>=26",
-    "httpx>=0.27",
-    "fastapi>=0.115",
-    "uvicorn>=0.30",
-    "jsonschema>=4.23",
     "pyyaml>=6",
+    "jinja2>=3.1",
+    "jsonschema>=4.23",
 ]
 
+[project.optional-dependencies]
+http = ["httpx>=0.27", "fastapi>=0.115", "uvicorn>=0.30"]
+
+[project.scripts]
+comrx = "comrx.codegen.cli:main"
+
+[project.urls]
+Repository = "https://github.com/bruno-f-cruz/comrx"
+
 [dependency-groups]
-dev = ["ruff>=0.6"]
+dev = [
+    "ruff>=0.6",
+    "mypy>=1.13",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "types-jsonschema",
+    "types-PyYAML",
+]
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling", "hatch-vcs"]
 build-backend = "hatchling.build"
 
+[tool.hatch.version]
+source = "vcs"
+fallback-version = "0.0.0"
+
 [tool.hatch.build.targets.wheel]
-packages = ["src/comrx", "examples"]
+packages = ["src/comrx"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/comrx", "README.md", "LICENSE"]
+
+[tool.hatch.build]
+# Editable installs also put the repository root on sys.path, so `examples` imports in development.
+dev-mode-dirs = ["src", "."]
 
 [tool.ruff]
 line-length = 120
 target-version = "py311"
+extend-exclude = ["examples/fip/fip.py", "examples/behavior/behavior.py", "tests/golden"]  # generated
 
 [tool.ruff.lint.per-file-ignores]
 # demos touch attributes only to show the error they raise, and start the C# host with Popen on purpose
 "scripts/*" = ["B018", "ASYNC220"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+markers = ["interop: Python <-> Bonsai tests; need the .NET SDK (run with -m interop)"]
+addopts = "-m 'not interop'"
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+plugins = ["pydantic.mypy"]
+exclude = ["tests/golden"]

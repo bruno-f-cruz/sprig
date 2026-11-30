@@ -1,0 +1,5 @@
+[flake8]
+# Match ruff (pyproject.toml): ruff is the linter; this keeps editors that run flake8 quiet.
+max-line-length = 120
+extend-ignore = E203, E731
+exclude = .venv, .bonsai, dotnet, generated
