@@ -53,29 +53,75 @@ def _relative(path: Path, root: Path) -> str:
         return path.as_posix()
 
 
-def outputs(target: Target, root: Path, work: Path) -> dict[Path, str]:
-    """Every file a target generates, as {path: text}. bonsai.sgen runs in ``work``."""
+SGEN_VERSION = "0.9.0"
+"""The bonsai.sgen version comrx's generated C# is tested with."""
+
+SGEN_SETUP = f"""\
+  bonsai.sgen writes the C# payload classes. To install it:
+    1. Install the .NET 8 SDK or newer: https://dotnet.microsoft.com/download
+    2. Then, in this repository (pins the version for everyone who clones it):
+         dotnet new tool-manifest
+         dotnet tool install bonsai.sgen --version {SGEN_VERSION}
+       or once per machine:
+         dotnet tool install --global bonsai.sgen --version {SGEN_VERSION}"""
+
+
+@dataclass
+class Sgen:
+    command: list[str]
+    version: str
+
+
+def _listed_sgen_version(args: list[str], cwd: Path) -> str | None:
+    """bonsai.sgen's version in a ``dotnet tool list`` table, or None."""
+    result = subprocess.run(
+        check=False, args=["dotnet", "tool", "list", *args], cwd=cwd, capture_output=True, text=True
+    )
+    for line in result.stdout.splitlines():
+        cells = line.split()
+        if len(cells) >= 2 and cells[0].lower() == "bonsai.sgen":
+            return cells[1]
+    return None
+
+
+def find_sgen(root: Path) -> Sgen | str:
+    """bonsai.sgen from the repository's tool manifest, else a global install; or why it is missing."""
+    if shutil.which("dotnet") is None:
+        return "the .NET SDK (dotnet) is not installed"
+    if (root / ".config" / "dotnet-tools.json").exists() or (root / "dotnet-tools.json").exists():
+        subprocess.run(check=False, args=["dotnet", "tool", "restore"], cwd=root, capture_output=True)
+        version = _listed_sgen_version([], root)
+        if version:
+            return Sgen(["dotnet", "tool", "run", "bonsai.sgen"], version)
+    version = _listed_sgen_version(["--global"], root)
+    if version:
+        return Sgen([shutil.which("bonsai.sgen") or "bonsai.sgen"], version)
+    return "bonsai.sgen is not installed"
+
+
+def outputs(target: Target, root: Path, work: Path, sgen: Sgen | None) -> dict[Path, str]:
+    """Every file a target generates, as {path: text}; Bonsai files only with ``sgen``. sgen runs in ``work``."""
     spec = load_spec(target.spec)
     source = _relative(target.spec, root)
     files: dict[Path, str] = {}
     if target.python:
         files[target.python] = render_python(spec, source)
-    if target.bonsai:
+    if target.bonsai and sgen:
         if not target.namespace:
             raise SystemExit(f"{target.spec}: a bonsai target needs a namespace")
         stem = spec.class_name
         files[target.bonsai / f"{stem}.Operators.Generated.cs"] = render_bonsai(spec, target.namespace, source)
-        files[target.bonsai / f"{stem}.Types.Generated.cs"] = run_sgen(spec, target.namespace, stem, work)
+        files[target.bonsai / f"{stem}.Types.Generated.cs"] = run_sgen(sgen, spec, target.namespace, stem, work)
     return files
 
 
-def run_sgen(spec: object, namespace: str, stem: str, work: Path) -> str:
-    """Payload classes from bonsai.sgen (local dotnet tool, see .config/dotnet-tools.json)."""
+def run_sgen(sgen: Sgen, spec: object, namespace: str, stem: str, work: Path) -> str:
+    """Payload classes from bonsai.sgen."""
     schema = work / f"{stem}.Types.json"
     schema.write_text(json.dumps(sgen_schema(spec), indent=2), encoding="utf-8")  # type: ignore[arg-type]
     out = work / f"sgen-{stem}"
     out.mkdir(exist_ok=True)
-    command = ["dotnet", "tool", "run", "bonsai.sgen", str(schema), "-o", str(out), "-n", f"{stem}.Types.Generated.cs"]
+    command = [*sgen.command, str(schema), "-o", str(out), "-n", f"{stem}.Types.Generated.cs"]
     command += ["--namespace", namespace, "--serializer", "json"]
     result = subprocess.run(check=False, args=command, capture_output=True, text=True)
     produced = sorted(out.glob("*.cs"))
@@ -86,12 +132,29 @@ def run_sgen(spec: object, namespace: str, stem: str, work: Path) -> str:
 
 def generate(config: Path, check: bool) -> int:
     root = config.parent
+    targets = read_config(config)
     stale: list[str] = []
+    sgen: Sgen | None = None
+    bonsai = [t for t in targets if t.bonsai]
+    if bonsai:
+        found = find_sgen(root)
+        if isinstance(found, str):
+            names = ", ".join(_relative(t.spec, root) for t in bonsai)
+            level = "error" if check else "warning"
+            print(f"{level}: {found}; skipped the Bonsai code for {names}.\n{SGEN_SETUP}", file=sys.stderr)
+            if check:
+                return 1  # cannot tell whether the C# is up to date
+        else:
+            sgen = found
+            if sgen.version.split("+")[0] != SGEN_VERSION:
+                print(
+                    f"warning: bonsai.sgen {sgen.version} found; comrx is tested with {SGEN_VERSION}, "
+                    f"so the generated C# may differ. To pin it: dotnet tool install bonsai.sgen --version {SGEN_VERSION}",
+                    file=sys.stderr,
+                )
     with tempfile.TemporaryDirectory() as tmp:
-        if any(t.bonsai for t in read_config(config)):
-            subprocess.run(["dotnet", "tool", "restore"], cwd=root, check=True, capture_output=True)
-        for target in read_config(config):
-            for path, text in outputs(target, root, Path(tmp)).items():
+        for target in targets:
+            for path, text in outputs(target, root, Path(tmp), sgen).items():
                 current = path.read_text(encoding="utf-8") if path.exists() else None
                 if current == text:
                     continue
@@ -130,8 +193,6 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         if args.command == "generate":
-            if args.check is False and shutil.which("dotnet") is None:
-                print("note: the .NET SDK is needed for bonsai targets (bonsai.sgen)", file=sys.stderr)
             return generate(args.config, args.check)
         if args.command == "check":
             for path in args.specs:

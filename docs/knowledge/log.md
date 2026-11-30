@@ -1,6 +1,7 @@
 # Change Log
 
 ## 2026-11-30
+* **bonsai.sgen**: found in the tool manifest or globally; when missing, `comrx generate` warns with install steps and still writes Python (`--check` fails); version other than 0.9.0 warns ([generation](codegen/generation.md)).
 * **YAML specs**: `protocol.yml` is the source; `comrx generate` and `comrx.load` share one template; default ports in the spec ([spec](concepts/spec.md), [generation](codegen/generation.md)).
 * **Packages**: `comrx` (PyPI), `ComRx` and `Bonsai.ComRx` (NuGet); CI and release workflows ([packaging](workflows/packaging.md)).
 * **Tests**: golden files, MSTest with Roslyn C# 5 compiles, pytest-driven Python<->Bonsai interop on net472 and net8.0 ([testing](workflows/testing.md)).

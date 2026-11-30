@@ -57,9 +57,17 @@ namespace = "Examples.Fip"
 ```
 
 ```sh
-comrx generate            # write every target (bonsai targets need the .NET SDK and `dotnet tool restore`)
+comrx generate            # write every target
 comrx generate --check    # CI: fail if generated files are stale
 comrx check protocol.yml  # validate a spec
+```
+
+Bonsai targets also need [bonsai.sgen](https://github.com/bonsai-rx/sgen) for the C# payload classes; `comrx generate` says how to install it when it is missing, and still writes the Python:
+
+```sh
+# .NET 8 SDK or newer, then in your repository:
+dotnet new tool-manifest
+dotnet tool install bonsai.sgen --version 0.9.0
 ```
 
 Without a build step: `fip = comrx.load("protocol.yml")` gives the same module in memory.
