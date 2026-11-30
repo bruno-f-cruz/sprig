@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Reactive;
 using System.Reactive.Disposables;
@@ -38,6 +39,8 @@ namespace ComRx
         readonly Dictionary<string, RawMessage> latest = new Dictionary<string, RawMessage>();
         readonly Dictionary<string, IObserver<RawMessage>> pending = new Dictionary<string, IObserver<RawMessage>>();
         readonly Dictionary<string, long> seq = new Dictionary<string, long>();
+        readonly Dictionary<string, long> lastSeq = new Dictionary<string, long>();
+        readonly Dictionary<string, long> dropped = new Dictionary<string, long>();
         readonly Timer watchdog;
         readonly object gate = new object();
         readonly object eventsGate = new object();
@@ -86,6 +89,40 @@ namespace ComRx
             poller = new NetMQPoller { dealer, sub, outgoing };
             poller.RunAsync($"comrx client {Name}", true); // background: an undisposed client never keeps the process alive
             watchdog = new Timer(_ => CheckHeartbeat(), null, TimeSpan.FromMilliseconds(250), TimeSpan.FromMilliseconds(250));
+            Verify();
+        }
+
+        /// <summary>The manifest the server sent when it was last checked (null until it answers).</summary>
+        public JObject ServerManifest { get; private set; }
+
+        /// <summary>Set when the server speaks another protocol or major version; every operation then fails with it.</summary>
+        public Exception Fault { get; private set; }
+
+        /// <summary>Asks the server to describe itself and checks the protocol name and major version.</summary>
+        void Verify()
+        {
+            var id = $"{Name}-describe-{Interlocked.Increment(ref nextId)}";
+            var body = Wire.Envelope(MessageKind.Request, "describe", Name, new JObject());
+            body["id"] = id;
+            lock (gate) pending[id] = Observer.Create<RawMessage>(OnDescribed);
+            Send(body, id); // waits in the backlog until a server is connected
+        }
+
+        void OnDescribed(RawMessage reply)
+        {
+            var manifest = reply.Payload as JObject;
+            if (reply.Kind != MessageKind.Reply || manifest == null) return;
+            ServerManifest = manifest;
+            var protocol = (string)manifest["protocol"];
+            var version = (string)manifest["version"] ?? "0";
+            int major;
+            int.TryParse(version.Split('.')[0], out major);
+            if (protocol == Protocol.Name && major == Protocol.Major) return;
+            var fault = new InvalidOperationException(
+                $"The server speaks {protocol} {version}; this client is {Protocol.Name} {Protocol.Version}. Regenerate the client from the server's spec.");
+            Fault = fault;
+            Trace.TraceError($"{Name}: {fault.Message}");
+            lock (eventsGate) events.OnError(fault);
         }
 
         /// <summary>The name this client signs its messages with.</summary>
@@ -117,9 +154,9 @@ namespace ComRx
         {
             return Observable.Create<RawMessage>(observer =>
             {
-                if (IsDisposed)
+                if (IsDisposed || Fault != null)
                 {
-                    observer.OnError(Disposed());
+                    observer.OnError(Fault ?? Disposed());
                     return Disposable.Empty;
                 }
                 lock (eventsGate)
@@ -139,9 +176,9 @@ namespace ComRx
         {
             return Observable.Create<Exchange>(observer =>
             {
-                if (IsDisposed)
+                if (IsDisposed || Fault != null)
                 {
-                    observer.OnError(Disposed());
+                    observer.OnError(Fault ?? Disposed());
                     return Disposable.Empty;
                 }
                 var id = $"{Name}-{Interlocked.Increment(ref nextId)}";
@@ -199,6 +236,12 @@ namespace ComRx
             var body = Wire.Envelope(MessageKind.Notification, channel, Name, payload);
             body["seq"] = n;
             Send(body, null);
+        }
+
+        /// <summary>Events missed on <paramref name="channel"/> (gaps in the server's sequence numbers) since the client connected.</summary>
+        public long Dropped(string channel)
+        {
+            lock (eventsGate) return dropped.TryGetValue(channel, out var n) ? n : 0;
         }
 
         /// <summary>True once the client is disposed. Using it after that throws <see cref="ObjectDisposedException"/>.</summary>
@@ -279,7 +322,9 @@ namespace ComRx
                 {
                     // The server re-sends retained values to each new subscriber; skip the ones already seen.
                     if (serverLifecycle != null && serverLifecycle.Seq == message.Seq && serverLifecycle.Source == message.Source) return;
+                    var restarted = serverLifecycle != null && (string)((JObject)serverLifecycle.Payload)["instance"] != (string)((JObject)message.Payload)["instance"];
                     serverLifecycle = message;
+                    if (restarted) Verify(); // a restarted server may run another version
                     lastBeat = DateTime.UtcNow;
                     lost = false;
                 }
@@ -296,8 +341,21 @@ namespace ComRx
                 {
                     if (latest.TryGetValue(message.Name, out var last) && last.Seq == message.Seq && last.Source == message.Source) return;
                 }
+                CountGap(message);
                 Emit(message);
             }
+        }
+
+        /// <summary>Under eventsGate. A gap in sequence numbers means missed events; a lower number, a restarted server.</summary>
+        void CountGap(RawMessage message)
+        {
+            if (lastSeq.TryGetValue(message.Name, out var previous) && message.Seq > previous + 1)
+            {
+                dropped.TryGetValue(message.Name, out var n);
+                dropped[message.Name] = n + message.Seq - previous - 1;
+                Trace.TraceWarning($"{Name}: missed {message.Seq - previous - 1} '{message.Name}' event(s)");
+            }
+            lastSeq[message.Name] = message.Seq;
         }
 
         /// <summary>Under eventsGate.</summary>

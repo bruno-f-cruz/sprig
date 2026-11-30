@@ -215,6 +215,45 @@ async def test_requests_older_than_the_timeout_expire(behavior: tuple[Server, st
     assert reply["kind"] == "error" and reply["payload"]["code"] == ErrorCode.EXPIRED
 
 
+async def test_unhandled_operations_are_allowed() -> None:
+    rpc, events = free_ports()
+    server = Server(FipProtocol)
+    server.handle(FipProtocol.start)(lambda r: StartReply(session_id="x"))  # stop and measure not handled
+    await server.start(ZmqServerTransport(f"tcp://*:{rpc}", f"tcp://*:{events}"))
+    try:
+        async with await connect(f"zmq://localhost:{rpc}", FipProtocol) as fip:
+            assert {n: o.handled for n, o in fip.manifest.operations.items()} == {
+                "start": True,
+                "stop": False,
+                "measure": False,
+            }
+            reply = await fip.invoke(FipProtocol.stop, Empty())
+            assert reply.error is not None and reply.error.code == ErrorCode.METHOD_NOT_FOUND
+    finally:
+        await server.stop()
+
+
+async def test_http_server_stopped_answers_running_requests() -> None:
+    pytest.importorskip("fastapi")
+    from comrx.transports import HttpServerTransport
+
+    port = free_port()
+    server = Server(FipProtocol, timeout=30)
+
+    async def slow(request: Request[MeasureRequest]) -> MeasureReply:
+        await asyncio.sleep(10)
+        raise AssertionError("not reached")
+
+    server.handle(FipProtocol.measure)(slow)
+    await server.start(HttpServerTransport("127.0.0.1", port))
+    async with await connect(f"http://127.0.0.1:{port}", FipProtocol, timeout=30) as fip:
+        pending = asyncio.create_task(fip.invoke(FipProtocol.measure, MeasureRequest()))
+        await asyncio.sleep(0.3)
+        await server.stop()
+        reply = await pending
+        assert reply.error is not None and reply.error.code == ErrorCode.SERVER_STOPPED
+
+
 async def test_http_transport() -> None:
     pytest.importorskip("fastapi")
     from comrx.transports import HttpServerTransport

@@ -34,6 +34,8 @@ _STATUS = {
     ErrorCode.INTERNAL_ERROR: 500,
     ErrorCode.NO_REPLY: 500,
     ErrorCode.TIMEOUT: 504,
+    ErrorCode.EXPIRED: 408,
+    ErrorCode.SERVER_STOPPED: 503,
 }
 
 
@@ -42,9 +44,13 @@ def _sse(event: dict[str, t.Any]) -> str:
 
 
 class HttpServerTransport:
-    def __init__(self, host: str = "127.0.0.1", port: int = 8080) -> None:
-        self.host, self.port = host, port
-        self._queues: dict[str, set[asyncio.Queue[dict[str, t.Any]]]] = defaultdict(set)
+    """``port`` defaults to the protocol spec's ``endpoints.http.port``."""
+
+    def __init__(self, host: str = "127.0.0.1", port: int | None = None) -> None:
+        self.host, self.port = host, port or 0
+        self._queues: dict[str, set[asyncio.Queue[dict[str, t.Any] | None]]] = defaultdict(set)
+        self._inflight: set[asyncio.Task[dict[str, t.Any]]] = set()
+        self._stopping = False
 
     def endpoints(self) -> dict[str, str]:
         return {"http": f"http://{self.host}:{self.port}"}
@@ -65,13 +71,22 @@ class HttpServerTransport:
                 source=request.headers.get("x-comrx-source", "http"),
                 payload=json.loads(body or b"{}"),
             )
-            reply = await server.dispatch(dump(message))
+            task = asyncio.create_task(server.dispatch(dump(message)))
+            self._inflight.add(task)
+            try:
+                reply = await task
+            except asyncio.CancelledError:
+                if not self._stopping:
+                    raise
+                reply = server.stopped_error(message.id, message.name)  # every request gets one response
+            finally:
+                self._inflight.discard(task)
             status = 200 if reply["kind"] == "reply" else _STATUS.get(reply["payload"]["code"], 409)
             return JSONResponse(reply, status_code=status)
 
         @app.get("/events/{channel}")
         async def events(channel: str) -> StreamingResponse:
-            queue: asyncio.Queue[dict[str, t.Any]] = asyncio.Queue()
+            queue: asyncio.Queue[dict[str, t.Any] | None] = asyncio.Queue()
             self._queues[channel].add(queue)
             retained = server.retained(channel)
 
@@ -79,8 +94,8 @@ class HttpServerTransport:
                 try:
                     if retained is not None:
                         yield _sse(retained)
-                    while True:
-                        yield _sse(await queue.get())
+                    while (event := await queue.get()) is not None:  # None: the server is stopping
+                        yield _sse(event)
                 finally:
                     self._queues[channel].discard(queue)
 
@@ -99,6 +114,7 @@ class HttpServerTransport:
         return app
 
     async def start(self, server: Server) -> None:
+        self.port = self.port or server.protocol.spec().endpoints.http.port
         config = uvicorn.Config(self._app(server), host=self.host, port=self.port, log_level="warning", lifespan="off")
         self._uvicorn = uvicorn.Server(config)
         self._task = asyncio.create_task(self._uvicorn.serve())
@@ -106,6 +122,14 @@ class HttpServerTransport:
             await asyncio.sleep(0.02)
 
     async def stop(self) -> None:
+        self._stopping = True
+        for task in list(self._inflight):
+            task.cancel()  # their handlers answer server_stopped
+        await asyncio.sleep(0.1)  # let the last events (lifecycle stopping) reach the streams
+        for queues in self._queues.values():
+            for queue in queues:
+                queue.put_nowait(None)  # end event streams, which would otherwise hold the shutdown
+        await asyncio.sleep(0.2)  # let the stopped responses and stream ends go out
         self._uvicorn.should_exit = True
         self._uvicorn.force_exit = True  # open SSE streams would otherwise hold shutdown
         with contextlib.suppress(asyncio.CancelledError):

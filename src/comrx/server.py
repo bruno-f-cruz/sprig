@@ -115,7 +115,8 @@ class Server:
     async def start(self, *transports: ServerTransport) -> None:
         missing = set(self.protocol.__operations__) - set(self._handlers)
         if missing:
-            raise ProtocolError(f"no handler for: {', '.join(sorted(missing))}")
+            # Allowed, as in Bonsai: callers get method_not_found and describe says handled: false.
+            logger.warning("%s: no handler for %s; callers get method_not_found", self.name, ", ".join(sorted(missing)))
         for tr in transports:
             await tr.start(self)
             self._transports.append(tr)

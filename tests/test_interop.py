@@ -103,10 +103,34 @@ async def test_malformed_and_unknown_requests(bonsai_fip: FipHost) -> None:
     assert unknown["payload"]["code"] == ErrorCode.METHOD_NOT_FOUND
 
 
-@pytest.mark.xfail(reason="milestone 4: the Bonsai server does not enforce schema constraints yet", strict=True)
 async def test_constraints_are_enforced_by_the_bonsai_server(bonsai_fip: FipHost) -> None:
-    reply = await raw_request(bonsai_fip.url, "start", {"frame_rate_hz": 500})  # maximum: 100
-    assert reply["payload"]["code"] == ErrorCode.INVALID_PARAMS
+    """Requests that skip client-side checks are refused by the server with the same schema."""
+    too_fast = await raw_request(bonsai_fip.url, "start", {"frame_rate_hz": 500})  # maximum: 100
+    assert too_fast["payload"]["code"] == ErrorCode.INVALID_PARAMS
+    assert "frame_rate_hz: 500 must be at most 100" in too_fast["payload"]["message"]
+    bad_led = await raw_request(bonsai_fip.url, "measure", {"led": "purple"})
+    assert 'led: "purple" is not one of ["green","red","uv"]' in bad_led["payload"]["message"]
+    missing = await raw_request(bonsai_fip.url, "measure", {"duration_s": 0})  # exclusiveMinimum: 0
+    assert "duration_s: 0 must be greater than 0" in missing["payload"]["message"]
+
+
+async def test_invalid_notifications_are_dropped(bonsai_fip: FipHost) -> None:
+    async with await connect(bonsai_fip.url, FipProtocol) as fip:
+        heartbeats = fip.listen(FipProtocol.heartbeat)
+        await asyncio.sleep(0.3)
+        dealer = zmq.asyncio.Context.instance().socket(zmq.DEALER)
+        dealer.connect(bonsai_fip.url.replace("zmq://", "tcp://"))
+        bad = {
+            "kind": "notification",
+            "name": "led_power",
+            "source": "raw",
+            "seq": 1,
+            "payload": {"led": "green", "power_percent": 500},
+        }
+        await dealer.send(json.dumps(bad).encode())
+        dealer.close(0)
+        with pytest.raises(TimeoutError):
+            await heartbeats.first(lambda h: "LED" in h.payload.message, timeout=2)
 
 
 async def test_requests_older_than_the_timeout_expire(bonsai_fip: FipHost) -> None:
@@ -155,6 +179,27 @@ async def test_client_reports_lost_when_the_server_dies(framework: str) -> None:
 
 
 # -- Bonsai client -> Python server ----------------------------------------------------------------------------
+
+
+async def test_bonsai_client_refuses_another_major_version(framework: str) -> None:
+    """The Bonsai client describes the server on connect and stops on a protocol or major-version mismatch."""
+    import comrx
+
+    newer = comrx.load(BehaviorProtocol.spec().to_yaml().replace("version: 0.3.0", "version: 9.0.0"))
+    rpc, events = free_ports()
+    server = Server(newer.BehaviorProtocol)
+    await server.start(ZmqServerTransport(f"tcp://*:{rpc}", f"tcp://*:{events}"))
+    try:
+        host = await asyncio.to_thread(
+            start_host, framework, "watch-behavior", "6", f"tcp://localhost:{rpc}", f"tcp://localhost:{events}"
+        )
+        await asyncio.to_thread(host.wait_line, lambda line: "workflow error" in line, 10)
+        host.stop()
+    finally:
+        await server.stop()
+    assert any("The server speaks behavior 9.0.0; this client is behavior 0.3.0" in line for line in host.lines), (
+        host.lines
+    )
 
 
 async def test_bonsai_client_drives_a_python_server(framework: str) -> None:

@@ -47,6 +47,9 @@ namespace ComRx
         readonly Timer unclaimedCheck;
         readonly Timer heartbeat;
         readonly bool managed;
+        readonly SchemaValidator validator;
+        readonly Dictionary<string, string> requestTypes = new Dictionary<string, string>();
+        readonly Dictionary<string, string> payloadTypes = new Dictionary<string, string>();
         readonly object gate = new object();
         Heartbeat status = new Heartbeat();
         int disposed;
@@ -72,12 +75,18 @@ namespace ComRx
             Instance = Guid.NewGuid().ToString("N").Substring(0, 12);
             manifest = Wire.Parse(protocol.ManifestJson);
             manifest["bound"] = new JObject { ["zmq.rpc"] = rpcAddress, ["zmq.events"] = eventsAddress };
-            foreach (var op in ((JObject)manifest["operations"]).Properties()) operations.Add(op.Name);
+            foreach (var op in ((JObject)manifest["operations"]).Properties())
+            {
+                operations.Add(op.Name);
+                requestTypes[op.Name] = (string)op.Value["request"];
+            }
+            validator = new SchemaValidator(manifest["types"] as JObject);
             foreach (var ch in ((JObject)manifest["channels"]).Properties())
             {
                 if ((string)ch.Value["direction"] == "client_to_server") inbound.Add(ch.Name);
                 else outbound.Add(ch.Name);
                 if ((bool?)ch.Value["retain_last"] == true) retainLast.Add(ch.Name);
+                payloadTypes[ch.Name] = (string)ch.Value["payload"];
             }
             managed = outbound.Contains(ManagedChannels.Lifecycle) && outbound.Contains(ManagedChannels.Heartbeat);
 
@@ -257,8 +266,11 @@ namespace ComRx
 
             if (message.Kind == MessageKind.Notification)
             {
-                if (inbound.Contains(message.Name)) messages.OnNext(message);
-                else Trace.TraceWarning($"{Name}: dropped notification on '{message.Name}', which is not a client-to-server channel");
+                if (!inbound.Contains(message.Name))
+                    Trace.TraceWarning($"{Name}: dropped notification on '{message.Name}', which is not a client-to-server channel");
+                else if (validator.Validate(message.Payload, payloadTypes[message.Name]) is var problems && problems.Count > 0)
+                    Trace.TraceWarning($"{Name}: dropped invalid '{message.Name}' notification: {string.Join("; ", problems)}");
+                else messages.OnNext(message);
                 return;
             }
             if (message.Kind != MessageKind.Request) return;
@@ -279,6 +291,8 @@ namespace ComRx
                 else if (Timeout > TimeSpan.Zero && message.Timestamp != DateTimeOffset.MinValue && age > Timeout)
                     // Queued while the server was unreachable; the caller has given up, so do not act on it.
                     refusal = Error(ErrorCode.Expired, $"request is {age.TotalSeconds:0.0} s old; timeout is {Timeout.TotalSeconds:0.###} s");
+                else if (validator.Validate(message.Payload, requestTypes[message.Name]) is var problems && problems.Count > 0)
+                    refusal = Error(ErrorCode.InvalidParams, $"{message.Name}({requestTypes[message.Name]}): {string.Join("; ", problems)}");
                 else
                 {
                     var key = Key(identity, message.Id);
