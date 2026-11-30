@@ -24,7 +24,12 @@ channels:
     payload: Heartbeat
     direction: server_to_client
     retain_last: true
-    description: Health code and a free-text message
+    description: Health code and message, re-sent every heartbeat period
+  lifecycle:
+    payload: Lifecycle
+    direction: server_to_client
+    retain_last: true
+    description: Server started or stopping; clients add 'lost' when heartbeats stop
   state:
     payload: AcquisitionState
     direction: server_to_client
@@ -117,6 +122,31 @@ types:
     - power_percent
     title: LedPower
     type: object
+  Lifecycle:
+    properties:
+      state:
+        $ref: '#/$defs/LifecycleState'
+      instance:
+        description: Unique per server run; a new value means the server restarted
+        title: Instance
+        type: string
+      heartbeat_period_s:
+        description: How often the server sends a heartbeat; 0 for never
+        title: Heartbeat Period S
+        type: number
+    required:
+    - state
+    - instance
+    - heartbeat_period_s
+    title: Lifecycle
+    type: object
+  LifecycleState:
+    enum:
+    - started
+    - stopping
+    - lost
+    title: LifecycleState
+    type: string
   MeasureReply:
     properties:
       led:

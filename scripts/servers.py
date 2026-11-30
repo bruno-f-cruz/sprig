@@ -48,8 +48,14 @@ async def bonsai_call_behavior(rpc_port: int = 7555, events_port: int = 7556) ->
     return proc.stdout.splitlines()
 
 
+class HostLog(list[str]):
+    """The Bonsai host's log lines, plus its process (to crash it on purpose)."""
+
+    proc: subprocess.Popen[str]
+
+
 @contextlib.asynccontextmanager
-async def bonsai_fip_server(rpc_port: int = 6555, events_port: int = 6556) -> t.AsyncIterator[list[str]]:
+async def bonsai_fip_server(rpc_port: int = 6555, events_port: int = 6556) -> t.AsyncIterator[HostLog]:
     """Run the FIP server workflow (generated operators, built by Bonsai) and collect its log lines."""
     # subprocess.Popen + a reader thread: the selector loop pyzmq needs on Windows cannot spawn processes.
     proc = subprocess.Popen(
@@ -59,7 +65,8 @@ async def bonsai_fip_server(rpc_port: int = 6555, events_port: int = 6556) -> t.
         text=True,
     )
     assert proc.stdout is not None and proc.stdin is not None
-    lines: list[str] = []
+    lines = HostLog()
+    lines.proc = proc
     ready = threading.Event()
 
     def pump() -> None:
@@ -77,7 +84,8 @@ async def bonsai_fip_server(rpc_port: int = 6555, events_port: int = 6556) -> t.
     try:
         yield lines
     finally:
-        proc.stdin.close()
+        with contextlib.suppress(OSError):
+            proc.stdin.close()  # the host stops the workflow when stdin closes
         await asyncio.to_thread(proc.wait, 10)
         await asyncio.to_thread(reader.join, 5)
 
@@ -142,8 +150,7 @@ async def python_behavior_server(
     transports: list[t.Any] = [ZmqServerTransport(f"tcp://*:{zmq_ports[0]}", f"tcp://*:{zmq_ports[1]}")]
     if http_port:
         transports.append(HttpServerTransport("127.0.0.1", http_port))
-    await server.start(*transports)
-    await server.publish(BehaviorProtocol.heartbeat, Heartbeat())
+    await server.start(*transports)  # announces lifecycle started and starts the heartbeat
     await server.publish(BehaviorProtocol.state, TaskState(running=False))
     try:
         yield task

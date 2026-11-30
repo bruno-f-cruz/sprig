@@ -25,6 +25,7 @@ switch (mode)
 {
     case "serve": Workflows.Run(Workflows.FipServer(rest.ElementAtOrDefault(0) ?? Workflows.FipRpc, rest.ElementAtOrDefault(1) ?? Workflows.FipEvents), untilStdinCloses: true); break;
     case "call-behavior": Workflows.Run(Workflows.BehaviorClient(rest.ElementAtOrDefault(0) ?? Workflows.BehaviorRpc, rest.ElementAtOrDefault(1) ?? Workflows.BehaviorEvents), untilStdinCloses: false); break;
+    case "watch-behavior": Workflows.Watch(TimeSpan.FromSeconds(double.Parse(rest.ElementAtOrDefault(0) ?? "10")), rest.ElementAtOrDefault(1) ?? Workflows.BehaviorRpc, rest.ElementAtOrDefault(2) ?? Workflows.BehaviorEvents); break;
     case "checks": Workflows.Checks(); break;
     case "export": Workflows.Export(rest.ElementAtOrDefault(0) ?? "."); break;
     default: Console.WriteLine($"unknown mode '{mode}'"); return 2;
@@ -41,7 +42,7 @@ static class Workflows
     // Fip -> Parse(Stop)    -> Reply <- Fip { TryStop -> StopAccepted -> output; TryStop -> StopRejected -> Raise }
     // Fip -> Parse(Measure) -> Reply <- Fip { Measure -> output }   (slow; requests overlap)
     // Fip -> Parse(LedPower) -> SetLed -> Publish(Heartbeat) <- Fip
-    // Timer(1 s)   -> MakeHeartbeat -> Publish(Heartbeat) <- Fip;  MakeState -> Publish(State) <- Fip
+    // Timer(1 s)   -> MakeState -> Publish(State) <- Fip   (heartbeat and lifecycle: the server sends them itself)
     // Timer(0.5 s) -> MakeFrames -> Publish(Frames) <- Fip
     public static ExpressionBuilderGraph FipServer(string rpc, string events)
     {
@@ -58,7 +59,6 @@ static class Workflows
                   new Fip.Publish { Channel = Fip.FipProtocolChannel.Heartbeat });
 
         var second = g.Add(new Bonsai.Reactive.Timer { DueTime = TimeSpan.Zero, Period = TimeSpan.FromSeconds(1) });
-        g.Publish(FipSubject(), g.Chain(second, new MakeHeartbeat()), new Fip.Publish { Channel = Fip.FipProtocolChannel.Heartbeat });
         g.Publish(FipSubject(), g.Chain(second, new MakeState()), new Fip.Publish { Channel = Fip.FipProtocolChannel.State });
         var frames = g.Chain(g.Add(new Bonsai.Reactive.Timer { DueTime = TimeSpan.Zero, Period = TimeSpan.FromMilliseconds(500) }), new MakeFrames());
         g.Publish(FipSubject(), frames, new Fip.Publish { Channel = Fip.FipProtocolChannel.Frames });
@@ -68,6 +68,7 @@ static class Workflows
     // CreateBehaviorProtocolClient -> ResourceSubject(Behavior)
     // Behavior -> Parse(Trial) -> Print
     // Behavior -> Parse(State) -> Print
+    // Behavior -> Parse(Lifecycle) -> Print   (started from the server; lost if its heartbeat stops)
     // Timer(0.3 s) -> MakeEmpty -> Request(Operation = Start) <- Behavior -> Print
     // Timer(1.6 s) -> MakeEmpty -> Request(Operation = Stop)  <- Behavior -> Print
     // Timer(2.0 s) -> MakeEmpty -> Request(Operation = Stop)  <- Behavior -> error: TaskNotRunning, stops the workflow
@@ -79,6 +80,7 @@ static class Workflows
 
         g.Chain(Behavior(), new Df.Parse { Type = "Trial" }, new Print { Label = "trial" });
         g.Chain(Behavior(), new Df.Parse { Type = "State" }, new Print { Label = "state" });
+        g.Chain(Behavior(), new Df.Parse { Type = "Lifecycle" }, new Print { Label = "lifecycle" });
         foreach (var (at, op) in new[] { (0.3, Df.BehaviorProtocolOperation.Start), (1.6, Df.BehaviorProtocolOperation.Stop), (2.0, Df.BehaviorProtocolOperation.Stop) })
         {
             var empty = g.Chain(g.Add(new Bonsai.Reactive.Timer { DueTime = TimeSpan.FromSeconds(at) }), new MakeEmpty());
@@ -86,6 +88,19 @@ static class Workflows
             g.Chain(request, new Print { Label = $"{op.ToString().ToLowerInvariant()} ->" });
         }
         return g.Workflow;
+    }
+
+    // CreateBehaviorProtocolClient -> ResourceSubject(Behavior); Behavior -> Parse(Lifecycle) -> Print, for a while.
+    public static void Watch(TimeSpan duration, string rpc, string events)
+    {
+        var g = new Graph();
+        g.Chain(g.Add(new Df.CreateBehaviorProtocolClient { RpcAddress = rpc, EventsAddress = events }), new Bonsai.Reactive.ResourceSubject { Name = "Behavior" });
+        g.Chain(g.Add(new SubscribeSubject { Name = "Behavior" }), new Df.Parse { Type = "Lifecycle" }, new Print { Label = "lifecycle" });
+        using (g.Workflow.ToInspectableGraph().BuildObservable().Subscribe(_ => { }, e => Console.WriteLine($"[bonsai] workflow error: {e.Message}")))
+        {
+            Console.WriteLine("ready");
+            Thread.Sleep(duration);
+        }
     }
 
     public static void Run(ExpressionBuilderGraph workflow, bool untilStdinCloses)
@@ -174,6 +189,8 @@ static class Workflows
             g.Edge(Server(g), publish, 0);
             g.Edge(g.Chain(g.Add(new Bonsai.Reactive.Timer { DueTime = TimeSpan.Zero }), new MakeHeartbeat()), publish, 1);
         });
+        Attempt("Publish(Lifecycle): the server publishes it itself", g =>
+            g.Publish(Server(g), g.Add(new Bonsai.Reactive.Timer { DueTime = TimeSpan.Zero }), new Fip.Publish { Channel = Fip.FipProtocolChannel.Lifecycle }));
         Attempt("Publish(LedPower) from the server: led_power goes client to server", g =>
             g.Publish(Server(g), g.Chain(g.Add(new Bonsai.Reactive.Timer { DueTime = TimeSpan.Zero }), new MakeHeartbeat()), new Fip.Publish { Channel = Fip.FipProtocolChannel.LedPower }));
         Attempt("Request with Empty, which both start and stop take", g =>
@@ -195,7 +212,7 @@ static class Workflows
             g.Publish(servers, heartbeats, new Fip.Publish { Channel = Fip.FipProtocolChannel.Heartbeat });
         });
         Console.WriteLine("--- using a disposed server");
-        var disposed = new Fip.FipProtocolServer("fip", "tcp://*:6659", "tcp://*:6660", TimeSpan.FromSeconds(1));
+        var disposed = new Fip.FipProtocolServer("fip", "tcp://*:6659", "tcp://*:6660", TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
         disposed.Dispose();
         try { disposed.Publish("heartbeat", new Heartbeat()); Console.WriteLine("    (no error)"); }
         catch (ObjectDisposedException e) { Console.WriteLine($"    throws:       {e.Message.Split('\n')[0]}"); }

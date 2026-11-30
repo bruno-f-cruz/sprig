@@ -15,7 +15,7 @@ namespace Examples.DynamicForaging
     {
         public const string Name = "dynamic-foraging";
         public const string Version = "0.2.0";
-        public const string ManifestJson = @"{""manifest_version"": 1, ""protocol"": ""dynamic-foraging"", ""version"": ""0.2.0"", ""operations"": {""start"": {""request"": ""Empty"", ""reply"": ""StartTaskReply"", ""errors"": [], ""description"": ""Start the task""}, ""stop"": {""request"": ""Empty"", ""reply"": ""StopTaskReply"", ""errors"": [""TaskNotRunning""], ""description"": ""Stop the task""}}, ""channels"": {""heartbeat"": {""payload"": ""Heartbeat"", ""direction"": ""server_to_client"", ""retain_last"": true, ""description"": ""Health code and a free-text message""}, ""state"": {""payload"": ""TaskState"", ""direction"": ""server_to_client"", ""retain_last"": true, ""description"": ""Whether the task is running""}, ""trial"": {""payload"": ""TrialOutcome"", ""direction"": ""server_to_client"", ""retain_last"": false, ""description"": ""One event per completed trial""}}, ""types"": {""Empty"": {""description"": ""No parameters or no result."", ""properties"": {}, ""title"": ""Empty"", ""type"": ""object""}, ""Heartbeat"": {""properties"": {""code"": {""$ref"": ""#/$defs/HeartbeatCode"", ""default"": 0}, ""message"": {""default"": """", ""title"": ""Message"", ""type"": ""string""}}, ""title"": ""Heartbeat"", ""type"": ""object""}, ""HeartbeatCode"": {""enum"": [0, 1, 2, 3], ""title"": ""HeartbeatCode"", ""type"": ""integer"", ""x-enumNames"": [""Ok"", ""Warning"", ""Error"", ""Critical""]}, ""StartTaskReply"": {""properties"": {""session_id"": {""title"": ""Session Id"", ""type"": ""string""}}, ""required"": [""session_id""], ""title"": ""StartTaskReply"", ""type"": ""object""}, ""StopTaskReply"": {""properties"": {""trials"": {""title"": ""Trials"", ""type"": ""integer""}, ""rewards"": {""title"": ""Rewards"", ""type"": ""integer""}}, ""required"": [""trials"", ""rewards""], ""title"": ""StopTaskReply"", ""type"": ""object""}, ""TaskNotRunning"": {""properties"": {}, ""title"": ""TaskNotRunning"", ""type"": ""object""}, ""TaskState"": {""properties"": {""running"": {""title"": ""Running"", ""type"": ""boolean""}}, ""required"": [""running""], ""title"": ""TaskState"", ""type"": ""object""}, ""TrialOutcome"": {""properties"": {""trial"": {""title"": ""Trial"", ""type"": ""integer""}, ""choice"": {""title"": ""Choice"", ""type"": ""string""}, ""rewarded"": {""title"": ""Rewarded"", ""type"": ""boolean""}}, ""required"": [""trial"", ""choice"", ""rewarded""], ""title"": ""TrialOutcome"", ""type"": ""object""}}, ""endpoints"": {}}";
+        public const string ManifestJson = @"{""manifest_version"": 1, ""protocol"": ""dynamic-foraging"", ""version"": ""0.2.0"", ""operations"": {""start"": {""request"": ""Empty"", ""reply"": ""StartTaskReply"", ""errors"": [], ""description"": ""Start the task""}, ""stop"": {""request"": ""Empty"", ""reply"": ""StopTaskReply"", ""errors"": [""TaskNotRunning""], ""description"": ""Stop the task""}}, ""channels"": {""heartbeat"": {""payload"": ""Heartbeat"", ""direction"": ""server_to_client"", ""retain_last"": true, ""description"": ""Health code and message, re-sent every heartbeat period""}, ""lifecycle"": {""payload"": ""Lifecycle"", ""direction"": ""server_to_client"", ""retain_last"": true, ""description"": ""Server started or stopping; clients add 'lost' when heartbeats stop""}, ""state"": {""payload"": ""TaskState"", ""direction"": ""server_to_client"", ""retain_last"": true, ""description"": ""Whether the task is running""}, ""trial"": {""payload"": ""TrialOutcome"", ""direction"": ""server_to_client"", ""retain_last"": false, ""description"": ""One event per completed trial""}}, ""types"": {""Empty"": {""description"": ""No parameters or no result."", ""properties"": {}, ""title"": ""Empty"", ""type"": ""object""}, ""Heartbeat"": {""properties"": {""code"": {""$ref"": ""#/$defs/HeartbeatCode"", ""default"": 0}, ""message"": {""default"": """", ""title"": ""Message"", ""type"": ""string""}}, ""title"": ""Heartbeat"", ""type"": ""object""}, ""HeartbeatCode"": {""enum"": [0, 1, 2, 3], ""title"": ""HeartbeatCode"", ""type"": ""integer"", ""x-enumNames"": [""Ok"", ""Warning"", ""Error"", ""Critical""]}, ""Lifecycle"": {""properties"": {""state"": {""$ref"": ""#/$defs/LifecycleState""}, ""instance"": {""description"": ""Unique per server run; a new value means the server restarted"", ""title"": ""Instance"", ""type"": ""string""}, ""heartbeat_period_s"": {""description"": ""How often the server sends a heartbeat; 0 for never"", ""title"": ""Heartbeat Period S"", ""type"": ""number""}}, ""required"": [""state"", ""instance"", ""heartbeat_period_s""], ""title"": ""Lifecycle"", ""type"": ""object""}, ""LifecycleState"": {""enum"": [""started"", ""stopping"", ""lost""], ""title"": ""LifecycleState"", ""type"": ""string""}, ""StartTaskReply"": {""properties"": {""session_id"": {""title"": ""Session Id"", ""type"": ""string""}}, ""required"": [""session_id""], ""title"": ""StartTaskReply"", ""type"": ""object""}, ""StopTaskReply"": {""properties"": {""trials"": {""title"": ""Trials"", ""type"": ""integer""}, ""rewards"": {""title"": ""Rewards"", ""type"": ""integer""}}, ""required"": [""trials"", ""rewards""], ""title"": ""StopTaskReply"", ""type"": ""object""}, ""TaskNotRunning"": {""properties"": {}, ""title"": ""TaskNotRunning"", ""type"": ""object""}, ""TaskState"": {""properties"": {""running"": {""title"": ""Running"", ""type"": ""boolean""}}, ""required"": [""running""], ""title"": ""TaskState"", ""type"": ""object""}, ""TrialOutcome"": {""properties"": {""trial"": {""title"": ""Trial"", ""type"": ""integer""}, ""choice"": {""title"": ""Choice"", ""type"": ""string""}, ""rewarded"": {""title"": ""Rewarded"", ""type"": ""boolean""}}, ""required"": [""trial"", ""choice"", ""rewarded""], ""title"": ""TrialOutcome"", ""type"": ""object""}}, ""endpoints"": {}}";
 
         public static readonly ProtocolInfo Instance = new ProtocolInfo(Name, Version, ManifestJson,
             typeof(BehaviorProtocolServer), typeof(BehaviorProtocolClient),
@@ -27,6 +27,7 @@ namespace Examples.DynamicForaging
             new[]
             {
                 new ChannelInfo("heartbeat", "Heartbeat", typeof(global::ComRx.Heartbeat), true, true),
+                new ChannelInfo("lifecycle", "Lifecycle", typeof(global::ComRx.Lifecycle), true, true),
                 new ChannelInfo("state", "State", typeof(TaskState), true, true),
                 new ChannelInfo("trial", "Trial", typeof(TrialOutcome), true, false),
             });
@@ -44,6 +45,7 @@ namespace Examples.DynamicForaging
     public enum BehaviorProtocolChannel
     {
         Heartbeat,
+        Lifecycle,
         State,
         Trial,
     }
@@ -68,11 +70,11 @@ namespace Examples.DynamicForaging
         public StopCall(RawMessage message) : base(message) { }
     }
 
-    /// <summary>A running dynamic-foraging server. Feed it to Parse, Request or Publish.</summary>
+    /// <summary>A running dynamic-foraging server. Feed it to Parse, Reply, Request or Publish.</summary>
     public sealed class BehaviorProtocolServer : RpcServer
     {
-        public BehaviorProtocolServer(string name, string rpcAddress, string eventsAddress, TimeSpan timeout)
-            : base(BehaviorProtocolInfo.Instance, name, rpcAddress, eventsAddress, timeout) { }
+        public BehaviorProtocolServer(string name, string rpcAddress, string eventsAddress, TimeSpan timeout, TimeSpan heartbeatPeriod)
+            : base(BehaviorProtocolInfo.Instance, name, rpcAddress, eventsAddress, timeout, heartbeatPeriod) { }
     }
 
     [Description("Serves dynamic-foraging 0.2.0 over ZeroMQ. Emits the server once; keep it in a ResourceSubject.")]
@@ -85,6 +87,7 @@ namespace Examples.DynamicForaging
             RpcAddress = "tcp://*:5555";
             EventsAddress = "tcp://*:5556";
             Timeout = TimeSpan.FromSeconds(10);
+            HeartbeatPeriod = TimeSpan.FromSeconds(1);
         }
 
         [Description("The name this endpoint signs its messages with.")]
@@ -103,13 +106,25 @@ namespace Examples.DynamicForaging
             set { Timeout = System.Xml.XmlConvert.ToTimeSpan(value); }
         }
 
+        [Description("How often the heartbeat status is re-sent. Clients report the server lost after 3 missed. Zero: never.")]
+        [System.Xml.Serialization.XmlIgnore]
+        public TimeSpan HeartbeatPeriod { get; set; }
+
+        [Browsable(false)]
+        [System.Xml.Serialization.XmlElement("HeartbeatPeriod")]
+        public string HeartbeatPeriodXml
+        {
+            get { return System.Xml.XmlConvert.ToString(HeartbeatPeriod); }
+            set { HeartbeatPeriod = System.Xml.XmlConvert.ToTimeSpan(value); }
+        }
+
         public override IObservable<BehaviorProtocolServer> Generate()
         {
-            return Observable.Defer(() => Observable.Return(new BehaviorProtocolServer(Name, RpcAddress, EventsAddress, Timeout)));
+            return Observable.Defer(() => Observable.Return(new BehaviorProtocolServer(Name, RpcAddress, EventsAddress, Timeout, HeartbeatPeriod)));
         }
     }
 
-    /// <summary>A running dynamic-foraging client. Feed it to Parse, Request or Publish.</summary>
+    /// <summary>A running dynamic-foraging client. Feed it to Parse, Reply, Request or Publish.</summary>
     public sealed class BehaviorProtocolClient : RpcClient
     {
         public BehaviorProtocolClient(string name, string rpcAddress, string eventsAddress, TimeSpan timeout)

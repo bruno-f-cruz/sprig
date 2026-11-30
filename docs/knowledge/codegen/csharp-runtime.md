@@ -11,7 +11,7 @@ timestamp: 2026-11-30T00:00:00Z
 
 | File | Contents |
 |---|---|
-| `Messages.cs` | `IMessage`, `IEndpoint`, `RawMessage`, `Message<T>`, `Event<T>`, `RpcCall<TReq, TRep>`, `RpcOperationAttribute` (name and declared errors), `RpcFault`, `RpcException`, `Heartbeat` |
+| `Messages.cs` | `IMessage`, `IEndpoint`, `RawMessage`, `Message<T>`, `Event<T>`, `RpcCall<TReq, TRep>`, `RpcOperationAttribute` (name and declared errors), `RpcFault`, `RpcException`, `Heartbeat`, `Lifecycle` |
 | `RpcServer.cs` | Abstract; generated `<P>Server` derives from it. ROUTER + XPUB. `Claim(op)` (one per operation), pending table with per-request timeout (zero waits forever), first response wins, retained events, `describe` with `handled`. Idempotent `Dispose`; use afterwards throws `ObjectDisposedException`. Poller on a background thread. |
 | `RpcClient.cs` | Abstract; generated `<P>Client` derives from it. DEALER + SUB. Concurrent `Request(op, payload)` with timeout, `Publish(channel, payload)`, `Events(channel)` replaying the latest retained value. Throws `ObjectDisposedException` after `Dispose`. Poller on a background thread. |
 | `Operators.cs` | `ProtocolInfo`, `MessageNameConverter`, `ParseBuilder`, `Reply` (a `WorkflowExpressionBuilder`), `RequestBuilder` and `PublishBuilder` (two inputs), `Raise` |

@@ -190,6 +190,17 @@ namespace ComRx
         public const string InternalError = "internal_error";
         public const string Timeout = "timeout";
         public const string NoReply = "no_reply";
+        /// <summary>The request is older than the server's timeout: its caller has stopped waiting.</summary>
+        public const string Expired = "expired";
+        /// <summary>The server stopped before answering.</summary>
+        public const string ServerStopped = "server_stopped";
+    }
+
+    /// <summary>Names of the channels servers and clients manage themselves.</summary>
+    public static class ManagedChannels
+    {
+        public const string Heartbeat = "heartbeat";
+        public const string Lifecycle = "lifecycle";
     }
 
     public enum HeartbeatCode
@@ -200,7 +211,35 @@ namespace ComRx
         Critical = 3,
     }
 
-    /// <summary>The channel every protocol carries.</summary>
+    [JsonConverter(typeof(Newtonsoft.Json.Converters.StringEnumConverter))]
+    public enum LifecycleState
+    {
+        /// <summary>Published by the server when it starts.</summary>
+        [System.Runtime.Serialization.EnumMember(Value = "started")] Started,
+        /// <summary>Published by the server when it stops.</summary>
+        [System.Runtime.Serialization.EnumMember(Value = "stopping")] Stopping,
+        /// <summary>Added by a client when the server's heartbeats stop arriving.</summary>
+        [System.Runtime.Serialization.EnumMember(Value = "lost")] Lost,
+    }
+
+    /// <summary>The lifecycle channel every protocol carries. Servers and clients publish it themselves.</summary>
+    public class Lifecycle
+    {
+        [JsonProperty("state")]
+        public LifecycleState State { get; set; }
+
+        /// <summary>Unique per server run; a new value means the server restarted.</summary>
+        [JsonProperty("instance")]
+        public string Instance { get; set; } = "";
+
+        /// <summary>How often the server sends a heartbeat, in seconds; 0 for never.</summary>
+        [JsonProperty("heartbeat_period_s")]
+        public double HeartbeatPeriodS { get; set; }
+
+        public override string ToString() => $"Lifecycle {{ State = {State}, Instance = {Instance}, HeartbeatPeriodS = {HeartbeatPeriodS} }}";
+    }
+
+    /// <summary>The heartbeat channel every protocol carries. The server re-sends the latest status every period.</summary>
     public class Heartbeat
     {
         [JsonProperty("code")]

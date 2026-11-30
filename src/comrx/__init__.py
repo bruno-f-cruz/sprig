@@ -1,3 +1,4 @@
+from .base import BaseProtocol, Heartbeat, HeartbeatCode, Lifecycle, LifecycleState
 from .client import Client, ParamsError, Record, RemoteError, Subscription, connect
 from .envelope import ErrorCode, ErrorInfo, ErrorReply, Event, Message, MessageKind, Notification, Reply, Request
 from .manifest import Manifest, build_manifest
@@ -6,6 +7,7 @@ from .server import RpcFault, Server
 from .types import Bytes
 
 __all__ = [
+    "BaseProtocol",
     "Bytes",
     "Channel",
     "Client",
@@ -15,6 +17,10 @@ __all__ = [
     "ErrorInfo",
     "ErrorReply",
     "Event",
+    "Heartbeat",
+    "HeartbeatCode",
+    "Lifecycle",
+    "LifecycleState",
     "Manifest",
     "Message",
     "MessageKind",

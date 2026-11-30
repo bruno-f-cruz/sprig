@@ -6,6 +6,7 @@ using System.Reactive.Linq;
 using System.Reactive.Subjects;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using NetMQ;
 using NetMQ.Sockets;
 using Newtonsoft.Json;
@@ -16,23 +17,49 @@ namespace ComRx
     /// <summary>
     /// ZeroMQ client for one protocol: DEALER for requests and notifications, SUB for events.
     /// All socket I/O runs on one NetMQ poller thread. Requests run concurrently, matched to replies by id.
+    /// Without user code it also: never queues messages for a server that is not connected and never sends a
+    /// request whose caller has given up; watches the server's heartbeat and reports <c>lost</c> on the
+    /// lifecycle channel when it stops (and the server's lifecycle again when it resumes).
     /// Generated code derives one class per protocol (e.g. <c>BehaviorProtocolClient</c>).
     /// </summary>
     public abstract class RpcClient : IEndpoint, IDisposable
     {
+        /// <summary>Heartbeat periods without a heartbeat before the server is reported lost.</summary>
+        public const int MissedHeartbeats = 3;
+
         readonly DealerSocket dealer = new DealerSocket();
         readonly SubscriberSocket sub = new SubscriberSocket();
-        readonly NetMQQueue<NetMQMessage> outgoing = new NetMQQueue<NetMQMessage>();
+        readonly NetMQQueue<Outgoing> outgoing = new NetMQQueue<Outgoing>();
+        readonly Queue<Outgoing> backlog = new Queue<Outgoing>(); // poller thread only
         readonly NetMQPoller poller;
         readonly Subject<RawMessage> events = new Subject<RawMessage>();
         readonly HashSet<string> retainLast;
         readonly Dictionary<string, RawMessage> latest = new Dictionary<string, RawMessage>();
         readonly Dictionary<string, IObserver<RawMessage>> pending = new Dictionary<string, IObserver<RawMessage>>();
         readonly Dictionary<string, long> seq = new Dictionary<string, long>();
+        readonly Timer watchdog;
         readonly object gate = new object();
         readonly object eventsGate = new object();
+        RawMessage serverLifecycle; // the server's own latest lifecycle message
+        DateTime lastBeat;
+        bool lost;
+        bool waitingToSend;
         long nextId;
         int disposed;
+
+        sealed class Outgoing
+        {
+            public Outgoing(NetMQMessage message, string requestId, DateTime queuedAt)
+            {
+                Message = message;
+                RequestId = requestId;
+                QueuedAt = queuedAt;
+            }
+
+            public NetMQMessage Message { get; }
+            public string RequestId { get; }
+            public DateTime QueuedAt { get; }
+        }
 
         protected RpcClient(ProtocolInfo protocol, string name, string rpcAddress, string eventsAddress, TimeSpan timeout)
         {
@@ -41,15 +68,23 @@ namespace ComRx
             Timeout = timeout;
             retainLast = new HashSet<string>(protocol.Channels.Where(c => c.RetainLast).Select(c => c.Name));
             dealer.Options.Linger = TimeSpan.Zero;
+            // Never queue for a server that is not connected: a request sent while the server is down would
+            // otherwise be delivered when it comes back, after its caller timed out.
+            dealer.Options.DelayAttachOnConnect = true;
             dealer.Connect(rpcAddress);
             sub.Options.Linger = TimeSpan.Zero;
             sub.Connect(eventsAddress);
             sub.SubscribeToAnyTopic();
             dealer.ReceiveReady += (s, e) => OnReply(e.Socket.ReceiveFrameString(Encoding.UTF8));
             sub.ReceiveReady += (s, e) => OnEvent(e.Socket.ReceiveMultipartMessage());
-            outgoing.ReceiveReady += (s, e) => { while (e.Queue.TryDequeue(out var m, TimeSpan.Zero)) dealer.SendMultipartMessage(m); };
+            outgoing.ReceiveReady += (s, e) =>
+            {
+                while (e.Queue.TryDequeue(out var m, TimeSpan.Zero)) backlog.Enqueue(m);
+                Flush();
+            };
             poller = new NetMQPoller { dealer, sub, outgoing };
             poller.RunAsync($"comrx client {Name}", true); // background: an undisposed client never keeps the process alive
+            watchdog = new Timer(_ => CheckHeartbeat(), null, TimeSpan.FromMilliseconds(250), TimeSpan.FromMilliseconds(250));
         }
 
         /// <summary>The name this client signs its messages with.</summary>
@@ -59,9 +94,23 @@ namespace ComRx
 
         public TimeSpan Timeout { get; }
 
+        /// <summary>True while the server's heartbeat arrives; false once lost or stopping; null before it is first seen.</summary>
+        public bool? IsAlive
+        {
+            get
+            {
+                lock (eventsGate)
+                {
+                    if (!latest.TryGetValue(ManagedChannels.Lifecycle, out var m)) return null;
+                    return (string)((JObject)m.Payload)["state"] == "started";
+                }
+            }
+        }
+
         /// <summary>
         /// Events on <paramref name="channel"/>, or on every channel if it is null. A retained channel starts with
-        /// its latest value, so subscribing late still gives the current state.
+        /// its latest value, so subscribing late still gives the current state; for <c>lifecycle</c> that includes
+        /// <c>lost</c> reported by this client.
         /// </summary>
         public IObservable<RawMessage> Events(string channel)
         {
@@ -95,7 +144,7 @@ namespace ComRx
                 lock (gate) pending[id] = observer;
                 var body = Wire.Envelope(MessageKind.Request, operation, Name, payload);
                 body["id"] = id;
-                Send(body);
+                Send(body, id);
                 var timer = new Timer(_ =>
                 {
                     if (Take(id) != null) observer.OnError(new RpcException(operation, ErrorCode.Timeout, $"no reply within {Timeout.TotalSeconds:0.###} s", null));
@@ -115,7 +164,7 @@ namespace ComRx
             }
             var body = Wire.Envelope(MessageKind.Notification, channel, Name, payload);
             body["seq"] = n;
-            Send(body);
+            Send(body, null);
         }
 
         /// <summary>True once the client is disposed. Using it after that throws <see cref="ObjectDisposedException"/>.</summary>
@@ -134,12 +183,47 @@ namespace ComRx
             }
         }
 
-        void Send(JObject body)
+        bool IsPending(string id)
+        {
+            lock (gate) return pending.ContainsKey(id);
+        }
+
+        void Send(JObject body, string requestId)
         {
             var message = new NetMQMessage();
             message.Append(body.ToString(Formatting.None), Encoding.UTF8);
-            outgoing.Enqueue(message);
+            outgoing.Enqueue(new Outgoing(message, requestId, DateTime.UtcNow));
         }
+
+        /// <summary>
+        /// Poller thread. Sends what the server can take now. A request whose caller gave up (timed out or
+        /// unsubscribed) is dropped instead of sent; so is a notification older than the timeout.
+        /// </summary>
+        void Flush()
+        {
+            while (backlog.Count > 0)
+            {
+                var next = backlog.Peek();
+                var stale = next.RequestId != null
+                    ? !IsPending(next.RequestId)
+                    : Timeout > TimeSpan.Zero && DateTime.UtcNow - next.QueuedAt > Timeout;
+                if (stale)
+                {
+                    backlog.Dequeue();
+                    continue;
+                }
+                if (!dealer.TrySendMultipartMessage(TimeSpan.Zero, next.Message)) break; // no server connected
+                backlog.Dequeue();
+            }
+            // Poll for "can send" only while something waits: the socket is writable almost always.
+            var wait = backlog.Count > 0;
+            if (wait == waitingToSend) return;
+            waitingToSend = wait;
+            if (wait) dealer.SendReady += OnSendReady;
+            else dealer.SendReady -= OnSendReady;
+        }
+
+        void OnSendReady(object sender, NetMQSocketEventArgs e) => Flush();
 
         void OnReply(string text)
         {
@@ -165,21 +249,61 @@ namespace ComRx
             catch (JsonException) { return; }
             lock (eventsGate)
             {
-                if (retainLast.Contains(message.Name))
+                if (message.Name == ManagedChannels.Lifecycle)
                 {
                     // The server re-sends retained values to each new subscriber; skip the ones already seen.
-                    if (latest.TryGetValue(message.Name, out var last) && last.Seq == message.Seq && last.Source == message.Source) return;
-                    latest[message.Name] = message;
+                    if (serverLifecycle != null && serverLifecycle.Seq == message.Seq && serverLifecycle.Source == message.Source) return;
+                    serverLifecycle = message;
+                    lastBeat = DateTime.UtcNow;
+                    lost = false;
                 }
-                events.OnNext(message);
+                else if (message.Name == ManagedChannels.Heartbeat)
+                {
+                    lastBeat = DateTime.UtcNow;
+                    if (lost && serverLifecycle != null)
+                    {
+                        lost = false;
+                        Emit(serverLifecycle); // the same server instance is back
+                    }
+                }
+                if (retainLast.Contains(message.Name))
+                {
+                    if (latest.TryGetValue(message.Name, out var last) && last.Seq == message.Seq && last.Source == message.Source) return;
+                }
+                Emit(message);
+            }
+        }
+
+        /// <summary>Under eventsGate.</summary>
+        void Emit(RawMessage message)
+        {
+            if (retainLast.Contains(message.Name)) latest[message.Name] = message;
+            events.OnNext(message);
+        }
+
+        void CheckHeartbeat()
+        {
+            lock (eventsGate)
+            {
+                if (lost || serverLifecycle == null || IsDisposed) return;
+                var payload = (JObject)serverLifecycle.Payload;
+                var period = (double?)payload["heartbeat_period_s"] ?? 0;
+                if ((string)payload["state"] != "started" || period <= 0) return; // stopping on purpose is not lost
+                if (DateTime.UtcNow - lastBeat <= TimeSpan.FromSeconds(MissedHeartbeats * period)) return;
+                lost = true;
+                var body = Wire.Envelope(MessageKind.Event, ManagedChannels.Lifecycle, Name,
+                    new Lifecycle { State = LifecycleState.Lost, Instance = (string)payload["instance"] ?? "", HeartbeatPeriodS = period });
+                body["seq"] = serverLifecycle.Seq;
+                Emit(new RawMessage(body));
             }
         }
 
         public void Dispose()
         {
             if (Interlocked.Exchange(ref disposed, 1) == 1) return;
+            watchdog.Dispose();
             // Disposing from the poller's own thread would wait on itself forever: finish on another thread.
-            if (poller.CanExecuteTaskInline) System.Threading.Tasks.Task.Run(() => Close());
+            if (poller.CanExecuteTaskInline) Task.Run(() => Close());
             else Close();
         }
 

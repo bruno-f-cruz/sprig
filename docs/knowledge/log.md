@@ -1,6 +1,7 @@
 # Change Log
 
 ## 2026-11-30
+* **Lifecycle and heartbeat**: `lifecycle` base channel; servers announce started/stopping, re-send heartbeats, expire old requests, answer running requests with `server_stopped`; clients never queue for an absent server and report `lost` ([base protocol](concepts/base-protocol.md)).
 * **Bonsai operators**: endpoints as objects (`Create` -> `ResourceSubject`); `Parse` subscribes to a server or client; `Reply` is a runtime operator with no properties; `Request`/`Publish` take the endpoint as a second input; concurrent replies and requests; `measure` example operation ([operators](codegen/bonsai-operators.md), [runtime](codegen/csharp-runtime.md)).
 * **Scripts**: `scripts/demo.ps1` (Bonsai FIP server + interactive Python client) and `scripts/regenerate.ps1` ([build and run](workflows/build-and-run.md)).
 * **Messages**: One header for every message; Python `Message[P]` family and C# `IMessage` family ([envelopes](concepts/envelopes.md)).

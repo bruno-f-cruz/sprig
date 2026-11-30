@@ -68,7 +68,11 @@ async def watch(fip: Client) -> None:
                 last = (e.payload.code, e.payload.message)
                 show(f"[event] heartbeat #{e.seq}: {e.payload.code.name} {e.payload.message}")
 
-    await asyncio.gather(state(), frames(), heartbeat())
+    async def lifecycle() -> None:  # started / stopping from the server; lost when its heartbeat stops
+        async for e in fip.listen(FipProtocol.lifecycle):
+            show(f"[event] lifecycle: {e.payload.state.value} (server instance {e.payload.instance}, from {e.source})")
+
+    await asyncio.gather(state(), frames(), heartbeat(), lifecycle())
 
 
 async def ask(lines: asyncio.Queue[str | None], question: str, default: str) -> str:

@@ -17,6 +17,7 @@ uv run python scripts/demo_bonsai.py    # Python client -> Bonsai FIP server; Bo
 uv run python scripts/demo_python.py    # Python server; dynamic and typed clients; ZeroMQ and HTTP
 uv run python scripts/demo_bridge.py    # FIP (Bonsai) + behavior (Python) session
 uv run python scripts/demo_checks.py    # protocol definition errors
+uv run python scripts/demo_lifecycle.py # started, server_stopped, stopping, lost after a crash, expired
 dotnet/BonsaiHost/bin/Debug/net8.0/BonsaiHost checks   # Bonsai workflow errors
 ```
 
@@ -54,6 +55,6 @@ The `fip_interactive.py` menu:
 - `5` measure, which asks for the LED and duration
 - `q` quit
 
-Requests run as background tasks, so several can be in flight. Stdin is read on a daemon thread, and streamed events print above the prompt. State and heartbeat print only when they change. Bonsai.exe relaunches itself with `--no-boot`, so `demo.ps1` stops Bonsai by matching the workflow name in process command lines.
+Requests run as background tasks, so several can be in flight. Stdin is read on a daemon thread, and streamed events print above the prompt. State and heartbeat print only when they change; lifecycle (started, stopping, lost) always prints. `BonsaiHost watch-behavior <seconds>` runs a Bonsai client that prints the behavior server's lifecycle. Bonsai.exe relaunches itself with `--no-boot`, so `demo.ps1` stops Bonsai by matching the workflow name in process command lines.
 
 Transcripts are in `generated/transcripts/`.

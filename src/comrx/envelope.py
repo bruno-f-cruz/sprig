@@ -30,6 +30,8 @@ class ErrorCode:
     INTERNAL_ERROR = "internal_error"
     TIMEOUT = "timeout"
     NO_REPLY = "no_reply"
+    EXPIRED = "expired"  # the request is older than the server's timeout: its caller has stopped waiting
+    SERVER_STOPPED = "server_stopped"  # the server stopped before answering
     # Declared errors use the error type's name, e.g. "AlreadyRunning".
 
 

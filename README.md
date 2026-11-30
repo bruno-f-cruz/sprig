@@ -16,7 +16,7 @@ Transports: ZeroMQ (Python and C#) and HTTP with server-sent events (Python).
 ```python
 from pydantic import BaseModel, Field
 from comrx import Bytes, Channel, Direction, Empty, Rpc, channel, rpc
-from comrx.base import BaseProtocol  # heartbeat channel (retained)
+from comrx.base import BaseProtocol  # heartbeat and lifecycle channels, managed for you
 
 
 class StartRequest(BaseModel):
@@ -59,7 +59,7 @@ Every message has the same header:
 | `seq` | event, notification | per-channel counter |
 | `payload` | all | the model; for `error`: `{code, message, data}` |
 
-Error codes: `method_not_found`, `invalid_params`, `internal_error`, `timeout`, `no_reply`, or a declared error's type name.
+Error codes: `method_not_found`, `invalid_params`, `internal_error`, `timeout`, `no_reply`, `expired`, `server_stopped`, or a declared error's type name.
 
 Python: `Message[P]` with `Request[P]`, `Reply[P]`, `ErrorReply`, `Event[P]`, `Notification[P]`. C#: `IMessage`, `Message<T>`, `Event<T>`, one `<Operation>Call` per operation.
 
@@ -119,7 +119,8 @@ Guarantees:
 - Wrong types do not build: the inside of a `Reply` must output the operation's reply type; `Publish` values must be the channel's payload; `Parse` and `Publish` refuse a channel in the wrong direction.
 - One `Parse` per operation per server. A second one fails when the workflow starts.
 - The server or client is always the last input. `Parse`, `Reply`, `Request` and `Publish` bind to the first server or client they receive; a different one later is an error. A disposed server or client throws `ObjectDisposedException`.
-- Every request gets exactly one response: the reply, an error (exceptions become `internal_error`, `Raise` sends the declared error), `no_reply`, `timeout`, or `method_not_found` when nothing parses it.
+- Every request gets exactly one response: the reply, an error (exceptions become `internal_error`, `Raise` sends the declared error), `no_reply`, `timeout`, `method_not_found` when nothing parses it, `expired` when it is older than the timeout, or `server_stopped` when the workflow stops first.
+- The server announces `lifecycle` started/stopping and re-sends the heartbeat every `HeartbeatPeriod`; clients report `lost` after 3 missed heartbeats. See [base protocol](docs/knowledge/concepts/base-protocol.md).
 - Requests run concurrently: `Reply` starts the inside for each request as it arrives, off the socket thread, and replies as each finishes. `Request` sends without waiting for earlier replies. Errors go to the caller and do not stop the `Reply`.
 
 ### Bonsai example
@@ -141,7 +142,7 @@ Bonsai compiles `Extensions` as C# 5; generated code is C# 5, and `Extensions.cs
 scripts/demo.ps1           # opens fip_server.bonsai started, plus a keyboard-driven Python client
 ```
 
-The client menu: `1` start (asks for a frame rate), `2` stop, `3` led_power (asks for LED and power), `4` describe, `5` measure (asks for LED and duration), `q` quit. Requests run in the background, so several measures overlap. State, frames and heartbeat changes streamed by the workflow print as they arrive. Closing the client stops Bonsai. `-Headless` runs Bonsai without the editor.
+The client menu: `1` start (asks for a frame rate), `2` stop, `3` led_power (asks for LED and power), `4` describe, `5` measure (asks for LED and duration), `q` quit. Requests run in the background, so several measures overlap. State, frames, heartbeat and lifecycle changes streamed by the workflow print as they arrive (stop or kill Bonsai to see `stopping` or `lost`). Closing the client stops Bonsai. `-Headless` runs Bonsai without the editor.
 
 ```sh
 .bonsai/Bonsai.exe examples/bonsai/fip_server.bonsai   # press Start, then a scripted client:

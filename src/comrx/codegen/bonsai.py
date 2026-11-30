@@ -21,13 +21,18 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from ..base import Heartbeat, HeartbeatCode
+from ..base import Heartbeat, HeartbeatCode, Lifecycle, LifecycleState
 from ..jsonschema import pascal_case, shared_defs
 from ..manifest import build_manifest
 from ..protocol import Direction, Protocol
 from .sgen import run_sgen
 
-RUNTIME_TYPES: dict[type, str] = {Heartbeat: "global::ComRx.Heartbeat", HeartbeatCode: "global::ComRx.HeartbeatCode"}
+RUNTIME_TYPES: dict[type, str] = {
+    Heartbeat: "global::ComRx.Heartbeat",
+    HeartbeatCode: "global::ComRx.HeartbeatCode",
+    Lifecycle: "global::ComRx.Lifecycle",
+    LifecycleState: "global::ComRx.LifecycleState",
+}
 
 
 def _verbatim(s: str) -> str:
@@ -133,12 +138,33 @@ def generate_operators(protocol: type[Protocol], namespace: str) -> str:
         w("")
 
     # endpoints and their sources
+    def timespan(prop: str, doc: str) -> None:
+        # .NET Framework's XmlSerializer cannot read TimeSpan: serialize through a string, as Bonsai does.
+        w(f'        [Description("{doc}")]')
+        w("        [System.Xml.Serialization.XmlIgnore]")
+        w(f"        public TimeSpan {prop} {{ get; set; }}")
+        w("")
+        w("        [Browsable(false)]")
+        w(f'        [System.Xml.Serialization.XmlElement("{prop}")]')
+        w(f"        public string {prop}Xml")
+        w("        {")
+        w(f"            get {{ return System.Xml.XmlConvert.ToString({prop}); }}")
+        w(f"            set {{ {prop} = System.Xml.XmlConvert.ToTimeSpan(value); }}")
+        w("        }")
+        w("")
+
     for side, base_cls, addr_host in (("Server", "RpcServer", "*"), ("Client", "RpcClient", "localhost")):
-        w(f"    /// <summary>A running {name} {side.lower()}. Feed it to Parse, Request or Publish.</summary>")
+        server = side == "Server"
+        params = "string name, string rpcAddress, string eventsAddress, TimeSpan timeout"
+        args = "name, rpcAddress, eventsAddress, timeout"
+        if server:
+            params += ", TimeSpan heartbeatPeriod"
+            args += ", heartbeatPeriod"
+        w(f"    /// <summary>A running {name} {side.lower()}. Feed it to Parse, Reply, Request or Publish.</summary>")
         w(f"    public sealed class {cls}{side} : {base_cls}")
         w("    {")
-        w(f"        public {cls}{side}(string name, string rpcAddress, string eventsAddress, TimeSpan timeout)")
-        w(f"            : base({cls}Info.Instance, name, rpcAddress, eventsAddress, timeout) {{ }}")
+        w(f"        public {cls}{side}({params})")
+        w(f"            : base({cls}Info.Instance, {args}) {{ }}")
         w("    }")
         w("")
         doc = (
@@ -156,29 +182,24 @@ def generate_operators(protocol: type[Protocol], namespace: str) -> str:
         w(f'            RpcAddress = "tcp://{addr_host}:5555";')
         w(f'            EventsAddress = "tcp://{addr_host}:5556";')
         w("            Timeout = TimeSpan.FromSeconds(10);")
+        if server:
+            w("            HeartbeatPeriod = TimeSpan.FromSeconds(1);")
         w("        }")
         w("")
         w('        [Description("The name this endpoint signs its messages with.")]')
         w("        public string Name { get; set; }")
         w("        public string RpcAddress { get; set; }")
         w("        public string EventsAddress { get; set; }")
-        w('        [Description("How long a request may wait for its reply. Zero waits forever.")]')
-        w("        [System.Xml.Serialization.XmlIgnore]")
-        w("        public TimeSpan Timeout { get; set; }")
-        w("")
-        w("        [Browsable(false)]")
-        w('        [System.Xml.Serialization.XmlElement("Timeout")]')
-        w("        public string TimeoutXml")
-        w("        {")
-        w("            get { return System.Xml.XmlConvert.ToString(Timeout); }")
-        w("            set { Timeout = System.Xml.XmlConvert.ToTimeSpan(value); }")
-        w("        }")
-        w("")
+        timespan("Timeout", "How long a request may wait for its reply. Zero waits forever.")
+        if server:
+            timespan(
+                "HeartbeatPeriod",
+                "How often the heartbeat status is re-sent. Clients report the server lost after 3 missed. Zero: never.",
+            )
+        ctor_args = "Name, RpcAddress, EventsAddress, Timeout" + (", HeartbeatPeriod" if server else "")
         w(f"        public override IObservable<{cls}{side}> Generate()")
         w("        {")
-        w(
-            f"            return Observable.Defer(() => Observable.Return(new {cls}{side}(Name, RpcAddress, EventsAddress, Timeout)));"
-        )
+        w(f"            return Observable.Defer(() => Observable.Return(new {cls}{side}({ctor_args})));")
         w("        }")
         w("    }")
         w("")

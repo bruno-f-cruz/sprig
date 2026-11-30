@@ -10,6 +10,7 @@ from collections import defaultdict
 
 from pydantic import BaseModel, ValidationError
 
+from .base import SERVER_MANAGED, Heartbeat, Lifecycle, LifecycleState
 from .envelope import (
     ErrorCode,
     ErrorInfo,
@@ -21,6 +22,7 @@ from .envelope import (
     dump,
     new_id,
     parse_message,
+    utcnow,
 )
 from .manifest import Manifest, build_manifest
 from .protocol import Channel, Direction, Protocol, ProtocolError, Rpc
@@ -52,10 +54,21 @@ class ServerTransport(t.Protocol):
 
 
 class Server:
-    def __init__(self, protocol: type[Protocol], name: str | None = None, timeout: float = 10.0) -> None:
+    """Serves a protocol. For protocols built on ``BaseProtocol`` it also, without user code: announces
+    ``lifecycle`` started/stopping, re-sends the heartbeat status every ``heartbeat_period`` seconds, rejects
+    requests older than ``timeout`` (``expired``), and answers requests still running at stop (``server_stopped``).
+    """
+
+    def __init__(
+        self, protocol: type[Protocol], name: str | None = None, timeout: float = 10.0, heartbeat_period: float = 1.0
+    ) -> None:
         self.protocol = protocol
         self.name = name or protocol.__protocol_name__ or protocol.__name__
         self.timeout = timeout
+        self.heartbeat_period = heartbeat_period
+        self.instance = new_id()
+        self._status = Heartbeat()
+        self._heartbeat_task: asyncio.Task[None] | None = None
         self._handlers: dict[str, Handler[t.Any, t.Any]] = {}
         self._seq: dict[str, int] = defaultdict(int)
         self._retained: dict[str, dict[str, t.Any]] = {}
@@ -105,11 +118,37 @@ class Server:
         for tr in transports:
             await tr.start(self)
             self._transports.append(tr)
+        if self._managed:
+            await self._publish("lifecycle", self._lifecycle(LifecycleState.STARTED))
+            await self._publish("heartbeat", self._status)
+            if self.heartbeat_period > 0:
+                self._heartbeat_task = asyncio.create_task(self._heartbeat_loop())
 
     async def stop(self) -> None:
+        if self._heartbeat_task is not None:
+            self._heartbeat_task.cancel()
+            self._heartbeat_task = None
+        if self._managed and self._transports:
+            await self._publish("lifecycle", self._lifecycle(LifecycleState.STOPPING))
         for tr in self._transports:
-            await tr.stop()
+            await tr.stop()  # answers requests still running with server_stopped, flushes, closes
         self._transports.clear()
+
+    @property
+    def _managed(self) -> bool:
+        return "lifecycle" in self.protocol.__channels__ and "heartbeat" in self.protocol.__channels__
+
+    def _lifecycle(self, state: LifecycleState) -> Lifecycle:
+        return Lifecycle(state=state, instance=self.instance, heartbeat_period_s=self.heartbeat_period)
+
+    async def _heartbeat_loop(self) -> None:
+        while True:
+            await asyncio.sleep(self.heartbeat_period)
+            await self._publish("heartbeat", self._status)
+
+    def stopped_error(self, id_: str, name: str) -> dict[str, t.Any]:
+        """The error sent to a request still running when the server stops."""
+        return self._error(id_, name, ErrorCode.SERVER_STOPPED, "the server stopped before answering")
 
     # -- request/reply ------------------------------------------------------
     async def dispatch(self, raw: t.Any) -> dict[str, t.Any]:
@@ -118,19 +157,33 @@ class Server:
             req = parse_message(raw)
         except ValidationError as e:
             fallback = raw if isinstance(raw, dict) else {}
-            return self._error(str(fallback.get("id", "?")), str(fallback.get("name", "?")), ErrorCode.INVALID_PARAMS, str(e))
+            return self._error(
+                str(fallback.get("id", "?")), str(fallback.get("name", "?")), ErrorCode.INVALID_PARAMS, str(e)
+            )
         if not isinstance(req, Request):
-            return self._error(getattr(req, "id", "?"), req.name, ErrorCode.INVALID_PARAMS, f"expected a request, got {req.kind}")
+            return self._error(
+                getattr(req, "id", "?"), req.name, ErrorCode.INVALID_PARAMS, f"expected a request, got {req.kind}"
+            )
         if req.name == "describe":
-            return dump(Reply(name=req.name, id=req.id, source=self.name, payload=self.manifest().model_dump(mode="json")))
+            return dump(
+                Reply(name=req.name, id=req.id, source=self.name, payload=self.manifest().model_dump(mode="json"))
+            )
         op = self.protocol.__operations__.get(req.name)
         handler = self._handlers.get(req.name)
         if op is None or handler is None:
             return self._error(req.id, req.name, ErrorCode.METHOD_NOT_FOUND, f"no operation '{req.name}'")
+        age = (utcnow() - req.timestamp).total_seconds()
+        if self.timeout > 0 and age > self.timeout:
+            # Queued while the server was unreachable; the caller has given up, so do not act on it.
+            return self._error(
+                req.id, req.name, ErrorCode.EXPIRED, f"request is {age:.1f} s old; timeout is {self.timeout} s"
+            )
         try:
             typed = req.model_copy(update={"payload": op.request.model_validate(req.payload)})
         except ValidationError as e:
-            return self._error(req.id, req.name, ErrorCode.INVALID_PARAMS, "invalid params", e.errors(include_url=False))
+            return self._error(
+                req.id, req.name, ErrorCode.INVALID_PARAMS, "invalid params", e.errors(include_url=False)
+            )
         try:
             result = handler(typed)
             if inspect.isawaitable(result):
@@ -140,7 +193,9 @@ class Server:
         except RpcFault as f:
             if type(f.error) not in op.errors:
                 logger.error("%s raised undeclared error %s", op.name, type(f.error).__name__)
-                return self._error(req.id, req.name, ErrorCode.INTERNAL_ERROR, f"undeclared error {type(f.error).__name__}")
+                return self._error(
+                    req.id, req.name, ErrorCode.INTERNAL_ERROR, f"undeclared error {type(f.error).__name__}"
+                )
             return self._error(req.id, req.name, type(f.error).__name__, str(f), f.error.model_dump(mode="json"))
         except TimeoutError:
             return self._error(req.id, req.name, ErrorCode.TIMEOUT, f"no reply within {self.timeout} s")
@@ -160,9 +215,17 @@ class Server:
     async def publish(self, channel: str, payload: BaseModel | dict[str, t.Any]) -> None: ...
     async def publish(self, channel: Channel[t.Any] | str, payload: BaseModel | dict[str, t.Any]) -> None:
         ch = self._channel(channel)
+        if ch.name in SERVER_MANAGED:
+            raise ProtocolError(f"'{ch.name}' is published by the server automatically")
         if ch.direction is not Direction.SERVER_TO_CLIENT:
             raise ProtocolError(f"'{ch.name}' is {ch.direction}; the server cannot publish to it")
+        await self._publish(ch.name, payload)
+
+    async def _publish(self, name: str, payload: BaseModel | dict[str, t.Any]) -> None:
+        ch = self.protocol.__channels__[name]
         model = payload if isinstance(payload, ch.payload) else ch.payload.model_validate(payload)
+        if ch.name == "heartbeat":
+            self._status = t.cast(Heartbeat, model)  # the status the heartbeat loop keeps re-sending
         self._seq[ch.name] += 1
         event = dump(Event(name=ch.name, seq=self._seq[ch.name], source=self.name, payload=model))
         if ch.retain_last:

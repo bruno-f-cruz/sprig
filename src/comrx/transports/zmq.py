@@ -27,11 +27,15 @@ def _dumps(obj: t.Any) -> bytes:
     return json.dumps(obj, separators=(",", ":")).encode()
 
 
+FLUSH_MS = 500  # how long closing sockets may take to deliver the last messages (server_stopped, lifecycle)
+
+
 class ZmqServerTransport:
     def __init__(self, rpc: str = "tcp://*:5555", events: str = "tcp://*:5556") -> None:
         self._rpc_addr, self._events_addr = rpc, events
         self._ctx = zmq.asyncio.Context.instance()
         self._tasks: list[asyncio.Task[None]] = []
+        self._inflight: dict[asyncio.Task[None], tuple[bytes, str, str]] = {}  # task -> (identity, id, name)
 
     def endpoints(self) -> dict[str, str]:
         return {"zmq.rpc": self._rpc_addr, "zmq.events": self._events_addr}
@@ -51,8 +55,13 @@ class ZmqServerTransport:
         for task in self._tasks:
             with contextlib.suppress(asyncio.CancelledError):
                 await task
-        self._router.close(0)
-        self._xpub.close(0)
+        # Every request gets exactly one response: those still running get server_stopped.
+        for task, (identity, id_, name) in list(self._inflight.items()):
+            task.cancel()
+            await self._router.send_multipart([identity, _dumps(self._server.stopped_error(id_, name))])
+        self._inflight.clear()
+        self._router.close(FLUSH_MS)
+        self._xpub.close(FLUSH_MS)
 
     async def send_event(self, event: dict[str, t.Any]) -> None:
         await self._xpub.send_multipart([event["name"].encode(), _dumps(event)])
@@ -61,13 +70,18 @@ class ZmqServerTransport:
         while True:
             frames = await self._router.recv_multipart()
             identity, body = frames[0], frames[-1]
-            asyncio.create_task(self._handle(identity, json.loads(body)))
+            msg = json.loads(body)
+            task = asyncio.create_task(self._handle(identity, msg))
+            if isinstance(msg, dict) and msg.get("kind") == "request":
+                self._inflight[task] = (identity, str(msg.get("id", "?")), str(msg.get("name", "?")))
+                task.add_done_callback(lambda done: self._inflight.pop(done, None))
 
     async def _handle(self, identity: bytes, msg: t.Any) -> None:
         if isinstance(msg, dict) and msg.get("kind") == "notification":
             await self._server.on_notification(msg)
             return
         reply = await self._server.dispatch(msg)
+        self._inflight.pop(t.cast(asyncio.Task[None], asyncio.current_task()), None)  # answered: not stopped_error
         await self._router.send_multipart([identity, _dumps(reply)])
 
     async def _subscription_loop(self) -> None:
@@ -94,6 +108,9 @@ class ZmqClientTransport:
     async def open(self) -> None:
         self._dealer = self._ctx.socket(zmq.DEALER)
         self._dealer.setsockopt(zmq.LINGER, 0)
+        # Never queue for a server that is not connected: a request sent while the server is down would
+        # otherwise be delivered when it comes back, after its caller timed out.
+        self._dealer.setsockopt(zmq.IMMEDIATE, 1)
         self._dealer.connect(self._rpc_addr)
         self._reader = asyncio.create_task(self._read_loop())
 
@@ -111,9 +128,14 @@ class ZmqClientTransport:
     async def request(self, envelope: dict[str, t.Any], timeout: float) -> dict[str, t.Any]:
         fut: asyncio.Future[dict[str, t.Any]] = asyncio.get_running_loop().create_future()
         self._pending[envelope["id"]] = fut
+
+        async def send_and_wait() -> dict[str, t.Any]:
+            await self._dealer.send(_dumps(envelope))  # waits while no server is connected
+            return await fut
+
         try:
-            await self._dealer.send(_dumps(envelope))
-            return await asyncio.wait_for(fut, timeout)
+            # The timeout covers sending too: a request that could not be sent in time is never sent.
+            return await asyncio.wait_for(send_and_wait(), timeout)
         finally:
             self._pending.pop(envelope["id"], None)
 

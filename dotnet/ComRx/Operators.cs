@@ -283,7 +283,9 @@ namespace ComRx
             Generic.SplitEndpoint("Publish", arguments.ToArray(), t => Protocol.Server.IsAssignableFrom(t) || Protocol.Client.IsAssignableFrom(t),
                                   $"a {Protocol.Name} server or client", "the values to send",
                                   out var values, out var endpoint);
-            var ch =Protocol.Channel(Selected) ?? throw new InvalidOperationException($"{Protocol.Name} has no channel '{Selected}'.");
+            var ch = Protocol.Channel(Selected) ?? throw new InvalidOperationException($"{Protocol.Name} has no channel '{Selected}'.");
+            if (ch.Name == ManagedChannels.Lifecycle)
+                throw new InvalidOperationException("'Lifecycle' is published by the server automatically.");
             var isServer = Protocol.Server.IsAssignableFrom(Generic.ElementType(endpoint));
             if (isServer != ch.ServerToClient)
                 throw new InvalidOperationException(isServer

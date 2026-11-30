@@ -16,8 +16,8 @@ Laid out like Aind.Behavior.VrForaging: workflows next to an `Extensions` folder
 
 | File | Contents |
 |---|---|
-| `fip_server.bonsai` | `CreateFipProtocolServer` -> `ResourceSubject(Fip)`; `Parse(Start)`, `Parse(Stop)`, `Parse(Measure)` each -> `Reply` (second input: `Fip`); `Parse(LedPower)` -> `SetLed` -> `Publish(Heartbeat)`; timers publishing heartbeat, state, frames |
-| `behavior_client.bonsai` | `CreateBehaviorProtocolClient` -> `ResourceSubject(Behavior)`; `Parse` for trial and state; timed `Request(start)`, `Request(stop)`, and a second `stop` that raises `TaskNotRunning` |
+| `fip_server.bonsai` | `CreateFipProtocolServer` -> `ResourceSubject(Fip)`; `Parse(Start)`, `Parse(Stop)`, `Parse(Measure)` each -> `Reply` (second input: `Fip`); `Parse(LedPower)` -> `SetLed` -> `Publish(Heartbeat)`; timers publishing state and frames (heartbeat and lifecycle come from the server) |
+| `behavior_client.bonsai` | `CreateBehaviorProtocolClient` -> `ResourceSubject(Behavior)`; `Parse` for trial, state and lifecycle; timed `Request(start)`, `Request(stop)`, and a second `stop` that raises `TaskNotRunning` |
 | `Extensions/Rig.cs` | `SimulatedCamera`, `TryStart`/`TryStop` with accepted/rejected branches, `Measure` (replies after `duration_s`), heartbeat/state/frame makers, `Print` |
 
 `scripts/demo_bonsai.py` sends three overlapping `measure` requests and checks that they come back in completion order, in the time of the longest.

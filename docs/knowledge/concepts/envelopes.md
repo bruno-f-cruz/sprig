@@ -34,7 +34,7 @@ The payload type follows from `(kind, name)` through the [manifest](manifest.md)
 
 ## Error codes
 
-`method_not_found`, `invalid_params`, `internal_error`, `timeout`, `no_reply`, or the declared error's type name (e.g. `AlreadyRunning`), whose `data` is the error model.
+`method_not_found`, `invalid_params`, `internal_error`, `timeout`, `no_reply`, `expired` (older than the server's timeout), `server_stopped` (the server stopped first), or the declared error's type name (e.g. `AlreadyRunning`), whose `data` is the error model.
 
 Framing per transport: [ZeroMQ](../transports/zmq.md), [HTTP](../transports/http.md).
 

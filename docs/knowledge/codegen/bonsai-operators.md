@@ -21,8 +21,8 @@ SubscribeSubject (Fip) ---------------------------------------^
 
 | Operator | Property | Does |
 |---|---|---|
-| `Create<P>Server` | addresses, `Name`, `Timeout` | Emits one `<P>Server` and completes. A `ResourceSubject` holds it and disposes it when the workflow stops. |
-| `Create<P>Client` | addresses, `Name`, `Timeout` | Emits one `<P>Client` and completes. |
+| `Create<P>Server` | addresses, `Name`, `Timeout`, `HeartbeatPeriod` | Emits one `<P>Server` and completes. A `ResourceSubject` holds it and disposes it when the workflow stops. Announces lifecycle and sends heartbeats itself ([base protocol](../concepts/base-protocol.md)). |
+| `Create<P>Client` | addresses, `Name`, `Timeout` | Emits one `<P>Client` and completes. Reports `lost` on lifecycle after 3 missed heartbeats. |
 | `Parse` | `Type` (string; dropdown of operations and channels, plus empty) | Input: server or client. Empty: every message as `IMessage`. Operation (server only): claims it, emits `<Op>Call`. Channel: `Event<T>`; a client replays the latest value of retained channels to late subscribers. |
 | `Reply` | none | Runtime operator, nested. Two inputs: `<Op>Call` requests, then (last) the server they came from. Runs the inside once per request, concurrently, with the request as its first input and the server as its second; the first output is the reply. |
 | `Raise` | | Runtime operator. Inside a `Reply`: sends the input as a declared error. |
@@ -53,6 +53,9 @@ Also generated: `<P>Info` (manifest JSON, endpoint types, operation and channel 
 | Server or client used after it is disposed | `ObjectDisposedException`; a `Reply` answering after its server stopped fails that `Reply` |
 | Inside throws | declared error (via `Raise`) or `internal_error`; the `Reply` keeps running |
 | Inside completes empty / too slow | `no_reply` / `timeout` |
+| Request older than the server's timeout | `expired`, not handled |
+| Workflow stops while a request runs | `server_stopped` |
+| `Publish(Channel = Lifecycle)` | build error: the server publishes it |
 | No `Parse` for an operation | immediate `method_not_found`; logged after start; `handled: false` in `describe` |
 
 `dotnet/BonsaiHost checks` shows each error.

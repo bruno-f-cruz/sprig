@@ -15,7 +15,7 @@ namespace Examples.Fip
     {
         public const string Name = "fip";
         public const string Version = "0.3.0";
-        public const string ManifestJson = @"{""manifest_version"": 1, ""protocol"": ""fip"", ""version"": ""0.3.0"", ""operations"": {""start"": {""request"": ""StartRequest"", ""reply"": ""StartReply"", ""errors"": [""AlreadyRunning""], ""description"": ""Start acquisition""}, ""stop"": {""request"": ""Empty"", ""reply"": ""StopReply"", ""errors"": [""NotRunning""], ""description"": ""Stop acquisition""}, ""measure"": {""request"": ""MeasureRequest"", ""reply"": ""MeasureReply"", ""errors"": [], ""description"": ""Average one LED's signal; takes duration_s""}}, ""channels"": {""heartbeat"": {""payload"": ""Heartbeat"", ""direction"": ""server_to_client"", ""retain_last"": true, ""description"": ""Health code and a free-text message""}, ""state"": {""payload"": ""AcquisitionState"", ""direction"": ""server_to_client"", ""retain_last"": true, ""description"": ""Whether acquisition is running""}, ""frames"": {""payload"": ""FrameStats"", ""direction"": ""server_to_client"", ""retain_last"": false, ""description"": ""Acquisition rate, ~2 Hz""}, ""led_power"": {""payload"": ""LedPower"", ""direction"": ""client_to_server"", ""retain_last"": false, ""description"": ""Set LED power""}}, ""types"": {""AcquisitionState"": {""properties"": {""running"": {""title"": ""Running"", ""type"": ""boolean""}}, ""required"": [""running""], ""title"": ""AcquisitionState"", ""type"": ""object""}, ""AlreadyRunning"": {""properties"": {""session_id"": {""title"": ""Session Id"", ""type"": ""string""}}, ""required"": [""session_id""], ""title"": ""AlreadyRunning"", ""type"": ""object""}, ""Empty"": {""description"": ""No parameters or no result."", ""properties"": {}, ""title"": ""Empty"", ""type"": ""object""}, ""FrameStats"": {""properties"": {""fps"": {""title"": ""Fps"", ""type"": ""number""}, ""frames_acquired"": {""title"": ""Frames Acquired"", ""type"": ""integer""}}, ""required"": [""fps"", ""frames_acquired""], ""title"": ""FrameStats"", ""type"": ""object""}, ""Heartbeat"": {""properties"": {""code"": {""$ref"": ""#/$defs/HeartbeatCode"", ""default"": 0}, ""message"": {""default"": """", ""title"": ""Message"", ""type"": ""string""}}, ""title"": ""Heartbeat"", ""type"": ""object""}, ""HeartbeatCode"": {""enum"": [0, 1, 2, 3], ""title"": ""HeartbeatCode"", ""type"": ""integer"", ""x-enumNames"": [""Ok"", ""Warning"", ""Error"", ""Critical""]}, ""LedPower"": {""properties"": {""led"": {""description"": ""green | red | uv"", ""title"": ""Led"", ""type"": ""string""}, ""power_percent"": {""maximum"": 100, ""minimum"": 0, ""title"": ""Power Percent"", ""type"": ""number""}}, ""required"": [""led"", ""power_percent""], ""title"": ""LedPower"", ""type"": ""object""}, ""MeasureReply"": {""properties"": {""led"": {""title"": ""Led"", ""type"": ""string""}, ""duration_s"": {""title"": ""Duration S"", ""type"": ""number""}, ""mean_counts"": {""title"": ""Mean Counts"", ""type"": ""number""}}, ""required"": [""led"", ""duration_s"", ""mean_counts""], ""title"": ""MeasureReply"", ""type"": ""object""}, ""MeasureRequest"": {""properties"": {""led"": {""default"": ""green"", ""description"": ""green | red | uv"", ""title"": ""Led"", ""type"": ""string""}, ""duration_s"": {""default"": 1.0, ""description"": ""How long to average"", ""exclusiveMinimum"": 0, ""maximum"": 10, ""title"": ""Duration S"", ""type"": ""number""}}, ""title"": ""MeasureRequest"", ""type"": ""object""}, ""NotRunning"": {""properties"": {}, ""title"": ""NotRunning"", ""type"": ""object""}, ""StartReply"": {""properties"": {""session_id"": {""title"": ""Session Id"", ""type"": ""string""}}, ""required"": [""session_id""], ""title"": ""StartReply"", ""type"": ""object""}, ""StartRequest"": {""properties"": {""frame_rate_hz"": {""default"": 20.0, ""description"": ""Camera frame rate"", ""exclusiveMinimum"": 0, ""maximum"": 100, ""title"": ""Frame Rate Hz"", ""type"": ""number""}}, ""title"": ""StartRequest"", ""type"": ""object""}, ""StopReply"": {""properties"": {""frames_acquired"": {""title"": ""Frames Acquired"", ""type"": ""integer""}}, ""required"": [""frames_acquired""], ""title"": ""StopReply"", ""type"": ""object""}}, ""endpoints"": {}}";
+        public const string ManifestJson = @"{""manifest_version"": 1, ""protocol"": ""fip"", ""version"": ""0.3.0"", ""operations"": {""start"": {""request"": ""StartRequest"", ""reply"": ""StartReply"", ""errors"": [""AlreadyRunning""], ""description"": ""Start acquisition""}, ""stop"": {""request"": ""Empty"", ""reply"": ""StopReply"", ""errors"": [""NotRunning""], ""description"": ""Stop acquisition""}, ""measure"": {""request"": ""MeasureRequest"", ""reply"": ""MeasureReply"", ""errors"": [], ""description"": ""Average one LED's signal; takes duration_s""}}, ""channels"": {""heartbeat"": {""payload"": ""Heartbeat"", ""direction"": ""server_to_client"", ""retain_last"": true, ""description"": ""Health code and message, re-sent every heartbeat period""}, ""lifecycle"": {""payload"": ""Lifecycle"", ""direction"": ""server_to_client"", ""retain_last"": true, ""description"": ""Server started or stopping; clients add 'lost' when heartbeats stop""}, ""state"": {""payload"": ""AcquisitionState"", ""direction"": ""server_to_client"", ""retain_last"": true, ""description"": ""Whether acquisition is running""}, ""frames"": {""payload"": ""FrameStats"", ""direction"": ""server_to_client"", ""retain_last"": false, ""description"": ""Acquisition rate, ~2 Hz""}, ""led_power"": {""payload"": ""LedPower"", ""direction"": ""client_to_server"", ""retain_last"": false, ""description"": ""Set LED power""}}, ""types"": {""AcquisitionState"": {""properties"": {""running"": {""title"": ""Running"", ""type"": ""boolean""}}, ""required"": [""running""], ""title"": ""AcquisitionState"", ""type"": ""object""}, ""AlreadyRunning"": {""properties"": {""session_id"": {""title"": ""Session Id"", ""type"": ""string""}}, ""required"": [""session_id""], ""title"": ""AlreadyRunning"", ""type"": ""object""}, ""Empty"": {""description"": ""No parameters or no result."", ""properties"": {}, ""title"": ""Empty"", ""type"": ""object""}, ""FrameStats"": {""properties"": {""fps"": {""title"": ""Fps"", ""type"": ""number""}, ""frames_acquired"": {""title"": ""Frames Acquired"", ""type"": ""integer""}}, ""required"": [""fps"", ""frames_acquired""], ""title"": ""FrameStats"", ""type"": ""object""}, ""Heartbeat"": {""properties"": {""code"": {""$ref"": ""#/$defs/HeartbeatCode"", ""default"": 0}, ""message"": {""default"": """", ""title"": ""Message"", ""type"": ""string""}}, ""title"": ""Heartbeat"", ""type"": ""object""}, ""HeartbeatCode"": {""enum"": [0, 1, 2, 3], ""title"": ""HeartbeatCode"", ""type"": ""integer"", ""x-enumNames"": [""Ok"", ""Warning"", ""Error"", ""Critical""]}, ""LedPower"": {""properties"": {""led"": {""description"": ""green | red | uv"", ""title"": ""Led"", ""type"": ""string""}, ""power_percent"": {""maximum"": 100, ""minimum"": 0, ""title"": ""Power Percent"", ""type"": ""number""}}, ""required"": [""led"", ""power_percent""], ""title"": ""LedPower"", ""type"": ""object""}, ""Lifecycle"": {""properties"": {""state"": {""$ref"": ""#/$defs/LifecycleState""}, ""instance"": {""description"": ""Unique per server run; a new value means the server restarted"", ""title"": ""Instance"", ""type"": ""string""}, ""heartbeat_period_s"": {""description"": ""How often the server sends a heartbeat; 0 for never"", ""title"": ""Heartbeat Period S"", ""type"": ""number""}}, ""required"": [""state"", ""instance"", ""heartbeat_period_s""], ""title"": ""Lifecycle"", ""type"": ""object""}, ""LifecycleState"": {""enum"": [""started"", ""stopping"", ""lost""], ""title"": ""LifecycleState"", ""type"": ""string""}, ""MeasureReply"": {""properties"": {""led"": {""title"": ""Led"", ""type"": ""string""}, ""duration_s"": {""title"": ""Duration S"", ""type"": ""number""}, ""mean_counts"": {""title"": ""Mean Counts"", ""type"": ""number""}}, ""required"": [""led"", ""duration_s"", ""mean_counts""], ""title"": ""MeasureReply"", ""type"": ""object""}, ""MeasureRequest"": {""properties"": {""led"": {""default"": ""green"", ""description"": ""green | red | uv"", ""title"": ""Led"", ""type"": ""string""}, ""duration_s"": {""default"": 1.0, ""description"": ""How long to average"", ""exclusiveMinimum"": 0, ""maximum"": 10, ""title"": ""Duration S"", ""type"": ""number""}}, ""title"": ""MeasureRequest"", ""type"": ""object""}, ""NotRunning"": {""properties"": {}, ""title"": ""NotRunning"", ""type"": ""object""}, ""StartReply"": {""properties"": {""session_id"": {""title"": ""Session Id"", ""type"": ""string""}}, ""required"": [""session_id""], ""title"": ""StartReply"", ""type"": ""object""}, ""StartRequest"": {""properties"": {""frame_rate_hz"": {""default"": 20.0, ""description"": ""Camera frame rate"", ""exclusiveMinimum"": 0, ""maximum"": 100, ""title"": ""Frame Rate Hz"", ""type"": ""number""}}, ""title"": ""StartRequest"", ""type"": ""object""}, ""StopReply"": {""properties"": {""frames_acquired"": {""title"": ""Frames Acquired"", ""type"": ""integer""}}, ""required"": [""frames_acquired""], ""title"": ""StopReply"", ""type"": ""object""}}, ""endpoints"": {}}";
 
         public static readonly ProtocolInfo Instance = new ProtocolInfo(Name, Version, ManifestJson,
             typeof(FipProtocolServer), typeof(FipProtocolClient),
@@ -28,6 +28,7 @@ namespace Examples.Fip
             new[]
             {
                 new ChannelInfo("heartbeat", "Heartbeat", typeof(global::ComRx.Heartbeat), true, true),
+                new ChannelInfo("lifecycle", "Lifecycle", typeof(global::ComRx.Lifecycle), true, true),
                 new ChannelInfo("state", "State", typeof(AcquisitionState), true, true),
                 new ChannelInfo("frames", "Frames", typeof(FrameStats), true, false),
                 new ChannelInfo("led_power", "LedPower", typeof(LedPower), false, false),
@@ -47,6 +48,7 @@ namespace Examples.Fip
     public enum FipProtocolChannel
     {
         Heartbeat,
+        Lifecycle,
         State,
         Frames,
         LedPower,
@@ -79,11 +81,11 @@ namespace Examples.Fip
         public MeasureCall(RawMessage message) : base(message) { }
     }
 
-    /// <summary>A running fip server. Feed it to Parse, Request or Publish.</summary>
+    /// <summary>A running fip server. Feed it to Parse, Reply, Request or Publish.</summary>
     public sealed class FipProtocolServer : RpcServer
     {
-        public FipProtocolServer(string name, string rpcAddress, string eventsAddress, TimeSpan timeout)
-            : base(FipProtocolInfo.Instance, name, rpcAddress, eventsAddress, timeout) { }
+        public FipProtocolServer(string name, string rpcAddress, string eventsAddress, TimeSpan timeout, TimeSpan heartbeatPeriod)
+            : base(FipProtocolInfo.Instance, name, rpcAddress, eventsAddress, timeout, heartbeatPeriod) { }
     }
 
     [Description("Serves fip 0.3.0 over ZeroMQ. Emits the server once; keep it in a ResourceSubject.")]
@@ -96,6 +98,7 @@ namespace Examples.Fip
             RpcAddress = "tcp://*:5555";
             EventsAddress = "tcp://*:5556";
             Timeout = TimeSpan.FromSeconds(10);
+            HeartbeatPeriod = TimeSpan.FromSeconds(1);
         }
 
         [Description("The name this endpoint signs its messages with.")]
@@ -114,13 +117,25 @@ namespace Examples.Fip
             set { Timeout = System.Xml.XmlConvert.ToTimeSpan(value); }
         }
 
+        [Description("How often the heartbeat status is re-sent. Clients report the server lost after 3 missed. Zero: never.")]
+        [System.Xml.Serialization.XmlIgnore]
+        public TimeSpan HeartbeatPeriod { get; set; }
+
+        [Browsable(false)]
+        [System.Xml.Serialization.XmlElement("HeartbeatPeriod")]
+        public string HeartbeatPeriodXml
+        {
+            get { return System.Xml.XmlConvert.ToString(HeartbeatPeriod); }
+            set { HeartbeatPeriod = System.Xml.XmlConvert.ToTimeSpan(value); }
+        }
+
         public override IObservable<FipProtocolServer> Generate()
         {
-            return Observable.Defer(() => Observable.Return(new FipProtocolServer(Name, RpcAddress, EventsAddress, Timeout)));
+            return Observable.Defer(() => Observable.Return(new FipProtocolServer(Name, RpcAddress, EventsAddress, Timeout, HeartbeatPeriod)));
         }
     }
 
-    /// <summary>A running fip client. Feed it to Parse, Request or Publish.</summary>
+    /// <summary>A running fip client. Feed it to Parse, Reply, Request or Publish.</summary>
     public sealed class FipProtocolClient : RpcClient
     {
         public FipProtocolClient(string name, string rpcAddress, string eventsAddress, TimeSpan timeout)
