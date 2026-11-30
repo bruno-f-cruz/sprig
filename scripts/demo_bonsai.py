@@ -56,7 +56,7 @@ async def python_drives_bonsai() -> None:
 
         async def measure(led: str, duration: float) -> None:
             r = await fip.invoke(FipProtocol.measure, MeasureRequest(led=led, duration_s=duration))
-            order.append(r.payload.led)
+            order.append(r.payload.led.value)
             say(f"  measure({led}, {duration} s) -> mean={r.payload.mean_counts} at +{loop.time() - t0:.2f} s")
 
         await asyncio.gather(measure("green", 1.5), measure("red", 0.5), measure("uv", 1.0))
