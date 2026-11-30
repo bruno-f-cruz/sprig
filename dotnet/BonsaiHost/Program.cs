@@ -168,6 +168,12 @@ static class Workflows
             g.Chain(g.Add(new Bonsai.Reactive.Timer { DueTime = TimeSpan.Zero }), new Fip.Parse { Type = "Start" }));
         Attempt("Publish(Frames) fed a number", g =>
             g.Publish(Server(g), g.Add(new Bonsai.Reactive.Timer { DueTime = TimeSpan.Zero }), new Fip.Publish { Channel = Fip.FipProtocolChannel.Frames }));
+        Attempt("Publish with the server connected first", g =>
+        {
+            var publish = g.Add(new Fip.Publish { Channel = Fip.FipProtocolChannel.Heartbeat });
+            g.Edge(Server(g), publish, 0);
+            g.Edge(g.Chain(g.Add(new Bonsai.Reactive.Timer { DueTime = TimeSpan.Zero }), new MakeHeartbeat()), publish, 1);
+        });
         Attempt("Publish(LedPower) from the server: led_power goes client to server", g =>
             g.Publish(Server(g), g.Chain(g.Add(new Bonsai.Reactive.Timer { DueTime = TimeSpan.Zero }), new MakeHeartbeat()), new Fip.Publish { Channel = Fip.FipProtocolChannel.LedPower }));
         Attempt("Request with Empty, which both start and stop take", g =>
@@ -269,12 +275,12 @@ sealed class Graph
         return node;
     }
 
-    /// <summary>A two-input operator (Publish, Request): the endpoint first, the values second.</summary>
+    /// <summary>A two-input operator (Publish, Request): the values first, the endpoint last.</summary>
     public Node Publish(Node endpoint, Node values, object element)
     {
         var node = Add(element);
-        Edge(endpoint, node, 0);
-        Edge(values, node, 1);
+        Edge(values, node, 0);
+        Edge(endpoint, node, 1);
         return node;
     }
 }

@@ -35,9 +35,6 @@
           <p2:Label>state</p2:Label>
         </Combinator>
       </Expression>
-      <Expression xsi:type="SubscribeSubject">
-        <Name>Behavior</Name>
-      </Expression>
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="rx:Timer">
           <rx:DueTime>PT0.3S</rx:DueTime>
@@ -45,6 +42,9 @@
       </Expression>
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="p2:MakeEmpty" />
+      </Expression>
+      <Expression xsi:type="SubscribeSubject">
+        <Name>Behavior</Name>
       </Expression>
       <Expression xsi:type="p1:Request">
         <p1:Operation>Start</p1:Operation>
@@ -54,9 +54,6 @@
           <p2:Label>start -&gt;</p2:Label>
         </Combinator>
       </Expression>
-      <Expression xsi:type="SubscribeSubject">
-        <Name>Behavior</Name>
-      </Expression>
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="rx:Timer">
           <rx:DueTime>PT1.6S</rx:DueTime>
@@ -64,6 +61,9 @@
       </Expression>
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="p2:MakeEmpty" />
+      </Expression>
+      <Expression xsi:type="SubscribeSubject">
+        <Name>Behavior</Name>
       </Expression>
       <Expression xsi:type="p1:Request">
         <p1:Operation>Stop</p1:Operation>
@@ -73,9 +73,6 @@
           <p2:Label>stop -&gt;</p2:Label>
         </Combinator>
       </Expression>
-      <Expression xsi:type="SubscribeSubject">
-        <Name>Behavior</Name>
-      </Expression>
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="rx:Timer">
           <rx:DueTime>PT2S</rx:DueTime>
@@ -83,6 +80,9 @@
       </Expression>
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="p2:MakeEmpty" />
+      </Expression>
+      <Expression xsi:type="SubscribeSubject">
+        <Name>Behavior</Name>
       </Expression>
       <Expression xsi:type="p1:Request">
         <p1:Operation>Stop</p1:Operation>
@@ -99,16 +99,16 @@
       <Edge From="3" To="4" Label="Source1" />
       <Edge From="5" To="6" Label="Source1" />
       <Edge From="6" To="7" Label="Source1" />
-      <Edge From="8" To="11" Label="Source1" />
-      <Edge From="9" To="10" Label="Source1" />
+      <Edge From="8" To="9" Label="Source1" />
+      <Edge From="9" To="11" Label="Source1" />
       <Edge From="10" To="11" Label="Source2" />
       <Edge From="11" To="12" Label="Source1" />
-      <Edge From="13" To="16" Label="Source1" />
-      <Edge From="14" To="15" Label="Source1" />
+      <Edge From="13" To="14" Label="Source1" />
+      <Edge From="14" To="16" Label="Source1" />
       <Edge From="15" To="16" Label="Source2" />
       <Edge From="16" To="17" Label="Source1" />
-      <Edge From="18" To="21" Label="Source1" />
-      <Edge From="19" To="20" Label="Source1" />
+      <Edge From="18" To="19" Label="Source1" />
+      <Edge From="19" To="21" Label="Source1" />
       <Edge From="20" To="21" Label="Source2" />
       <Edge From="21" To="22" Label="Source1" />
     </Edges>

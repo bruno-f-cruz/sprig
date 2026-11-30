@@ -104,17 +104,21 @@ namespace ComRx
             return type.Name;
         }
 
-        /// <summary>Splits two inputs into the endpoint and the values, whichever order they were connected in.</summary>
-        internal static bool SplitEndpoint(Expression[] inputs, Func<Type, bool> isEndpoint, out Expression endpoint, out Expression values)
+        /// <summary>
+        /// Splits two inputs into the values (first) and the endpoint (last). The endpoint is always the last input.
+        /// </summary>
+        internal static void SplitEndpoint(string op, Expression[] inputs, Func<Type, bool> isEndpoint, string endpointName, string valuesName,
+                                           out Expression values, out Expression endpoint)
         {
-            endpoint = values = null;
-            if (inputs.Length != 2) return false;
+            var usage = $"{op} takes {valuesName} as its first input and {endpointName} as its last.";
+            if (inputs.Length != 2) throw new InvalidOperationException(usage);
             var first = isEndpoint(ElementType(inputs[0]));
-            var second = isEndpoint(ElementType(inputs[1]));
-            if (first == second) return false;
-            endpoint = first ? inputs[0] : inputs[1];
-            values = first ? inputs[1] : inputs[0];
-            return true;
+            var last = isEndpoint(ElementType(inputs[1]));
+            if (first && !last)
+                throw new InvalidOperationException($"{usage} The inputs are reversed: connect {endpointName} last.");
+            if (!last || first) throw new InvalidOperationException(usage);
+            values = inputs[0];
+            endpoint = inputs[1];
         }
     }
 
@@ -178,7 +182,7 @@ namespace ComRx
     }
 
     /// <summary>
-    /// Answers requests from <c>Parse</c>. Two inputs, either order: the requests, and the server they came from.
+    /// Answers requests from <c>Parse</c>. Two inputs: the requests, then (last) the server they came from.
     /// The workflow inside runs once per request, with the request as its first input (the server is the second),
     /// and its first output is the reply. Requests are handled concurrently: a new one starts while earlier ones
     /// are still running. The operation comes from the request type; the inside must output its reply type.
@@ -200,10 +204,9 @@ namespace ComRx
 
         public override Expression Build(IEnumerable<Expression> arguments)
         {
-            var inputs = arguments.ToArray();
-            if (!Generic.SplitEndpoint(inputs, t => typeof(RpcServer).IsAssignableFrom(t), out var server, out var source))
-                throw new InvalidOperationException(
-                    "Reply takes two inputs: the requests (from Parse with Type set to an operation) and the server they came from.");
+            Generic.SplitEndpoint("Reply", arguments.ToArray(), t => typeof(RpcServer).IsAssignableFrom(t),
+                                  "the server the requests came from", "the requests (from Parse with Type set to an operation)",
+                                  out var source, out var server);
             var input = Generic.ElementType(source);
             var types = Generic.CallTypes(input);
             var operation = RpcOperationAttribute.Of(input);
@@ -213,7 +216,7 @@ namespace ComRx
             var reply = types[1];
             var parameter = Expression.Parameter(input);
             var workflowInput = Expression.Call(ReturnMethod.MakeGenericMethod(input), parameter);
-            // BuildWorkflow puts workflowInput in the inside's first input and passes the rest through: requests first.
+            // BuildWorkflow puts workflowInput in the inside's first input and passes the server through as the second.
             return BuildWorkflow(new[] { source, server }, workflowInput, body =>
             {
                 var output = Generic.ElementType(body);
@@ -227,7 +230,7 @@ namespace ComRx
     }
 
     /// <summary>
-    /// Sends requests through a client and emits the replies. Two inputs: the client, and the requests.
+    /// Sends requests through a client and emits the replies. Two inputs: the requests, then (last) the client.
     /// Requests run concurrently; replies come out as they arrive. Error replies are raised as <see cref="RpcException"/>.
     /// </summary>
     [WorkflowElementCategory(ElementCategory.Combinator)]
@@ -240,10 +243,9 @@ namespace ComRx
 
         public override Expression Build(IEnumerable<Expression> arguments)
         {
-            var inputs = arguments.ToArray();
-            if (!Generic.SplitEndpoint(inputs, t => Protocol.Client.IsAssignableFrom(t), out var client, out var requests))
-                throw new InvalidOperationException(
-                    $"Request takes two inputs: a {Protocol.Name} client (from Create{Protocol.Client.Name}) and the requests to send.");
+            Generic.SplitEndpoint("Request", arguments.ToArray(), t => Protocol.Client.IsAssignableFrom(t),
+                                  $"a {Protocol.Name} client (from Create{Protocol.Client.Name})", "the requests to send",
+                                  out var requests, out var client);
             var input = Generic.ElementType(requests);
             var matches = Protocol.Operations.Where(o => o.Request == input).ToArray();
             var selected = Selected == null ? null : Protocol.Operation(Selected);
@@ -265,7 +267,7 @@ namespace ComRx
     }
 
     /// <summary>
-    /// Publishes values on a channel. Two inputs: the server or client, and the values. The values must be the
+    /// Publishes values on a channel. Two inputs: the values, then (last) the server or client. The values must be the
     /// channel's payload type, and the channel must go in the endpoint's direction.
     /// </summary>
     [WorkflowElementCategory(ElementCategory.Sink)]
@@ -278,11 +280,10 @@ namespace ComRx
 
         public override Expression Build(IEnumerable<Expression> arguments)
         {
-            var inputs = arguments.ToArray();
-            if (!Generic.SplitEndpoint(inputs, t => Protocol.Server.IsAssignableFrom(t) || Protocol.Client.IsAssignableFrom(t), out var endpoint, out var values))
-                throw new InvalidOperationException(
-                    $"Publish takes two inputs: a {Protocol.Name} server or client, and the values to send.");
-            var ch = Protocol.Channel(Selected) ?? throw new InvalidOperationException($"{Protocol.Name} has no channel '{Selected}'.");
+            Generic.SplitEndpoint("Publish", arguments.ToArray(), t => Protocol.Server.IsAssignableFrom(t) || Protocol.Client.IsAssignableFrom(t),
+                                  $"a {Protocol.Name} server or client", "the values to send",
+                                  out var values, out var endpoint);
+            var ch =Protocol.Channel(Selected) ?? throw new InvalidOperationException($"{Protocol.Name} has no channel '{Selected}'.");
             var isServer = Protocol.Server.IsAssignableFrom(Generic.ElementType(endpoint));
             if (isServer != ch.ServerToClient)
                 throw new InvalidOperationException(isServer

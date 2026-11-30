@@ -172,7 +172,7 @@ namespace Examples.Fip
         protected override string Selected { get { return Type; } }
     }
 
-    [Description("Sends fip requests through a client (two inputs: client, requests) and emits the replies.")]
+    [Description("Sends fip requests through a client (inputs: requests, then the client) and emits the replies.")]
     public class Request : RequestBuilder
     {
         [Description("Needed only when several operations take the input type.")]
@@ -182,7 +182,7 @@ namespace Examples.Fip
         protected override string Selected { get { return Operation == FipProtocolOperation.Unspecified ? null : Operation.ToString(); } }
     }
 
-    [Description("Publishes on a fip channel (two inputs: server or client, values).")]
+    [Description("Publishes on a fip channel (inputs: values, then the server or client).")]
     public class Publish : PublishBuilder
     {
         [Description("The channel to publish on.")]

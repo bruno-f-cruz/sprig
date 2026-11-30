@@ -222,7 +222,7 @@ def generate_operators(protocol: type[Protocol], namespace: str) -> str:
     builder(
         "Request",
         "RequestBuilder",
-        f"Sends {name} requests through a client (two inputs: client, requests) and emits the replies.",
+        f"Sends {name} requests through a client (inputs: requests, then the client) and emits the replies.",
         "Operation",
         f"{cls}Operation",
         "Needed only when several operations take the input type.",
@@ -231,7 +231,7 @@ def generate_operators(protocol: type[Protocol], namespace: str) -> str:
     builder(
         "Publish",
         "PublishBuilder",
-        f"Publishes on a {name} channel (two inputs: server or client, values).",
+        f"Publishes on a {name} channel (inputs: values, then the server or client).",
         "Channel",
         f"{cls}Channel",
         "The channel to publish on.",
