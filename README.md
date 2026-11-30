@@ -1,196 +1,136 @@
 # comrx
 
-Request/reply operations and pub/sub channels defined as pydantic classes, for Python and Bonsai (C#).
+Request/reply operations and pub/sub channels written once, as a YAML spec, with generated servers and clients for Python and Bonsai (C#).
 
-One protocol class produces:
-
-- `protocol.yml`: the manifest (operations, channels with direction, shared JSON Schema `$defs`)
-- C# payload types, from bonsai.sgen
-- Bonsai operators: `Create<P>Server`, `Create<P>Client`, `Parse`, `Reply`, `Request`, `Publish`
-- a Python client, built at runtime from the server's `describe` reply
-
-Transports: ZeroMQ (Python and C#) and HTTP with server-sent events (Python).
-
-## Define a protocol
-
-```python
-from pydantic import BaseModel, Field
-from comrx import Bytes, Channel, Direction, Empty, Rpc, channel, rpc
-from comrx.base import BaseProtocol  # heartbeat and lifecycle channels, managed for you
-
-
-class StartRequest(BaseModel):
-    frame_rate_hz: float = Field(default=20.0, gt=0, le=100)
-
-
-class StartReply(BaseModel):
-    session_id: str
-
-
-class AlreadyRunning(BaseModel):
-    session_id: str
-
-
-class FipProtocol(BaseProtocol, name="fip", version="0.2.0"):
-    start: Rpc[StartRequest, StartReply] = rpc(errors=[AlreadyRunning])
-    stop: Rpc[Empty, StopReply]
-    frames: Channel[FrameStats]
-    led_power: Channel[LedPower] = channel(direction=Direction.CLIENT_TO_SERVER)
+```text
+protocol.yml ──► comrx generate ──► Python module (pydantic models + protocol class)
+             │                  └─► Bonsai operators + C# payload types (bonsai.sgen)
+             └─► comrx.load ─────► the same Python module, built at run time (from a file, a server, or a recording)
 ```
 
-`FipProtocol.start` is the operation itself, typed `Rpc[StartRequest, StartReply]`. Binary fields use `comrx.Bytes` (base64 on the wire, `byte[]` in C#).
+Transports: ZeroMQ (Python and Bonsai) and HTTP with server-sent events (Python). Both runtimes handle lifecycle, heartbeats, timeouts, schema checks, timestamps and recording for you.
 
-## Messages
+| Package | Install |
+|---|---|
+| `comrx` (Python) | `pip install comrx` (`comrx[http]` for HTTP) |
+| `ComRx` (C# runtime) and `Bonsai.ComRx` (operators) | NuGet, or the Bonsai package manager |
 
-Every message has the same header:
+## Write a spec
 
-```json
-{"kind": "request", "name": "start", "id": "a41f", "source": "clabe-1",
- "timestamp": "2026-11-29T10:02:12.031Z", "payload": {"frame_rate_hz": 30}}
+```yaml
+# protocol.yml
+comrx: 1
+protocol: fip
+version: 0.3.0
+endpoints:
+  zmq: {rpc: 6555, events: 6556}       # default ports for servers and clients
+
+operations:
+  start: {request: StartRequest, reply: StartReply, errors: [AlreadyRunning]}
+  stop: {request: Empty, reply: StopReply, errors: [NotRunning]}
+
+channels:
+  frames: {payload: FrameStats}
+  led_power: {payload: LedPower, direction: client_to_server}
+
+types:                                  # JSON Schema; `type: object` is implied
+  StartRequest:
+    properties:
+      frame_rate_hz: {type: number, default: 20.0, exclusiveMinimum: 0, maximum: 100}
+  StartReply:
+    properties: {session_id: {type: string}}
+    required: [session_id]
+  # ...
 ```
 
-| Field | On | Meaning |
-|---|---|---|
-| `kind` | all | `request`, `reply`, `error`, `event`, `notification` |
-| `name` | all | operation or channel; the payload type follows from it |
-| `timestamp` | all | sender's UTC clock |
-| `source` | all | server or client name |
-| `id` | request, reply, error | correlation id |
-| `seq` | event, notification | per-channel counter |
-| `payload` | all | the model; for `error`: `{code, message, data}` |
+`heartbeat` and `lifecycle` channels are added to every protocol. Binary fields are `{type: string, format: byte}`. The loader checks names, references, defaults and ports, and reports `file:line: key: problem`. Full example: [examples/fip/protocol.yml](examples/fip/protocol.yml).
 
-Error codes: `method_not_found`, `invalid_params`, `internal_error`, `timeout`, `no_reply`, `expired`, `server_stopped`, or a declared error's type name.
+## Generate
 
-Python: `Message[P]` with `Request[P]`, `Reply[P]`, `ErrorReply`, `Event[P]`, `Notification[P]`. C#: `IMessage`, `Message<T>`, `Event<T>`, one `<Operation>Call` per operation.
+```toml
+# comrx.toml
+[[protocol]]
+spec = "examples/fip/protocol.yml"
+python = "examples/fip/fip.py"
+bonsai = "examples/bonsai/Extensions"
+namespace = "Examples.Fip"
+```
+
+```sh
+comrx generate            # write every target (bonsai targets need the .NET SDK and `dotnet tool restore`)
+comrx generate --check    # CI: fail if generated files are stale
+comrx check protocol.yml  # validate a spec
+```
+
+Without a build step: `fip = comrx.load("protocol.yml")` gives the same module in memory.
 
 ## Python
 
 ```python
-from comrx import Empty, connect
+from comrx import Server, RpcFault, connect
+from comrx.transports import ZmqServerTransport
+from examples.fip.fip import AlreadyRunning, FipProtocol, StartReply, StartRequest
 
-async with await connect("zmq://rig:6555", FipProtocol, name="clabe-1") as fip:   # or http://rig:8080
-    reply = await fip.invoke(FipProtocol.start, StartRequest(frame_rate_hz=30))  # Reply[StartReply]
-    async for event in fip.listen(FipProtocol.frames):                           # Event[FrameStats]
-        print(event.seq, event.timestamp, event.payload.fps)
-    await fip.send(FipProtocol.led_power, LedPower(led="green", power_percent=40))
-```
-
-Without the protocol class, `connect(url)` builds a dynamic client from `describe`: `fip.call.start(frame_rate_hz=30)`, `fip.subscribe.frames()`, `fip.publish.led_power(...)`, returning payloads as `Record`s. Declared errors raise `RemoteError`; with the protocol class, `e.error` is the error model. Values are checked against the schema before sending.
-
-Serving:
-
-```python
 server = Server(FipProtocol)
 
 @server.handle(FipProtocol.start)
-async def start(request: Request[StartRequest]) -> StartReply:
+async def start(request) -> StartReply:
     if running:
         raise RpcFault(AlreadyRunning(session_id=current))
-    ...
+    return StartReply(session_id="s1")
 
-await server.start(ZmqServerTransport("tcp://*:6555", "tcp://*:6556"), HttpServerTransport(port=8080))
-await server.publish(FipProtocol.frames, FrameStats(fps=30, frames_acquired=1))
+await server.start(ZmqServerTransport())                # ports from the spec
+
+async with await connect("zmq://rig", FipProtocol) as fip:
+    reply = await fip.invoke(FipProtocol.start, StartRequest(frame_rate_hz=30))
+    if reply.error:                                      # errors are values, like HTTP
+        print(reply.error.code)
+    session = reply.raise_from_error().session_id        # or raise RemoteError
+    async for event in fip.listen(FipProtocol.frames):
+        print(event.seq, event.timestamp, event.received_at, event.payload.fps)
 ```
 
-Handlers, payloads and replies are checked by mypy/pyright against the protocol.
+Handlers, payloads and replies are typed for mypy/pyright. A client without the generated code uses `client.module`, built from the server's manifest.
 
 ## Bonsai
 
 ```text
 CreateFipProtocolServer -> ResourceSubject (Fip)
-SubscribeSubject (Fip) -> Parse (Type = Start) -> Reply { ... -> StartReply }
-SubscribeSubject (Fip) ---------------------------^
-SubscribeSubject (Fip) -> Parse (Type = LedPower) -> SetLed -> Publish (Channel = Heartbeat)
-SubscribeSubject (Fip) ---------------------------------------^
+SubscribeSubject (Fip) -> Parse (Type = Start) -> Reply { ... -> StartReply }      <- Fip (last input)
+SubscribeSubject (Fip) -> Parse (Type = LedPower) -> SetLed -> Publish (Heartbeat) <- Fip
+CreateBehaviorProtocolClient -> ResourceSubject (Behavior)
+Timer -> MakeEmpty -> Request (Start) -> RaiseFromError -> ...                    <- Behavior
+SubscribeSubject (Fip) -> Record (Path = D:\sessions)
 ```
 
-| Operator | Does |
-|---|---|
-| `Create<P>Server` | Serves the protocol. Emits the server (`<P>Server`) once and completes; keep it in a `ResourceSubject`, which disposes it when the workflow stops. Request timeout (10 s default). |
-| `Create<P>Client` | Connects to a server. Emits the client (`<P>Client`) once, same pattern. |
-| `Parse` (`Type`) | Takes a server or client and subscribes. `Type` empty: every message, as `IMessage`. An operation (server only): claims it and emits its requests as `StartCall`. A channel: emits `Event<LedPower>`. |
-| `Reply` | Nested, no properties. Two inputs: requests from `Parse`, then the server they came from. The operation comes from the request type. Runs the inside once per request; the first value it outputs is the reply. A request from a different server is an error. |
-| `Raise` | Inside a `Reply`: sends the input value back as a declared error. |
-| `Request` (`Operation`) | Two inputs: the requests, then the client. Emits `Message<TReply>`. `Operation` is needed only when several operations take the input type. Error replies raise `RpcException`. |
-| `Publish` (`Channel`) | Two inputs: the values, then the server or client. Sends each value on the channel. |
+`Parse` subscribes to a server or client; `Reply` (nested) answers parsed requests concurrently; `Request` emits replies with `Error`, and `RaiseFromError` turns an error into an exception; `Publish` sends on a channel; `Record` writes a recording. Wrong types and wiring fail at build time. See [Bonsai operators](docs/knowledge/codegen/bonsai-operators.md).
 
-Guarantees:
+## Built in, on both sides
 
-- Wrong types do not build: the inside of a `Reply` must output the operation's reply type; `Publish` values must be the channel's payload; `Parse` and `Publish` refuse a channel in the wrong direction.
-- One `Parse` per operation per server. A second one fails when the workflow starts.
-- The server or client is always the last input. `Parse`, `Reply`, `Request` and `Publish` bind to the first server or client they receive; a different one later is an error. A disposed server or client throws `ObjectDisposedException`.
-- Every request gets exactly one response: the reply, an error (exceptions become `internal_error`, `Raise` sends the declared error), `no_reply`, `timeout`, `method_not_found` when nothing parses it, `expired` when it is older than the timeout, or `server_stopped` when the workflow stops first.
-- The server announces `lifecycle` started/stopping and re-sends the heartbeat every `HeartbeatPeriod`; clients report `lost` after 3 missed heartbeats. See [base protocol](docs/knowledge/concepts/base-protocol.md).
-- Requests run concurrently: `Reply` starts the inside for each request as it arrives, off the socket thread, and replies as each finishes. `Request` sends without waiting for earlier replies. Errors go to the caller and do not stop the `Reply`.
+- `lifecycle` started/stopping from servers, `lost` from clients after 3 missed heartbeats; heartbeat status re-sent every period.
+- Every request gets exactly one response; `expired` for requests older than the timeout, `server_stopped` when a server stops first; clients never queue for an absent server.
+- Servers check requests against the spec's schemas; clients check the server's protocol and major version.
+- `received_at` on every message, a clock-offset estimate, an internal table of live clients.
+- Recordings: `protocol.yml`, `session.json`, `rpc.jsonl`, one JSONL file per channel; `comrx.open_recording(path)` reads them typed from their own spec, from Python or Bonsai.
 
-### Bonsai example
-
-`.bonsai/` is a self-contained Bonsai 2.9.1 environment; `examples/bonsai/` holds the workflows and their `Extensions` folder.
-
-| File | Contents |
-|---|---|
-| `examples/bonsai/fip_server.bonsai` | serves FIP on `tcp://*:6555` / `6556` with a simulated camera |
-| `examples/bonsai/behavior_client.bonsai` | drives the behavior server on `tcp://localhost:7555` / `7556` |
-| `examples/bonsai/Extensions/*.Generated.cs` | generated types and operators (written by `scripts/build.py`) |
-| `examples/bonsai/Extensions/Rig.cs` | the example's own operators |
-| `examples/bonsai/Extensions.csproj` | package references Bonsai compiles `Extensions` against |
-
-Bonsai compiles `Extensions` as C# 5; generated code is C# 5, and `Extensions.csproj` builds with `LangVersion 5` to catch anything newer. The ComRx runtime comes from a local NuGet feed (`dotnet/artifacts`), packed by `.bonsai/setup.ps1`.
-
-```powershell
-.bonsai/setup.cmd          # pack ComRx, download Bonsai, install packages
-scripts/demo.ps1           # opens fip_server.bonsai started, plus a keyboard-driven Python client
-```
-
-The client menu: `1` start (asks for a frame rate), `2` stop, `3` led_power (asks for LED and power), `4` describe, `5` measure (asks for LED and duration), `q` quit. Requests run in the background, so several measures overlap. State, frames, heartbeat and lifecycle changes streamed by the workflow print as they arrive (stop or kill Bonsai to see `stopping` or `lost`). Closing the client stops Bonsai. `-Headless` runs Bonsai without the editor.
-
-```sh
-.bonsai/Bonsai.exe examples/bonsai/fip_server.bonsai   # press Start, then a scripted client:
-uv run python scripts/fip_client.py
-
-uv run python scripts/behavior_server.py            # then open and start behavior_client.bonsai
-```
-
-After changing a protocol or the runtime, run `scripts/regenerate.ps1`.
-
-`dotnet/BonsaiHost` builds the same workflows from code and runs them with Bonsai's compiler, without the editor; `BonsaiHost export examples/bonsai` rewrites the `.bonsai` files from it.
-
-## Layout
+## Repository
 
 | Path | Contents |
 |---|---|
-| `src/comrx/` | protocol declaration, messages, manifest, server, client, transports |
-| `src/comrx/codegen/` | Bonsai operator generator and bonsai.sgen runner |
-| `examples/` | `FipProtocol`, `BehaviorProtocol` |
-| `examples/bonsai/` | Bonsai workflows and `Extensions` |
-| `.bonsai/` | Bonsai environment |
-| `dotnet/ComRx/` | C# runtime and operator bases (net472, net8.0), packed as `ComRx` |
-| `dotnet/BonsaiHost/` | runs and exports the example workflows; error checks |
-| `generated/` | manifests, schemas, demo transcripts |
-| `scripts/` | build, demos, demo client and server |
+| `src/comrx/` | spec loader, generator and CLI, runtime, transports, recording |
+| `dotnet/src/` | `ComRx` and `Bonsai.ComRx` (net472, net8.0) |
+| `dotnet/tests/` | MSTest suite; `ComRx.Interop`, the host the Python interop tests drive |
+| `examples/` | FIP and behavior specs, generated modules, `examples/bonsai/` workflows and `Extensions` |
+| `tests/` | pytest: spec, golden files, runtime, recording, Python <-> Bonsai |
+| `scripts/` | demos, `regenerate.ps1`, `demo.ps1` |
+| `.bonsai/` | Bonsai 2.9.1 environment for the examples |
 | `docs/knowledge/` | architecture notes |
 
-## Build and run
-
-Requires uv and the .NET 8 SDK.
-
-`scripts/regenerate.ps1` regenerates everything. It runs, in order:
-
-- `uv sync`
-- `build.py` (manifests, schemas, sgen types, operators)
-- the .NET build
-- a ComRx repack, after clearing every cached copy
-- a C# 5 compile of `Extensions`
-- `BonsaiHost export`
-- a Bonsai package reinstall, if Bonsai is installed
-
 ```sh
-uv sync
-uv run python scripts/build.py              # manifest, schema, sgen types, operators
-dotnet build dotnet/ComRx.slnx
-uv run python scripts/demo_bonsai.py        # Python <-> Bonsai, both directions
-uv run python scripts/demo_python.py        # Python server, dynamic and typed clients, ZeroMQ and HTTP
-uv run python scripts/demo_bridge.py        # FIP (Bonsai) + behavior (Python) session
-uv run python scripts/demo_checks.py        # protocol definition errors
-dotnet/BonsaiHost/bin/Debug/net8.0/BonsaiHost checks   # Bonsai workflow errors
+uv sync --all-extras && dotnet tool restore
+uv run comrx generate && dotnet build dotnet/ComRx.slnx
+uv run pytest && uv run pytest -m interop && dotnet test dotnet/ComRx.slnx
+.bonsai/setup.cmd && scripts/demo.ps1        # the example in the Bonsai editor with a keyboard-driven Python client
 ```
+
+See [build and run](docs/knowledge/workflows/build-and-run.md), [testing](docs/knowledge/workflows/testing.md), [packaging](docs/knowledge/workflows/packaging.md). License: MIT.

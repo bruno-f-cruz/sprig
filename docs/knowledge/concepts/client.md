@@ -1,35 +1,25 @@
 ---
 type: Component
 title: Python client
-description: connect() builds a client from the server's describe reply. Typed API (invoke, listen, send) returns messages; dynamic API (call, subscribe, publish) returns payloads.
+description: connect() checks the server's describe reply against the protocol; invoke/listen/send return messages; replies are values; client.module builds classes from the manifest; lifecycle, clock offset, keepalive.
 resource: src/comrx/client.py
 tags: [client, python, typing]
 timestamp: 2026-11-30T00:00:00Z
 ---
 
-`connect("zmq://host:port" | "http://host:port", protocol=None, timeout=10.0, name=None)` fetches `describe`. `name` is the `source` of its messages.
+`connect("zmq://host[:port]" | "http://host[:port]", protocol=None, timeout=10.0, name=None)` fetches `describe` and refuses another protocol or major version. Without a port, the protocol's spec gives it.
 
-Typed, with the protocol class's members:
+- `invoke(FipProtocol.start, StartRequest(...))` -> `Reply[StartReply]`; error replies and timeouts come back with `reply.error` set; `reply.raise_from_error()` raises `RemoteError` (`.error` = typed declared error) or returns the payload. Only misuse raises (`ParamsError` before sending, unknown operation, closed client).
+- `listen(FipProtocol.frames)` -> `Subscription[Event[FrameStats]]`, subscribed at the call; drops duplicate seqs, counts gaps; `.first(predicate, timeout)`.
+- `send(FipProtocol.led_power, LedPower(...))`.
+- `client.module`: the protocol module built from the manifest (`comrx.load`), for servers whose code you do not have.
+- `client.alive`, `client.lifecycle`, `listen(P.lifecycle)` (adds `lost`), `client.clock_offset` (local minus server clock, seconds, an upper bound).
 
-- `invoke(FipProtocol.start, StartRequest(...))` -> `Reply[StartReply]`
-- `listen(FipProtocol.frames)` -> `Subscription[Event[FrameStats]]`
-- `send(FipProtocol.led_power, LedPower(...))`
-
-Dynamic, without the protocol package:
-
-- `client.call.<op>(**kwargs)`, `client.subscribe.<channel>()`, `client.publish.<channel>(**kwargs)`
-- results are `Record`s, or models when `connect(url, protocol=...)` was given
-
-Behavior:
-
-- Values are checked against the manifest's JSON Schema before sending (`ParamsError`).
-- Error replies raise `RemoteError(code, message, data)`; `.error` is the declared error's model when the client knows it.
-- A typed call with an operation or channel the server does not have raises `TypeError`.
-- Subscriptions drop duplicate seqs and count gaps; `.first(predicate, timeout)` waits for a match.
+Never queues for an absent server (ZeroMQ `IMMEDIATE`); a request not sent within the timeout is never sent. Sends `_alive` every server heartbeat period.
 
 # Examples
 ```python
-async with await connect("zmq://rig:6555", FipProtocol, name="clabe-1") as fip:
+async with await connect("zmq://rig", FipProtocol, name="clabe-1") as fip:   # port from the spec
     reply = await fip.invoke(FipProtocol.start, StartRequest(frame_rate_hz=30))
-    state = await fip.listen(FipProtocol.state).first(lambda s: s.payload.running)
+    session = reply.raise_from_error().session_id
 ```

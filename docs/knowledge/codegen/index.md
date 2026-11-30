@@ -1,7 +1,8 @@
-# Bonsai codegen and C# runtime
+# Code generation and the C# side
 
-How a protocol becomes Bonsai operators.
+How a spec becomes Python and Bonsai code, and the C# runtime it runs on.
 
 ## Contents
-- [bonsai-operators.md](bonsai-operators.md) — generated operators, their properties and guarantees.
-- [csharp-runtime.md](csharp-runtime.md) — `dotnet/ComRx` and the `BonsaiHost`.
+- [generation.md](generation.md) — the static and runtime pipelines, templates, CLI.
+- [bonsai-operators.md](bonsai-operators.md) — Bonsai operators, their properties and guarantees.
+- [csharp-runtime.md](csharp-runtime.md) — the `ComRx` and `Bonsai.ComRx` packages and the interop host.

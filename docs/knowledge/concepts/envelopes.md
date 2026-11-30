@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Messages
-description: The one message header every message shares (kind, name, timestamp, source, id/seq, payload), its Python and C# types, and the error codes.
+description: The one message header every message shares (kind, name, timestamp, source, id/seq, payload), receive timestamps, replies as values, Python and C# types, and the error codes.
 resource: src/comrx/envelope.py
 tags: [wire, envelope, errors, message]
 timestamp: 2026-11-30T00:00:00Z
@@ -19,18 +19,22 @@ timestamp: 2026-11-30T00:00:00Z
 | `seq` | event, notification | per-channel counter |
 | `payload` | all | the model; for `error`: `{code, message, data}` |
 
-The payload type follows from `(kind, name)` through the [manifest](manifest.md); messages carry no type field. `name: "describe"` returns the manifest.
+The payload type follows from `(kind, name)` through the [spec](spec.md). `name: "describe"` returns the manifest. `_alive` is an internal notification (client liveness).
+
+Not on the wire: `received_at` (the receiver's clock, stamped by the transport on arrival) on every message; on client replies also `request`, `error`, `declared`.
 
 ## Types
 
 | Python | C# |
 |---|---|
-| `Message[P]` (root) | `IMessage` |
+| `Message[P]` (root, `received_at`) | `IMessage` (`ReceivedAt`) |
 | `Request[P]` | `<Operation>Call : RpcCall<TReq, TRep>` (server side) |
-| `Reply[P]` | `Message<TRep>` (client side) |
-| `ErrorReply` (payload `ErrorInfo`) | `RpcException` (client side) |
+| `Reply[P]` (`request`, `error`, `ok`, `raise_from_error()`) | `Reply<T>` (`Request`, `Error`, `Ok`, `RaiseFromError()`) (client side) |
+| `ErrorInfo` (`code`, `message`, `data`, `as_(Model)`) | `ErrorInfo` (`Code`, `Message`, `Data`, `As<T>()`) |
 | `Event[P]`, `Notification[P]` | `Event<T>` |
-| `parse_message(raw)` | `RawMessage` (before `Parse`) |
+| `parse_message(raw)` | `RawMessage` |
+
+Errors are values on clients: an error reply or a client-side timeout is a reply with `error` set and no payload. `raise_from_error()` / `RaiseFromError` raise `RemoteError` / `RpcException` or return the payload.
 
 ## Error codes
 

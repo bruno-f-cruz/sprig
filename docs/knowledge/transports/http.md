@@ -1,7 +1,7 @@
 ---
 type: Component
 title: HTTP transport
-description: FastAPI endpoints for describe, requests and channels, with SSE for events. Bodies carry the payload; the header comes from x-comrx-* headers. Python servers only.
+description: FastAPI endpoints for describe, requests and channels, with SSE for events; payload bodies with x-comrx-* headers; server_stopped on stop. Python only, behind the http extra.
 resource: src/comrx/transports/http.py
 tags: [http, sse, transport]
 timestamp: 2026-11-30T00:00:00Z
@@ -10,10 +10,8 @@ timestamp: 2026-11-30T00:00:00Z
 | Endpoint | Body | Response |
 |---|---|---|
 | `GET /describe` | | manifest |
-| `POST /rpc/{operation}` | payload | reply or error message (status 404/422/500/504/409 for errors) |
+| `POST /rpc/{operation}` | payload | reply or error message (404 method_not_found, 422 invalid_params, 500 internal/no_reply, 504 timeout, 408 expired, 503 server_stopped, 409 declared) |
 | `GET /events/{channel}` | | SSE; `id:` is `seq`, `data:` the event message |
 | `POST /events/{channel}` | payload | 202 |
 
-Headers `x-comrx-id`, `x-comrx-source`, `x-comrx-seq` fill in the message header; the server stamps the timestamp on receipt.
-
-Bonsai servers do not speak HTTP. For Bonsai rigs the plan is a Python gateway.
+Headers `x-comrx-id`, `x-comrx-source`, `x-comrx-seq` fill in the message header; the server stamps the timestamp on receipt. Port defaults to the spec's `endpoints.http.port`. Stopping answers running requests with `server_stopped` and ends event streams. Install with `pip install comrx[http]`. Bonsai does not speak HTTP.

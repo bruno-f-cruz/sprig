@@ -1,32 +1,35 @@
 ---
 type: Component
-title: C# runtime and Bonsai host
-description: dotnet/ComRx (net472 + net8.0, packed as the ComRx NuGet package) - message types, RpcServer with claims and a pending table, RpcClient, endpoint registry, operator bases - and the BonsaiHost that runs and exports the example workflows.
-resource: dotnet/ComRx/
+title: C# runtime
+description: The ComRx package (messages, RpcServer, RpcClient, SchemaValidator, Recorder; no Bonsai dependency) and Bonsai.ComRx (operators), their behaviors, and the Bonsai specifics behind them.
+resource: dotnet/src/
 tags: [csharp, netmq, bonsai, nuget]
 timestamp: 2026-11-30T00:00:00Z
 ---
 
-`dotnet/ComRx` targets net472 and net8.0 (Bonsai.Core 2.9.1, NetMQ 4.0.1.12, Newtonsoft.Json) and packs to `dotnet/artifacts/ComRx.<version>.nupkg`.
+`dotnet/src/ComRx` and `dotnet/src/Bonsai.ComRx` target net472 and net8.0. ComRx uses NetMQ 4.0.1.12, Newtonsoft.Json and the Rx Bonsai.Core 2.9 uses (Rx-Linq 2.2.5 on net472, System.Reactive 6.0.1 on net8.0).
 
 | File | Contents |
 |---|---|
-| `Messages.cs` | `IMessage`, `IEndpoint`, `RawMessage`, `Message<T>`, `Event<T>`, `RpcCall<TReq, TRep>`, `RpcOperationAttribute` (name and declared errors), `RpcFault`, `RpcException`, `Heartbeat`, `Lifecycle` |
-| `RpcServer.cs` | Abstract; generated `<P>Server` derives from it. ROUTER + XPUB. `Claim(op)` (one per operation), pending table with per-request timeout (zero waits forever), first response wins, retained events, `describe` with `handled`. Idempotent `Dispose`; use afterwards throws `ObjectDisposedException`. Poller on a background thread. |
-| `RpcClient.cs` | Abstract; generated `<P>Client` derives from it. DEALER + SUB. Concurrent `Request(op, payload)` with timeout, `Publish(channel, payload)`, `Events(channel)` replaying the latest retained value. Throws `ObjectDisposedException` after `Dispose`. Poller on a background thread. |
-| `Operators.cs` | `ProtocolInfo`, `MessageNameConverter`, `ParseBuilder`, `Reply` (a `WorkflowExpressionBuilder`), `RequestBuilder` and `PublishBuilder` (two inputs), `Raise` |
+| `ComRx/Messages.cs` | `IMessage` (`ReceivedAt`), `RawMessage`, `Message<T>`, `Event<T>`, `RpcCall<TReq, TRep>`, `Reply<T>`, `ErrorInfo`, `Exchange`, `RpcFault`, `RpcException`, `Empty`, `Heartbeat`, `Lifecycle`, `ClientInfo`, `ManagedChannels` |
+| `ComRx/Protocol.cs` | `ProtocolInfo` (manifest JSON, spec YAML, endpoint types, operation/channel table) |
+| `ComRx/RpcServer.cs` | ROUTER + XPUB; `Claim`, pending table, schema checks, expiry, lifecycle, heartbeat status, `Clients`, farewell on dispose (`server_stopped`, stopping, flush) |
+| `ComRx/RpcClient.cs` | DEALER + SUB; `Send` (exactly one `Exchange`, errors as values), `Request`, `Publish`, `Events`; backlog that never sends a request whose caller gave up; describe check (`Fault`); `lost`; `Dropped(channel)`; `ClockOffset`; `_alive` keepalive |
+| `ComRx/SchemaValidator.cs` | validation for the spec's JSON Schema subset |
+| `ComRx/Recorder.cs` | the recording layout |
+| `Bonsai.ComRx/Operators.cs` | `ParseBuilder`, `Reply`, `RequestBuilder`, `PublishBuilder`, `Raise`, `RaiseFromError`, `Record`, `MessageNameConverter` |
 
-JSON is read with date parsing off, so timestamps and date-like strings stay text. `byte[]` is base64.
+JSON is read with date parsing off; `byte[]` is base64.
 
 ## Bonsai specifics
 
-- Bonsai connects a node with several outputs only after all of them subscribe. `Request` and `Publish` subscribe to both inputs at once, so the endpoint and the values can come from the same `SubscribeSubject`.
-- An error raised while handling a message tears the workflow down on the endpoint's own NetMQ poller thread; `Dispose` then finishes on another thread, since the poller cannot wait for itself. Server sockets have zero linger, so ports are free as soon as the server stops.
-- `ResourceSubject` is an AsyncSubject: it emits once its source completes. The `Create` sources emit the endpoint and complete; the subject disposes it when the workflow stops.
-- Bonsai copies nested operators with `Activator.CreateInstance(type, workflow)` and keeps only `Name`, `Description` and `InstanceNumber`, so `Reply` has no settings.
-- .NET Framework's `XmlSerializer` cannot read `TimeSpan`; generated sources serialize `Timeout` through a string `TimeoutXml` property, as Bonsai's own operators do.
-- Extensions compile as C# 5 against the `PackageReference`s in `Extensions.csproj` next to the workflow.
+- Bonsai connects a node with several outputs only after all subscribe; two-input operators subscribe to both at once.
+- `ResourceSubject` is an AsyncSubject: sources emit the endpoint and complete; the subject disposes it.
+- Bonsai copies nested operators with `Activator.CreateInstance(type, workflow)`, so `Reply` has no settings.
+- An error raised on the NetMQ poller thread disposes the endpoint on that thread; `Dispose` finishes on another thread.
+- Pollers run on background threads; `.NET Framework`'s XmlSerializer cannot read `TimeSpan`, so sources serialize it as text.
+- Extensions compile as C# 5 against the packages in `Extensions.csproj`.
 
-## BonsaiHost
+## Interop host
 
-`dotnet/BonsaiHost` builds `ExpressionBuilderGraph`s from the generated operators and `examples/bonsai/Extensions`, and runs them with `ToInspectableGraph().BuildObservable()`, the editor's path. Modes: `serve`, `call-behavior`, `checks`, `export <dir>` (writes the `.bonsai` files, then reloads and builds them).
+`dotnet/tests/ComRx.Interop` builds the example workflows from code and runs them as the editor does (`ToInspectableGraph().BuildObservable()`). Modes: `serve [rpc events [record dir]]`, `call-behavior`, `watch-behavior <s>`, `export <dir>`.

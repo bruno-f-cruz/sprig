@@ -1,29 +1,27 @@
 ---
 type: Reference
 title: Example protocols and workflows
-description: FipProtocol (served by a Bonsai workflow) and BehaviorProtocol (served by Python), the Bonsai example folder, and the demos that use them in both directions.
+description: The FIP spec (served by a Bonsai workflow) and the behavior spec (served by Python), the generated modules, the Bonsai example folder, and the demos that use them in both directions.
 resource: examples/
 tags: [examples, fip, behavior, bonsai]
 timestamp: 2026-11-30T00:00:00Z
 ---
 
-- `examples/fip_protocol.py`: `FipProtocol` - `start` (error `AlreadyRunning`), `stop` (error `NotRunning`), `measure` (slow; shows concurrent replies), retained `state`, `frames`, client-to-server `led_power`.
-- `examples/behavior_protocol.py`: `BehaviorProtocol` - `start`, `stop` (error `TaskNotRunning`), retained `state`, `trial`. Served by Python (`scripts/servers.py`, `scripts/behavior_server.py`).
+| Spec | Generated | Contents |
+|---|---|---|
+| `examples/fip/protocol.yml` (ports 6555/6556) | `examples/fip/fip.py`, `examples/bonsai/Extensions/FipProtocol.*.Generated.cs` | `start` (error `AlreadyRunning`), `stop` (`NotRunning`), `measure` (slow; concurrent replies), retained `state`, `frames`, client-to-server `led_power`; `Led` enum |
+| `examples/behavior/protocol.yml` (7555/7556) | `examples/behavior/behavior.py`, `BehaviorProtocol.*.Generated.cs` | `start`, `stop` (`TaskNotRunning`), retained `state`, `trial`; served by `examples/behavior/task.py` |
 
 ## examples/bonsai
 
-Laid out like Aind.Behavior.VrForaging: workflows next to an `Extensions` folder and `Extensions.csproj`, environment in `.bonsai/`.
+Laid out like Aind.Behavior.VrForaging: workflows next to `Extensions` and `Extensions.csproj` (Bonsai.Core, ComRx, Bonsai.ComRx), environment in `.bonsai/`.
 
 | File | Contents |
 |---|---|
-| `fip_server.bonsai` | `CreateFipProtocolServer` -> `ResourceSubject(Fip)`; `Parse(Start)`, `Parse(Stop)`, `Parse(Measure)` each -> `Reply` (second input: `Fip`); `Parse(LedPower)` -> `SetLed` -> `Publish(Heartbeat)`; timers publishing state and frames (heartbeat and lifecycle come from the server) |
-| `behavior_client.bonsai` | `CreateBehaviorProtocolClient` -> `ResourceSubject(Behavior)`; `Parse` for trial, state and lifecycle; timed `Request(start)`, `Request(stop)`, and a second `stop` that raises `TaskNotRunning` |
-| `Extensions/Rig.cs` | `SimulatedCamera`, `TryStart`/`TryStop` with accepted/rejected branches, `Measure` (replies after `duration_s`), heartbeat/state/frame makers, `Print` |
+| `fip_server.bonsai` | `CreateFipProtocolServer` -> `ResourceSubject(Fip)`; `Parse(Start/Stop/Measure)` -> `Reply` (server last); `Parse(LedPower)` -> `SetLed` -> `Publish(Heartbeat)`; timers publishing state and frames (heartbeat and lifecycle come from the server) |
+| `behavior_client.bonsai` | `CreateBehaviorProtocolClient` -> `ResourceSubject(Behavior)`; `Parse` for trial, state and lifecycle; `Request(start)` -> `RaiseFromError`; `Request(stop)` -> `RaiseFromError`; a second `stop` printed as an error value, then raised |
+| `Extensions/Rig.cs` | `SimulatedCamera`, `TryStart`/`TryStop` with accepted/rejected branches, `Measure`, state/frame makers, `Print` |
 
-`scripts/demo_bonsai.py` sends three overlapping `measure` requests and checks that they come back in completion order, in the time of the longest.
+Both `.bonsai` files are written by `ComRx.Interop export` from the graphs the tests run.
 
-Both `.bonsai` files are written by `BonsaiHost export` from the graphs the demos run.
-
-`scripts/demo_bridge.py` runs FIP and behavior for a session, reimplementing the heartbeat plus "Start"/"End" bridge in Aind.Experiment.DynamicForaging `apps/zeromq_app.py`.
-
-See [build and run](build-and-run.md).
+`scripts/demo_bridge.py` runs FIP and behavior for a session, reimplementing the heartbeat plus "Start"/"End" bridge in Aind.Experiment.DynamicForaging `apps/zeromq_app.py`. See [build and run](build-and-run.md).

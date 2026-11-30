@@ -1,37 +1,38 @@
 ---
 type: System Overview
 title: comrx overview
-description: What comrx is, how one pydantic protocol class yields a manifest, C# types, Bonsai operators and a runtime-built Python client.
+description: What comrx is; how one protocol.yml yields Python and Bonsai code (static and runtime), the shared wire, and the behaviors both runtimes give without user code.
 resource: README.md
-tags: [overview, rpc, pubsub, bonsai]
-timestamp: 2026-11-29T00:00:00Z
+tags: [overview, rpc, pubsub, bonsai, yaml]
+timestamp: 2026-11-30T00:00:00Z
 ---
 
-comrx defines request/reply operations and pub/sub channels once, as a pydantic class, for AIND rigs. Main languages are Python and Bonsai (C#). Python clients are meant to be imported into clabe workflows to drive rigs.
+comrx defines request/reply operations and pub/sub channels once, in a YAML spec (`protocol.yml`), for rigs whose parts are written in Python and Bonsai (C#). Everything else is generated from the spec.
 
 ## Dataflow
 
-```
-Protocol class (pydantic) ──► Manifest (protocol.yml + shared $defs)
-                                 ├─► bonsai.sgen ─► C# types
-                                 ├─► template ────► Bonsai operators
-                                 └─► served via `describe` ─► Python client (no import of the rig's package)
+```text
+protocol.yml ── load + check + normalize ──► Spec
+    ├─ Python template ──► <protocol>.py           static module: pydantic models + protocol class (comrx generate)
+    ├─ same template, exec'd in memory ──► module   runtime: comrx.load(spec | manifest | recording)
+    ├─ C# template ──► <P>Protocol.Operators.Generated.cs   Bonsai operators, endpoint classes, protocol table
+    └─ bonsai.sgen ──► <P>Protocol.Types.Generated.cs       C# payload classes
+Python runtime (comrx)  ◄── one wire: ZeroMQ ROUTER/DEALER + XPUB/SUB, one message header ──►  C# runtime (ComRx, Bonsai.ComRx)
 ```
 
 ## Vocabulary
 
-- **Protocol**: class with `Rpc[Req, Reply]` and `Channel[Payload]` annotations. See [protocol](concepts/protocol.md).
-- **Operation**: a request/reply pair, optionally with declared errors.
-- **Channel**: pub/sub topic with a direction (server→client or client→server).
-- **Manifest**: the serialized protocol. See [manifest](concepts/manifest.md).
-- **Envelope**: JSON message shape shared by all transports. See [envelopes](concepts/envelopes.md).
+- **Spec**: `protocol.yml`, the only hand-written definition. See [spec](concepts/spec.md).
+- **Operation**: a request/reply pair with declared errors. **Channel**: a pub/sub topic with a direction.
+- **Manifest**: the normalized spec a server returns from `describe`; loadable as a spec.
+- **Message**: the JSON shape shared by all transports. See [messages](concepts/envelopes.md).
 
-## Source of truth
+## Done for the user, on both sides
 
-The pydantic class is the only hand-written definition. The manifest follows AsyncAPI 3.0's model (operations, channels with direction, request/reply with correlation id) in a small own format.
+Lifecycle and heartbeat ([base protocol](concepts/base-protocol.md)); `expired`, `server_stopped`, no stale sends; schema checks on receive; protocol/version check on connect; replies as values with `raise_from_error`; receive timestamps and clock offset; internal client liveness; recording ([recording](concepts/recording.md)).
 
 ## Where to go next
 
-- [server](concepts/server.md) and [client](concepts/client.md) for runtime behavior.
-- [transports](transports/index.md) for ZeroMQ and HTTP.
-- [codegen](codegen/index.md) for the Bonsai side.
+- [generation](codegen/generation.md): the two pipelines and the CLI.
+- [server](concepts/server.md), [client](concepts/client.md), [Bonsai operators](codegen/bonsai-operators.md).
+- [packaging](workflows/packaging.md), [testing](workflows/testing.md), [build and run](workflows/build-and-run.md).

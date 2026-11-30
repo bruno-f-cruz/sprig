@@ -1,11 +1,11 @@
 # comrx knowledge bundle
 
-Architecture and context for comrx: pydantic-defined request/reply and pub/sub protocols for Python and Bonsai (C#). Start with [overview.md](overview.md).
+Architecture and context for comrx: request/reply and pub/sub protocols written as YAML specs, with generated code for Python and Bonsai (C#). Start with [overview.md](overview.md).
 
 ## Contents
-- [overview.md](overview.md) — what comrx is, the dataflow from protocol class to clients and servers, vocabulary.
-- [concepts/](concepts/index.md) — protocol declaration, manifest, JSON Schema, envelopes, server, client.
+- [overview.md](overview.md) — what comrx is, the dataflow from spec to code, vocabulary.
+- [concepts/](concepts/index.md) — the spec, base protocol, messages, server, client, recording.
 - [transports/](transports/index.md) — ZeroMQ and HTTP framing.
-- [codegen/](codegen/index.md) — Bonsai operators, sgen types, the C# runtime.
-- [workflows/](workflows/index.md) — build, demos, examples.
+- [codegen/](codegen/index.md) — generation pipelines, Bonsai operators, the C# runtime.
+- [workflows/](workflows/index.md) — build, examples, testing, packaging.
 - [log.md](log.md) — change history.

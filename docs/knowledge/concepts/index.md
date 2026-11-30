@@ -1,12 +1,11 @@
 # Core concepts
 
-Transport-independent parts of comrx, all under `src/comrx/`.
+Transport-independent parts of comrx, under `src/comrx/`.
 
 ## Contents
-- [protocol.md](protocol.md) — declaring protocols and definition-time checks.
-- [base-protocol.md](base-protocol.md) — heartbeat and lifecycle channels every protocol carries, managed by servers and clients.
-- [manifest.md](manifest.md) — `protocol.yml` model and builder.
-- [jsonschema.md](jsonschema.md) — sgen-shaped JSON Schema generation.
-- [envelopes.md](envelopes.md) — request, reply, event, notification shapes and error codes.
-- [server.md](server.md) — transport-independent Server.
-- [client.md](client.md) — `connect()` and the runtime-built client.
+- [spec.md](spec.md) — `protocol.yml`: keys, schema subset, checks, normalization, manifest.
+- [base-protocol.md](base-protocol.md) — heartbeat and lifecycle channels, managed by servers and clients.
+- [envelopes.md](envelopes.md) — the message header, receive timestamps, replies as values, error codes.
+- [server.md](server.md) — the Python Server.
+- [client.md](client.md) — `connect()` and the Python client.
+- [recording.md](recording.md) — the recording layout, recorders and the reader.
