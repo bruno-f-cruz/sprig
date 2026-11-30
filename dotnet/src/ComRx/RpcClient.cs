@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reactive;
 using System.Reactive.Disposables;
 using System.Reactive.Linq;
 using System.Reactive.Subjects;
@@ -130,10 +131,13 @@ namespace ComRx
             });
         }
 
-        /// <summary>Sends one request; emits the reply, or fails with <see cref="RpcException"/>.</summary>
-        public IObservable<RawMessage> Request(string operation, object payload)
+        /// <summary>
+        /// Sends one request and emits exactly one <see cref="Exchange"/>: the reply, an error reply, or a timeout
+        /// (an error the client reports). Errors are values here; it fails only if the client is disposed.
+        /// </summary>
+        public IObservable<Exchange> Send(string operation, object payload)
         {
-            return Observable.Create<RawMessage>(observer =>
+            return Observable.Create<Exchange>(observer =>
             {
                 if (IsDisposed)
                 {
@@ -141,16 +145,46 @@ namespace ComRx
                     return Disposable.Empty;
                 }
                 var id = $"{Name}-{Interlocked.Increment(ref nextId)}";
-                lock (gate) pending[id] = observer;
                 var body = Wire.Envelope(MessageKind.Request, operation, Name, payload);
                 body["id"] = id;
+                var request = new RawMessage(body);
+                lock (gate)
+                {
+                    pending[id] = Observer.Create<RawMessage>(reply =>
+                    {
+                        observer.OnNext(new Exchange(request, reply, ErrorOf(reply), DateTimeOffset.UtcNow));
+                        observer.OnCompleted();
+                    });
+                }
                 Send(body, id);
                 var timer = new Timer(_ =>
                 {
-                    if (Take(id) != null) observer.OnError(new RpcException(operation, ErrorCode.Timeout, $"no reply within {Timeout.TotalSeconds:0.###} s", null));
+                    if (Take(id) == null) return;
+                    var error = new ErrorInfo(ErrorCode.Timeout, $"no reply within {Timeout.TotalSeconds:0.###} s", null);
+                    var made = Wire.Envelope(MessageKind.Error, operation, Name, new JObject { ["code"] = error.Code, ["message"] = error.Message });
+                    made["id"] = id;
+                    observer.OnNext(new Exchange(request, new RawMessage(made), error, DateTimeOffset.UtcNow));
+                    observer.OnCompleted();
                 }, null, Timeout > TimeSpan.Zero ? Timeout : System.Threading.Timeout.InfiniteTimeSpan, System.Threading.Timeout.InfiniteTimeSpan);
                 return Disposable.Create(() => { timer.Dispose(); Take(id); });
             });
+        }
+
+        /// <summary>Sends one request; emits the reply, or fails with <see cref="RpcException"/> on an error.</summary>
+        public IObservable<RawMessage> Request(string operation, object payload)
+        {
+            return Send(operation, payload).Select(x =>
+            {
+                if (x.Error != null) throw new RpcException(operation, x.Error.Code, x.Error.Message, x.Error.Data);
+                return x.Reply;
+            });
+        }
+
+        static ErrorInfo ErrorOf(RawMessage reply)
+        {
+            if (reply.Kind != MessageKind.Error) return null;
+            var error = reply.Payload as JObject ?? new JObject();
+            return new ErrorInfo((string)error["code"] ?? ErrorCode.InternalError, (string)error["message"] ?? "", error["data"]);
         }
 
         public void Publish(string channel, object payload)
@@ -231,15 +265,7 @@ namespace ComRx
             try { reply = new RawMessage(Wire.Parse(text)); }
             catch (JsonException) { return; }
             var observer = reply.Id == null ? null : Take(reply.Id);
-            if (observer == null) return;
-            if (reply.Kind == MessageKind.Error)
-            {
-                var error = (JObject)reply.Payload;
-                observer.OnError(new RpcException(reply.Name, (string)error["code"], (string)error["message"], error["data"]));
-                return;
-            }
-            observer.OnNext(reply);
-            observer.OnCompleted();
+            observer?.OnNext(reply); // the request decides what an error reply means
         }
 
         void OnEvent(NetMQMessage frames)

@@ -71,9 +71,43 @@ async def test_typed_calls_events_and_declared_errors(behavior: tuple[Server, st
         event = await trials.first(timeout=3)
         assert event.payload.choice is Choice.LEFT and event.seq >= 1
         assert (await client.invoke(BehaviorProtocol.stop, Empty())).payload.trials == 0
+
+
+async def test_error_replies_are_values(behavior: tuple[Server, str]) -> None:
+    _, url = behavior
+    async with await connect(url, BehaviorProtocol) as client:
+        reply = await client.invoke(BehaviorProtocol.stop, Empty())  # not running: a declared error
+        assert not reply.ok and reply.payload is None
+        assert reply.error is not None and reply.error.code == "TaskNotRunning"
+        assert isinstance(reply.error.as_(TaskNotRunning), TaskNotRunning)
+        assert reply.request is not None and reply.request.name == "stop" and reply.request.id == reply.id
+        assert reply.received_at is not None and reply.received_at >= reply.request.timestamp
         with pytest.raises(RemoteError) as info:
-            await client.invoke(BehaviorProtocol.stop, Empty())
+            reply.raise_from_error()
         assert info.value.code == "TaskNotRunning" and isinstance(info.value.error, TaskNotRunning)
+        ok = await client.invoke(BehaviorProtocol.start, Empty())
+        assert ok.raise_from_error() == StartTaskReply(session_id="s1"), "raise_from_error returns the payload"
+
+
+async def test_timeout_is_an_error_value() -> None:
+    rpc, events = free_ports()
+    server = Server(FipProtocol, timeout=30)
+
+    async def never(request: Request[MeasureRequest]) -> MeasureReply:
+        await asyncio.sleep(30)
+        raise AssertionError("not reached")
+
+    server.handle(FipProtocol.start)(lambda r: StartReply(session_id="x"))
+    server.handle(FipProtocol.stop)(lambda r: None)
+    server.handle(FipProtocol.measure)(never)
+    await server.start(ZmqServerTransport(f"tcp://*:{rpc}", f"tcp://*:{events}"))
+    try:
+        async with await connect(f"zmq://localhost:{rpc}", FipProtocol, timeout=0.5) as fip:
+            reply = await fip.invoke(FipProtocol.measure, MeasureRequest())
+            assert reply.error is not None and reply.error.code == ErrorCode.TIMEOUT
+            assert reply.source == fip.name, "the client reported it"
+    finally:
+        await server.stop()
 
 
 async def test_values_are_checked_before_sending() -> None:
@@ -165,9 +199,8 @@ async def test_server_stopped_answers_a_running_request() -> None:
         pending = asyncio.create_task(fip.invoke(FipProtocol.measure, MeasureRequest(led=Led.RED)))
         await asyncio.sleep(0.3)
         await server.stop()
-        with pytest.raises(RemoteError) as info:
-            await pending
-        assert info.value.code == ErrorCode.SERVER_STOPPED
+        reply = await pending
+        assert reply.error is not None and reply.error.code == ErrorCode.SERVER_STOPPED
 
 
 async def test_requests_older_than_the_timeout_expire(behavior: tuple[Server, str]) -> None:
@@ -193,8 +226,8 @@ async def test_http_transport() -> None:
     try:
         async with await connect(f"http://127.0.0.1:{port}", BehaviorProtocol) as client:
             assert (await client.invoke(BehaviorProtocol.start, Empty())).payload.session_id == "s1"
-            with pytest.raises(RemoteError):
-                await client.invoke(BehaviorProtocol.stop, Empty())
-                await client.invoke(BehaviorProtocol.stop, Empty())
+            assert (await client.invoke(BehaviorProtocol.stop, Empty())).ok
+            again = await client.invoke(BehaviorProtocol.stop, Empty())
+            assert again.error is not None and again.error.code == "TaskNotRunning"
     finally:
         await server.stop()

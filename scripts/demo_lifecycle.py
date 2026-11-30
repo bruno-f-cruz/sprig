@@ -14,7 +14,7 @@ import zmq
 import zmq.asyncio
 from servers import bonsai_fip_server, python_behavior_server, say
 
-from comrx import RemoteError, connect
+from comrx import connect
 from comrx.envelope import Request, dump, utcnow
 from examples.behavior.behavior import BehaviorProtocol
 from examples.fip.fip import FipProtocol, MeasureRequest
@@ -37,10 +37,8 @@ async def stop_while_busy() -> None:
         await asyncio.sleep(0.5)
         say("stopping the workflow while a 5 s measure runs...")
         await host.__aexit__(None, None, None)
-        try:
-            await measure
-        except RemoteError as e:
-            say(f"measure -> {e.code}: {e.message}")
+        reply = await measure
+        say(f"measure -> {reply.error.code}: {reply.error.message}" if reply.error else "measure -> ok?")
         say(f"lifecycle -> {(await stopping).payload.state.value}; alive={fip.alive}")
 
 

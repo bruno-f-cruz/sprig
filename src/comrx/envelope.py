@@ -58,15 +58,51 @@ class Request(Message[P]):
     id: str = Field(default_factory=new_id)
 
 
-class Reply(Message[P]):
-    kind: t.Literal[MessageKind.REPLY] = MessageKind.REPLY
-    id: str
+E = t.TypeVar("E", bound=BaseModel)
 
 
 class ErrorInfo(BaseModel):
     code: str
     message: str
     data: t.Any = None
+
+    def as_(self, model: type[E]) -> E:
+        """The error's data as a declared error model: ``reply.error.as_(AlreadyRunning)``."""
+        return model.model_validate(self.data or {})
+
+
+class RemoteError(Exception):
+    """An error reply, raised by ``Reply.raise_from_error()``."""
+
+    def __init__(self, code: str, message: str, data: t.Any = None, error: BaseModel | None = None) -> None:
+        super().__init__(f"{code}: {message}")
+        self.code, self.message, self.data = code, message, data
+        self.error = error  # the declared error's model, when the client knows it
+
+
+class Reply(Message[P]):
+    """A reply. On the client, an error reply or a timeout is a Reply too, with ``error`` set and no payload.
+
+    ``request``, ``error``, ``received_at`` and ``declared`` are filled in by the client and never sent.
+    """
+
+    kind: t.Literal[MessageKind.REPLY] = MessageKind.REPLY
+    id: str
+    payload: P | None = None  # type: ignore[assignment]  # None exactly when error is set
+    error: ErrorInfo | None = Field(default=None, exclude=True)
+    request: Request[t.Any] | None = Field(default=None, exclude=True, repr=False)
+    received_at: datetime | None = Field(default=None, exclude=True)
+    declared: BaseModel | None = Field(default=None, exclude=True, repr=False)
+
+    @property
+    def ok(self) -> bool:
+        return self.error is None
+
+    def raise_from_error(self) -> P:
+        """The payload, or ``RemoteError`` if this is an error reply (like ``raise_for_status``)."""
+        if self.error is not None:
+            raise RemoteError(self.error.code, self.error.message, self.error.data, self.declared)
+        return t.cast(P, self.payload)
 
 
 class ErrorReply(Message[ErrorInfo]):

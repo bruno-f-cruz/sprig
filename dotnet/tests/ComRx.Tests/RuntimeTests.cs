@@ -46,6 +46,24 @@ namespace ComRx.Tests
         }
 
         [TestMethod]
+        public void SendReturnsErrorsAsValues()
+        {
+            var (server, client) = Pair(timeoutSeconds: 0.5);
+            using (server)
+            using (client)
+            {
+                var notHandled = client.Send("stop", new Empty()).Timeout(TimeSpan.FromSeconds(5)).Wait();
+                Assert.AreEqual(ErrorCode.MethodNotFound, notHandled.Error.Code);
+                Assert.AreEqual(notHandled.Request.Id, notHandled.Reply.Id);
+                var claim = server.Claim("measure"); // claimed, never answered: the client times out
+                var timedOut = client.Send("measure", new Fip.MeasureRequest()).Timeout(TimeSpan.FromSeconds(5)).Wait();
+                Assert.AreEqual(ErrorCode.Timeout, timedOut.Error.Code);
+                Assert.AreEqual("tests", timedOut.Reply.Source, "the client reported the timeout");
+                claim.Dispose();
+            }
+        }
+
+        [TestMethod]
         public void UnclaimedOperationsGetMethodNotFound()
         {
             var (server, client) = Pair();

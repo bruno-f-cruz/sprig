@@ -9,7 +9,7 @@ import asyncio
 
 import servers  # noqa: F401  (selector event loop on Windows)
 
-from comrx import Empty, RemoteError, connect
+from comrx import Empty, connect
 from examples.fip.fip import FipProtocol, LedPower, StartRequest
 
 
@@ -21,10 +21,8 @@ async def main() -> None:
 
         reply = await fip.invoke(FipProtocol.start, StartRequest(frame_rate_hz=25))
         print(f"start -> {reply.payload}  (from {reply.source} at {reply.timestamp:%H:%M:%S.%f})")
-        try:
-            await fip.invoke(FipProtocol.start, StartRequest())
-        except RemoteError as e:
-            print(f"start again -> {e.code}: {e.error}")
+        again = await fip.invoke(FipProtocol.start, StartRequest())
+        print(f"start again -> {again.error.code}: {again.error.data}" if again.error else "start again -> ok?")
 
         frames = fip.listen(FipProtocol.frames)
         for _ in range(3):

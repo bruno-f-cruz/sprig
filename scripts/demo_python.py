@@ -33,10 +33,8 @@ async def from_manifest(url: str) -> None:
         await trials.aclose()
 
         say(f"invoke(stop) -> {(await client.invoke(P.stop, proto.Empty())).payload!r}")
-        try:
-            await client.invoke(P.stop, proto.Empty())
-        except RemoteError as e:
-            say(f"invoke(stop) again -> RemoteError code={e.code!r} error={e.error!r}")
+        again = await client.invoke(P.stop, proto.Empty())
+        say(f"invoke(stop) again -> error={again.error!r}")
 
 
 async def generated(url: str) -> None:
@@ -56,10 +54,13 @@ async def generated(url: str) -> None:
 
         stopped = await client.invoke(BehaviorProtocol.stop, Empty())
         say(f"invoke(stop) -> {stopped.payload!r}")
+        again = await client.invoke(BehaviorProtocol.stop, Empty())
         try:
-            await client.invoke(BehaviorProtocol.stop, Empty())
+            again.raise_from_error()
         except RemoteError as e:
-            say(f"invoke(stop) again -> isinstance(e.error, TaskNotRunning)={isinstance(e.error, TaskNotRunning)}")
+            say(
+                f"invoke(stop) again -> raise_from_error: isinstance(e.error, TaskNotRunning)={isinstance(e.error, TaskNotRunning)}"
+            )
 
 
 async def main() -> None:

@@ -55,16 +55,16 @@ async def test_replies_and_declared_errors(bonsai_fip: FipHost) -> None:
     async with await connect(bonsai_fip.url, FipProtocol) as fip:
         started = await fip.invoke(FipProtocol.start, StartRequest(frame_rate_hz=30))
         assert started.payload.session_id.startswith("fip-") and started.source == "fip"
+        again = await fip.invoke(FipProtocol.start, StartRequest())
+        assert again.error is not None and again.error.code == "AlreadyRunning"
+        assert again.error.as_(AlreadyRunning).session_id == started.payload.session_id
         with pytest.raises(RemoteError) as info:
-            await fip.invoke(FipProtocol.start, StartRequest())
-        assert info.value.code == "AlreadyRunning"
-        assert (
-            isinstance(info.value.error, AlreadyRunning) and info.value.error.session_id == started.payload.session_id
-        )
+            again.raise_from_error()
+        assert isinstance(info.value.error, AlreadyRunning)
         stopped = await fip.invoke(FipProtocol.stop, Empty())
-        assert stopped.payload.frames_acquired >= 0
-        with pytest.raises(RemoteError, match="NotRunning"):
-            await fip.invoke(FipProtocol.stop, Empty())
+        assert stopped.raise_from_error().frames_acquired >= 0
+        not_running = await fip.invoke(FipProtocol.stop, Empty())
+        assert not_running.error is not None and not_running.error.code == "NotRunning"
 
 
 async def test_retained_state_events_and_notifications(bonsai_fip: FipHost) -> None:
@@ -129,9 +129,8 @@ async def test_stopping_the_workflow_answers_running_requests_and_says_stopping(
             )
             await asyncio.sleep(0.5)
             await asyncio.to_thread(host.stop)
-            with pytest.raises(RemoteError) as info:
-                await measure
-            assert info.value.code == ErrorCode.SERVER_STOPPED
+            reply = await measure
+            assert reply.error is not None and reply.error.code == ErrorCode.SERVER_STOPPED
             assert (await stopping).payload.instance == started.payload.instance
     finally:
         host.stop()
@@ -178,7 +177,8 @@ async def test_bonsai_client_drives_a_python_server(framework: str) -> None:
     finally:
         await server.stop()
     assert "lifecycle lifecycle(Lifecycle { State = Started" in out
-    assert "start -> start(StartTaskReply { SessionId = df-1 })" in out
+    assert "start -> StartTaskReply { SessionId = df-1 }" in out, "RaiseFromError emits the payload"
     assert "trial trial(TrialOutcome { Trial = 1" in out
-    assert "stop -> stop(StopTaskReply { Trials = " in out
-    assert "workflow error: stop: TaskNotRunning" in out, "an error reply fails the Bonsai Request"
+    assert "stop -> StopTaskReply { Trials = " in out
+    assert "stop again -> stop error TaskNotRunning: the task is not running" in out, "an error reply is a value"
+    assert "workflow error: stop: TaskNotRunning" in out, "RaiseFromError raises it"

@@ -70,9 +70,9 @@ static class Workflows
     // Behavior -> Parse(Trial) -> Print
     // Behavior -> Parse(State) -> Print
     // Behavior -> Parse(Lifecycle) -> Print   (started from the server; lost if its heartbeat stops)
-    // Timer(0.3 s) -> MakeEmpty -> Request(Operation = Start) <- Behavior -> Print
-    // Timer(1.6 s) -> MakeEmpty -> Request(Operation = Stop)  <- Behavior -> Print
-    // Timer(2.0 s) -> MakeEmpty -> Request(Operation = Stop)  <- Behavior -> error: TaskNotRunning, stops the workflow
+    // Timer(0.3 s) -> MakeEmpty -> Request(Operation = Start) <- Behavior -> RaiseFromError -> Print
+    // Timer(1.6 s) -> MakeEmpty -> Request(Operation = Stop)  <- Behavior -> RaiseFromError -> Print
+    // Timer(2.0 s) -> MakeEmpty -> Request(Operation = Stop)  <- Behavior -> Print (error as a value) -> RaiseFromError (stops the workflow)
     public static ExpressionBuilderGraph BehaviorClient(string rpc, string events)
     {
         var g = new Graph();
@@ -86,7 +86,9 @@ static class Workflows
         {
             var empty = g.Chain(g.Add(new Bonsai.Reactive.Timer { DueTime = TimeSpan.FromSeconds(at) }), new MakeEmpty());
             var request = g.Publish(Behavior(), empty, new Df.Request { Operation = op });
-            g.Chain(request, new Print { Label = $"{op.ToString().ToLowerInvariant()} ->" });
+            var label = op.ToString().ToLowerInvariant();
+            if (at < 2.0) g.Chain(request, new RaiseFromError(), new Print { Label = $"{label} ->" }); // payload, or raise
+            else g.Chain(request, new Print { Label = $"{label} again ->" }, new RaiseFromError());  // the error as a value, then raise
         }
         return g.Workflow;
     }

@@ -13,7 +13,7 @@ import typing as t
 import servers  # noqa: F401  (selector event loop on Windows)
 from pydantic import ValidationError
 
-from comrx import Client, Empty, RemoteError, Reply, connect
+from comrx import Client, Empty, Reply, connect
 from examples.fip.fip import FipProtocol, LedPower, MeasureRequest, StartRequest
 
 URL = "zmq://localhost:6555"
@@ -95,12 +95,11 @@ async def connect_when_ready() -> Client:
 
 async def report(label: str, request: t.Awaitable[Reply[t.Any]]) -> None:
     """Await one request in the background and print its outcome."""
-    try:
-        show(f"{label} -> {(await request).payload}")
-    except RemoteError as e:
-        show(f"{label} -> error {e.code}: {e.error}")
-    except TimeoutError:
-        show(f"{label} -> timed out")
+    reply = await request
+    if reply.error is None:
+        show(f"{label} -> {reply.payload}")
+    else:
+        show(f"{label} -> error {reply.error.code}: {reply.error.message}")
 
 
 async def run(fip: Client, choice: str, lines: asyncio.Queue[str | None], background: set[asyncio.Task[None]]) -> None:

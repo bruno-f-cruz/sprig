@@ -232,6 +232,21 @@ namespace Bonsai.ComRx
         }
     }
 
+    /// <summary>
+    /// After a Request: emits each reply's payload, and fails with <see cref="RpcException"/> on an error reply
+    /// (like raise_for_status). Without it, error replies are values (<c>Reply.Error</c>) and the workflow goes on.
+    /// </summary>
+    [Combinator]
+    [Description("After a Request: emits the payload, or raises the error reply as an exception.")]
+    [WorkflowElementCategory(ElementCategory.Combinator)]
+    public class RaiseFromError
+    {
+        public IObservable<T> Process<T>(IObservable<Reply<T>> source)
+        {
+            return source.Select(reply => reply.RaiseFromError());
+        }
+    }
+
     /// <summary>Inside a Reply: sends the input value back as the operation's declared error.</summary>
     [Description("Inside a Reply: sends the input value back as the operation's declared error.")]
     [WorkflowElementCategory(ElementCategory.Sink)]
@@ -420,12 +435,17 @@ namespace Bonsai.ComRx
 
     static class RequestOps
     {
-        internal static IObservable<Message<TReply>> Process<TClient, TRequest, TReply>(IObservable<TClient> clients, IObservable<TRequest> requests, string operation)
+        internal static IObservable<Reply<TReply>> Process<TClient, TRequest, TReply>(IObservable<TClient> clients, IObservable<TRequest> requests, string operation)
             where TClient : RpcClient
         {
-            // SelectMany: requests run concurrently and replies come out as they arrive.
-            return EndpointOps.WithEndpoint(clients, requests, (client, request) => client.Request(operation, request)
-                .Select(raw => new Message<TReply>(raw, raw.PayloadAs<TReply>())));
+            // SelectMany: requests run concurrently and replies come out as they arrive. Errors are values.
+            return EndpointOps.WithEndpoint(clients, requests, (client, request) => client.Send(operation, request)
+                .Select(x => new Reply<TReply>(
+                    x.Reply,
+                    x.Error == null ? x.Reply.PayloadAs<TReply>() : default(TReply),
+                    new Message<TRequest>(x.Request, request),
+                    x.Error,
+                    x.ReceivedAt)));
         }
     }
 

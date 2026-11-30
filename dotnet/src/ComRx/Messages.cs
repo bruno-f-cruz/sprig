@@ -165,7 +165,80 @@ namespace ComRx
         public object Error { get; }
     }
 
-    /// <summary>An error reply received by a client.</summary>
+    /// <summary>What an error reply says: a code (an <see cref="ErrorCode"/> or a declared error's type name), a message, and data.</summary>
+    public sealed class ErrorInfo
+    {
+        public ErrorInfo(string code, string message, JToken data)
+        {
+            Code = code;
+            Message = message;
+            Data = data;
+        }
+
+        public string Code { get; }
+        public string Message { get; }
+        public JToken Data { get; }
+
+        /// <summary>The data as a declared error type: <c>reply.Error.As&lt;AlreadyRunning&gt;()</c>.</summary>
+        public T As<T>() => Data == null ? default : Data.ToObject<T>(Wire.Serializer);
+
+        public override string ToString() => $"{Code}: {Message}";
+    }
+
+    /// <summary>
+    /// A reply, as a client receives it. Errors are values, like HTTP responses: an error reply or a timeout is a
+    /// Reply with <see cref="Error"/> set and no payload. <see cref="RaiseFromError"/> throws on an error.
+    /// </summary>
+    public sealed class Reply<T> : Message<T>
+    {
+        internal Reply(RawMessage raw, T payload, IMessage request, ErrorInfo error, DateTimeOffset receivedAt)
+            : base(raw, payload)
+        {
+            Request = request;
+            Error = error;
+            ReceivedAt = receivedAt;
+        }
+
+        /// <summary>The request this answers, as it was sent (id, timestamp, payload).</summary>
+        public IMessage Request { get; }
+
+        /// <summary>Null on success.</summary>
+        public ErrorInfo Error { get; }
+
+        public bool Ok => Error == null;
+
+        /// <summary>The local clock when the reply (or the timeout) arrived.</summary>
+        public DateTimeOffset ReceivedAt { get; }
+
+        /// <summary>The payload, or throws <see cref="RpcException"/> if this is an error reply.</summary>
+        public T RaiseFromError()
+        {
+            if (Error != null) throw new RpcException(Name, Error.Code, Error.Message, Error.Data);
+            return Payload;
+        }
+
+        public override string ToString() => Error == null ? base.ToString() : $"{Name} error {Error} from {Source} at {Timestamp:O}";
+    }
+
+    /// <summary>One request sent by a client and what came back: the reply, or an error (reply or timeout).</summary>
+    public sealed class Exchange
+    {
+        internal Exchange(RawMessage request, RawMessage reply, ErrorInfo error, DateTimeOffset receivedAt)
+        {
+            Request = request;
+            Reply = reply;
+            Error = error;
+            ReceivedAt = receivedAt;
+        }
+
+        public RawMessage Request { get; }
+        /// <summary>The reply or error reply; for a client-side timeout, an error message the client made.</summary>
+        public RawMessage Reply { get; }
+        public ErrorInfo Error { get; }
+        public DateTimeOffset ReceivedAt { get; }
+    }
+
+    /// <summary>An error reply, thrown by <c>Reply.RaiseFromError</c> (and <c>RpcClient.Request</c>).</summary>
     public sealed class RpcException : Exception
     {
         public RpcException(string operation, string code, string message, JToken data)

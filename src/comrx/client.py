@@ -23,7 +23,22 @@ import jsonschema
 from pydantic import BaseModel
 
 from .base import Lifecycle
-from .envelope import ErrorReply, Event, Notification, Reply, Request, dump, new_id, parse_message
+from .envelope import (
+    ErrorCode,
+    ErrorInfo,
+    ErrorReply,
+    Event,
+    Notification,
+    RemoteError,
+    Reply,
+    Request,
+    dump,
+    new_id,
+    parse_message,
+    utcnow,
+)
+
+__all__ = ["Client", "ParamsError", "RemoteError", "Subscription", "connect"]
 from .loader import load
 from .protocol import Channel, Direction, Protocol, Rpc
 from .spec import Spec, load_spec
@@ -35,13 +50,6 @@ T = t.TypeVar("T")
 TReq = t.TypeVar("TReq", bound=BaseModel)
 TRep = t.TypeVar("TRep", bound=BaseModel)
 TPay = t.TypeVar("TPay", bound=BaseModel)
-
-
-class RemoteError(Exception):
-    def __init__(self, code: str, message: str, data: t.Any = None, error: BaseModel | None = None) -> None:
-        super().__init__(f"{code}: {message}")
-        self.code, self.message, self.data = code, message, data
-        self.error = error  # the declared error's model, when the client knows it
 
 
 class ParamsError(ValueError):
@@ -245,14 +253,28 @@ class Client:
 
     # -- typed API ----------------------------------------------------------
     async def invoke(self, operation: Rpc[TReq, TRep], request: TReq) -> Reply[TRep]:
-        """Call ``operation`` and return the reply message. Declared errors raise ``RemoteError`` with ``.error`` set."""
+        """Call ``operation`` and return its reply. Errors are values, like HTTP responses: an error reply or a
+        timeout returns a ``Reply`` with ``error`` set; ``reply.raise_from_error()`` raises ``RemoteError`` or
+        returns the payload. Only misuse raises here (``ParamsError``, an unknown operation, a closed client)."""
         spec = self.manifest.operations.get(operation.name)
         if spec is None or spec.request != operation.request.__name__ or spec.reply != operation.reply.__name__:
             raise TypeError(f"server {self.manifest.protocol} has no operation matching {operation}")
-        reply = await self._request(
+        raw = await self._request(
             operation.name, request.model_dump(mode="json"), {e.__name__: e for e in operation.errors}
         )
-        return Reply[operation.reply].model_validate(dump(reply))  # type: ignore[name-defined]
+        if raw.error is not None:
+            typed = Reply[operation.reply](  # type: ignore[name-defined]
+                name=raw.name, id=raw.id, timestamp=raw.timestamp, source=raw.source, payload=None
+            )
+        else:
+            typed = Reply[operation.reply].model_validate(dump(raw))  # type: ignore[name-defined]
+        typed.error, typed.request, typed.received_at, typed.declared = (
+            raw.error,
+            raw.request,
+            raw.received_at,
+            raw.declared,
+        )
+        return t.cast(Reply[TRep], typed)
 
     def listen(self, channel: Channel[TPay]) -> Subscription[Event[TPay]]:
         """Subscribe to a server-to-client channel; yields event messages.
@@ -295,15 +317,34 @@ class Client:
         spec = self.manifest.operations[name]
         self._validator.check(name, spec.request, payload)
         request = Request[t.Any](name=name, id=new_id(), source=self.name, payload=payload)
-        message = parse_message(await self._transport.request(dump(request), self.timeout))
+        try:
+            raw = await self._transport.request(dump(request), self.timeout)
+        except TimeoutError:
+            info = ErrorInfo(code=ErrorCode.TIMEOUT, message=f"no reply within {self.timeout} s")
+            return Reply[t.Any](
+                name=name, id=request.id, source=self.name, error=info, request=request, received_at=utcnow()
+            )
+        received_at = utcnow()
+        message = parse_message(raw)
         if isinstance(message, ErrorReply):
             info = message.payload
             model = errors.get(info.code) if info.code in spec.errors else None
-            raise RemoteError(
-                info.code, info.message, info.data, model.model_validate(info.data or {}) if model else None
+            return Reply[t.Any](
+                name=message.name,
+                id=message.id,
+                timestamp=message.timestamp,
+                source=message.source,
+                error=info,
+                request=request,
+                received_at=received_at,
+                declared=model.model_validate(info.data or {}) if model else None,
             )
         if not isinstance(message, Reply):
-            raise RemoteError("internal_error", f"expected a reply, got {message.kind}")
+            info = ErrorInfo(code=ErrorCode.INTERNAL_ERROR, message=f"expected a reply, got {message.kind}")
+            return Reply[t.Any](
+                name=name, id=request.id, source=self.name, error=info, request=request, received_at=received_at
+            )
+        message.request, message.received_at = request, received_at
         return message
 
     async def _notify(self, name: str, payload: dict[str, t.Any]) -> None:

@@ -24,16 +24,17 @@ async def python_drives_bonsai() -> None:
 
         reply = await fip.invoke(FipProtocol.start, StartRequest(frame_rate_hz=30))
         say(f"invoke(start) -> {reply.payload!r}  id={reply.id} source={reply.source} at {reply.timestamp:%H:%M:%S.%f}")
+        again = await fip.invoke(FipProtocol.start, StartRequest(frame_rate_hz=30))  # errors are values
+        assert again.error is not None
+        say(f"invoke(start) again -> error {again.error.code}: {again.error.as_(AlreadyRunning)!r}")
         try:
-            await fip.invoke(FipProtocol.start, StartRequest(frame_rate_hz=30))
+            again.raise_from_error()
         except RemoteError as e:
-            say(
-                f"invoke(start) again -> {e.code}: e.error={e.error!r} isinstance={isinstance(e.error, AlreadyRunning)}"
-            )
+            say(f"  .raise_from_error() -> RemoteError {e.code}")
         try:
-            await fip.call.start(frame_rate_hz=500)
+            await fip.invoke(FipProtocol.start, StartRequest.model_construct(frame_rate_hz=500))
         except ParamsError as e:
-            say(f"call.start(frame_rate_hz=500) -> ParamsError, not sent: {e}")
+            say(f"invoke(start, frame_rate_hz=500) -> ParamsError, not sent: {e}")
 
         await fip.listen(FipProtocol.state).first(lambda s: s.payload.running, timeout=3)
         frames = fip.listen(FipProtocol.frames)
@@ -64,10 +65,8 @@ async def python_drives_bonsai() -> None:
         say(f"3 concurrent measures (1.5 + 0.5 + 1.0 s of work) done in {total:.2f} s, in completion order {order}")
 
         say(f"invoke(stop) -> {(await fip.invoke(FipProtocol.stop, Empty())).payload!r}")
-        try:
-            await fip.invoke(FipProtocol.stop, Empty())
-        except RemoteError as e:
-            say(f"invoke(stop) again -> {e.code}")
+        again_stop = await fip.invoke(FipProtocol.stop, Empty())
+        say(f"invoke(stop) again -> error {again_stop.error.code if again_stop.error else None}")
 
     say("Bonsai console:")
     for line in bonsai_log:
