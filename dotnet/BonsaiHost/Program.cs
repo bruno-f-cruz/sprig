@@ -165,6 +165,19 @@ static class Workflows
             for (var i = 0; i < 2; i++)
                 g.Chain(Server(g), new Fip.Parse { Type = "Start" }, Nested(new TryStart(), new StartAccepted()));
         });
+        Attempt("Publish fed a second server: endpoints bind once", g =>
+        {
+            var servers = g.Add(new Bonsai.Reactive.Merge());
+            g.Edge(g.Add(new Fip.CreateFipProtocolServer { RpcAddress = rpc, EventsAddress = events }), servers, 0);
+            g.Edge(g.Add(new Fip.CreateFipProtocolServer { RpcAddress = "tcp://*:6657", EventsAddress = "tcp://*:6658" }), servers, 1);
+            var heartbeats = g.Chain(g.Add(new Bonsai.Reactive.Timer { DueTime = TimeSpan.Zero, Period = TimeSpan.FromMilliseconds(100) }), new MakeHeartbeat());
+            g.Publish(servers, heartbeats, new Fip.Publish { Channel = Fip.FipProtocolChannel.Heartbeat });
+        });
+        Console.WriteLine("--- using a disposed server");
+        var disposed = new Fip.FipProtocolServer("fip", "tcp://*:6659", "tcp://*:6660", TimeSpan.FromSeconds(1));
+        disposed.Dispose();
+        try { disposed.Publish("heartbeat", new Heartbeat()); Console.WriteLine("    (no error)"); }
+        catch (ObjectDisposedException e) { Console.WriteLine($"    throws:       {e.Message.Split('\n')[0]}"); }
     }
 
     static void Attempt(string title, Action<Graph> build)

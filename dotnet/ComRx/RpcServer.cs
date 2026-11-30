@@ -76,7 +76,7 @@ namespace ComRx
             rpcOut.ReceiveReady += (s, e) => { while (e.Queue.TryDequeue(out var m, TimeSpan.Zero)) router.SendMultipartMessage(m); };
             eventsOut.ReceiveReady += (s, e) => { while (e.Queue.TryDequeue(out var m, TimeSpan.Zero)) xpub.SendMultipartMessage(m); };
             poller = new NetMQPoller { router, xpub, rpcOut, eventsOut };
-            poller.RunAsync();
+            poller.RunAsync($"comrx server {Name}", true); // background: an undisposed server never keeps the process alive
             unclaimedCheck = new Timer(_ => ReportUnclaimed(), null, TimeSpan.FromSeconds(1), System.Threading.Timeout.InfiniteTimeSpan);
         }
 
@@ -100,6 +100,7 @@ namespace ComRx
         /// <summary>Makes the caller the only receiver of <paramref name="operation"/>'s requests until disposed.</summary>
         public IDisposable Claim(string operation)
         {
+            ThrowIfDisposed();
             lock (gate)
             {
                 if (!operations.Contains(operation))
@@ -109,6 +110,15 @@ namespace ComRx
                         $"'{operation}' is already parsed from this server. Each operation can have only one Parse per server, so that one Reply answers it.");
             }
             return Disposable.Create(() => { lock (gate) claimed.Remove(operation); });
+        }
+
+        /// <summary>True once the server is disposed. Using it after that throws <see cref="ObjectDisposedException"/>.</summary>
+        public bool IsDisposed => Volatile.Read(ref disposed) == 1;
+
+        void ThrowIfDisposed()
+        {
+            if (IsDisposed)
+                throw new ObjectDisposedException(Name, $"Server '{Name}' has been disposed: its workflow stopped or its ResourceSubject released it.");
         }
 
         static void Bind(NetMQSocket socket, string address)
@@ -123,6 +133,7 @@ namespace ComRx
 
         public void Publish(string channel, object payload)
         {
+            ThrowIfDisposed();
             if (!outbound.Contains(channel))
                 throw new InvalidOperationException($"'{channel}' is not a channel {Name} can publish to.");
             NetMQMessage message;
@@ -151,6 +162,7 @@ namespace ComRx
 
         bool Respond(RawMessage request, MessageKind kind, object payload)
         {
+            ThrowIfDisposed();
             var key = Key(request.Identity, request.Id);
             lock (gate)
             {
@@ -200,7 +212,11 @@ namespace ComRx
                 else
                 {
                     var key = Key(identity, message.Id);
-                    pending[key] = new Timer(_ => Fail(message, ErrorCode.Timeout, $"no reply within {Timeout.TotalSeconds:0.###} s", null),
+                    pending[key] = new Timer(_ =>
+                    {
+                        try { Fail(message, ErrorCode.Timeout, $"no reply within {Timeout.TotalSeconds:0.###} s", null); }
+                        catch (ObjectDisposedException) { } // the server stopped while this request waited
+                    },
                                              null, Timeout > TimeSpan.Zero ? Timeout : System.Threading.Timeout.InfiniteTimeSpan, System.Threading.Timeout.InfiniteTimeSpan);
                 }
             }

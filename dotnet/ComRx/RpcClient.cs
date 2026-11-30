@@ -49,7 +49,7 @@ namespace ComRx
             sub.ReceiveReady += (s, e) => OnEvent(e.Socket.ReceiveMultipartMessage());
             outgoing.ReceiveReady += (s, e) => { while (e.Queue.TryDequeue(out var m, TimeSpan.Zero)) dealer.SendMultipartMessage(m); };
             poller = new NetMQPoller { dealer, sub, outgoing };
-            poller.RunAsync();
+            poller.RunAsync($"comrx client {Name}", true); // background: an undisposed client never keeps the process alive
         }
 
         /// <summary>The name this client signs its messages with.</summary>
@@ -67,6 +67,11 @@ namespace ComRx
         {
             return Observable.Create<RawMessage>(observer =>
             {
+                if (IsDisposed)
+                {
+                    observer.OnError(Disposed());
+                    return Disposable.Empty;
+                }
                 lock (eventsGate)
                 {
                     foreach (var pair in latest)
@@ -81,6 +86,11 @@ namespace ComRx
         {
             return Observable.Create<RawMessage>(observer =>
             {
+                if (IsDisposed)
+                {
+                    observer.OnError(Disposed());
+                    return Disposable.Empty;
+                }
                 var id = $"{Name}-{Interlocked.Increment(ref nextId)}";
                 lock (gate) pending[id] = observer;
                 var body = Wire.Envelope(MessageKind.Request, operation, Name, payload);
@@ -96,6 +106,7 @@ namespace ComRx
 
         public void Publish(string channel, object payload)
         {
+            if (IsDisposed) throw Disposed();
             long n;
             lock (gate)
             {
@@ -106,6 +117,12 @@ namespace ComRx
             body["seq"] = n;
             Send(body);
         }
+
+        /// <summary>True once the client is disposed. Using it after that throws <see cref="ObjectDisposedException"/>.</summary>
+        public bool IsDisposed => Volatile.Read(ref disposed) == 1;
+
+        ObjectDisposedException Disposed() =>
+            new ObjectDisposedException(Name, $"Client '{Name}' has been disposed: its workflow stopped or its ResourceSubject released it.");
 
         IObserver<RawMessage> Take(string id)
         {

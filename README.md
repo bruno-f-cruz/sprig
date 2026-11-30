@@ -117,6 +117,7 @@ Guarantees:
 
 - Wrong types do not build: the inside of a `Reply` must output the operation's reply type; `Publish` values must be the channel's payload; `Parse` and `Publish` refuse a channel in the wrong direction.
 - One `Parse` per operation per server. A second one fails when the workflow starts.
+- `Parse`, `Request` and `Publish` bind to the first server or client they receive; a different one later is an error. A disposed server or client throws `ObjectDisposedException`.
 - Every request gets exactly one response: the reply, an error (exceptions become `internal_error`, `Raise` sends the declared error), `no_reply`, `timeout`, or `method_not_found` when nothing parses it.
 - Requests run concurrently: `Reply` starts the inside for each request as it arrives, off the socket thread, and replies as each finishes. `Request` sends without waiting for earlier replies. Errors go to the caller and do not stop the `Reply`.
 

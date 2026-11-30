@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Linq;
 using System.Linq.Expressions;
+using System.Reactive;
 using System.Reactive.Concurrency;
 using System.Reactive.Disposables;
 using System.Reactive.Linq;
@@ -308,14 +309,14 @@ namespace ComRx
     static class ParseOps
     {
         internal static IObservable<IMessage> ServerMessages<TServer>(IObservable<TServer> source) where TServer : RpcServer =>
-            source.SelectMany(server => server.Messages);
+            EndpointOps.Once(source).SelectMany(server => server.Messages);
 
         internal static IObservable<IMessage> ClientMessages<TClient>(IObservable<TClient> source) where TClient : RpcClient =>
-            source.SelectMany(client => client.Events(null));
+            EndpointOps.Once(source).SelectMany(client => client.Events(null));
 
         internal static IObservable<TCall> Calls<TServer, TCall>(IObservable<TServer> source, string operation) where TServer : RpcServer
         {
-            return source.SelectMany(server => Observable.Create<TCall>(observer =>
+            return EndpointOps.Once(source).SelectMany(server => Observable.Create<TCall>(observer =>
             {
                 // Listen first, then claim: the server forwards requests as soon as the operation is claimed.
                 var subscription = server.Messages.OfType<RawMessage>()
@@ -345,12 +346,12 @@ namespace ComRx
         }
 
         internal static IObservable<Event<T>> Notifications<TServer, T>(IObservable<TServer> source, string channel) where TServer : RpcServer =>
-            source.SelectMany(server => server.Messages.OfType<RawMessage>()
+            EndpointOps.Once(source).SelectMany(server => server.Messages.OfType<RawMessage>()
                 .Where(m => m.Kind == MessageKind.Notification && m.Name == channel)
                 .Select(m => new Event<T>(m)));
 
         internal static IObservable<Event<T>> Events<TClient, T>(IObservable<TClient> source, string channel) where TClient : RpcClient =>
-            source.SelectMany(client => client.Events(channel).Select(m => new Event<T>(m)));
+            EndpointOps.Once(source).SelectMany(client => client.Events(channel).Select(m => new Event<T>(m)));
     }
 
     static class ReplyOps
@@ -375,20 +376,33 @@ namespace ComRx
                         reply =>
                         {
                             answered = true;
-                            call.Reply(reply);
-                            observer.OnNext(reply);
+                            if (Send(observer, () => call.Reply(reply))) observer.OnNext(reply);
                         },
                         error =>
                         {
-                            SendError(call, error, operation);
-                            observer.OnCompleted();
+                            if (Send(observer, () => SendError(call, error, operation))) observer.OnCompleted();
                         },
                         () =>
                         {
-                            if (!answered) call.Fail(ErrorCode.NoReply, "the handler finished without a reply", null);
-                            observer.OnCompleted();
+                            if (answered || Send(observer, () => call.Fail(ErrorCode.NoReply, "the handler finished without a reply", null)))
+                                observer.OnCompleted();
                         });
             });
+        }
+
+        /// <summary>Answers through the call's server; if that server is disposed, fails the Reply instead of the thread.</summary>
+        static bool Send<TReply>(IObserver<TReply> observer, Action send)
+        {
+            try
+            {
+                send();
+                return true;
+            }
+            catch (ObjectDisposedException e)
+            {
+                observer.OnError(e);
+                return false;
+            }
         }
 
         static void SendError(IRpcCall call, Exception error, RpcOperationAttribute operation)
@@ -413,18 +427,48 @@ namespace ComRx
     static class EndpointOps
     {
         /// <summary>
+        /// The first endpoint, kept for the whole subscription. A different endpoint arriving later is an error:
+        /// an operator is bound to one server or client.
+        /// </summary>
+        internal static IObservable<TEndpoint> Once<TEndpoint>(IObservable<TEndpoint> endpoints) where TEndpoint : class, IEndpoint
+        {
+            return Observable.Create<TEndpoint>(observer =>
+            {
+                TEndpoint bound = null;
+                var failed = false;
+                return endpoints.Subscribe(endpoint =>
+                {
+                    if (failed) return;
+                    if (bound == null)
+                    {
+                        bound = endpoint;
+                        observer.OnNext(endpoint);
+                    }
+                    else if (!ReferenceEquals(bound, endpoint))
+                    {
+                        failed = true;
+                        observer.OnError(new InvalidOperationException(
+                            $"A second {endpoint.Protocol.Name} endpoint arrived. An operator binds to the first server or client it receives and keeps it."));
+                    }
+                }, observer.OnError, observer.OnCompleted);
+            });
+        }
+
+        /// <summary>
         /// Subscribes to the endpoint and the values at once, and runs <paramref name="send"/> for each value with
-        /// the latest endpoint, waiting for the first one if needed. Subscribing to both at once matters: Bonsai
-        /// connects a shared node only after all its branches subscribe, and both inputs often come from one node.
+        /// the bound endpoint, waiting for it if needed. Subscribing to both at once matters: Bonsai connects a
+        /// shared node only after all its branches subscribe, and both inputs often come from one node.
         /// </summary>
         internal static IObservable<TResult> WithEndpoint<TEndpoint, T, TResult>(IObservable<TEndpoint> endpoints, IObservable<T> values, Func<TEndpoint, T, IObservable<TResult>> send)
+            where TEndpoint : class, IEndpoint
         {
             return Observable.Create<TResult>(observer =>
             {
-                var latest = new System.Reactive.Subjects.ReplaySubject<TEndpoint>(1);
-                var results = values.SelectMany(x => latest.Take(1).SelectMany(endpoint => send(endpoint, x))).Subscribe(observer);
-                var endpoint = endpoints.Subscribe(latest.OnNext, observer.OnError);
-                return new CompositeDisposable(endpoint, results, latest);
+                observer = Observer.Synchronize(observer);
+                var bound = new System.Reactive.Subjects.AsyncSubject<TEndpoint>();
+                var results = values.SelectMany(x => bound.SelectMany(endpoint => send(endpoint, x))).Subscribe(observer);
+                var endpoint = Once(endpoints).Subscribe(e => { bound.OnNext(e); bound.OnCompleted(); }, observer.OnError);
+                return new CompositeDisposable(endpoint, results); // the AsyncSubject holds no resources
             });
         }
     }
@@ -443,7 +487,7 @@ namespace ComRx
     static class PublishOps
     {
         internal static IObservable<T> Process<TEndpoint, T>(IObservable<TEndpoint> endpoints, IObservable<T> values, string channel)
-            where TEndpoint : IEndpoint
+            where TEndpoint : class, IEndpoint
         {
             return EndpointOps.WithEndpoint(endpoints, values, (endpoint, x) =>
             {

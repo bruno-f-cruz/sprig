@@ -30,6 +30,8 @@ SubscribeSubject (Fip) ---------------------------------------^
 
 Also generated: `<P>Info` (manifest JSON, endpoint types, operation and channel table), `<P>MessageNames` (the `Type` dropdown), and one `<Op>Call : RpcCall<TReq, TRep>` per operation, marked `[RpcOperation("op", declared errors...)]`.
 
+`Parse`, `Request` and `Publish` bind to the first server or client they receive and keep it while they run; a different one arriving later is an error. Using a disposed server or client throws `ObjectDisposedException`.
+
 `Reply` has no properties because Bonsai copies nested operators by passing only the inner workflow to their constructor; the operation comes from the input type and each call carries its server.
 
 ## Guarantees
@@ -44,6 +46,8 @@ Also generated: `<P>Info` (manifest JSON, endpoint types, operation and channel 
 | `Publish` values are not the channel's payload type | build error |
 | `Request` input taken by several operations, `Operation` unset | build error |
 | Two `Parse` for one operation on one server | error when the workflow starts |
+| A second, different server or client reaches an operator | error |
+| Server or client used after it is disposed | `ObjectDisposedException`; a `Reply` answering after its server stopped fails that `Reply` |
 | Inside throws | declared error (via `Raise`) or `internal_error`; the `Reply` keeps running |
 | Inside completes empty / too slow | `no_reply` / `timeout` |
 | No `Parse` for an operation | immediate `method_not_found`; logged after start; `handled: false` in `describe` |
