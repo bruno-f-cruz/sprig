@@ -1,6 +1,7 @@
 # Change Log
 
 ## 2026-11-30
+* **Scripts**: `scripts/demo.ps1` (Bonsai FIP server + interactive Python client) and `scripts/regenerate.ps1` ([build and run](workflows/build-and-run.md)).
 * **Messages**: One header for every message; Python `Message[P]` family and C# `IMessage` family ([envelopes](concepts/envelopes.md)).
 * **Typed Python API**: `Rpc`/`Channel` members are objects; `server.handle`, `client.invoke/listen/send` ([server](concepts/server.md), [client](concepts/client.md)).
 * **Bonsai operators**: `Parse`, nested `Reply`, `Raise`, `Request`, `Publish`, client source; guarantees table ([operators](codegen/bonsai-operators.md)).

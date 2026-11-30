@@ -127,15 +127,21 @@ Guarantees:
 
 Bonsai compiles `Extensions` as C# 5; generated code is C# 5, and `Extensions.csproj` builds with `LangVersion 5` to catch anything newer. The ComRx runtime comes from a local NuGet feed (`dotnet/artifacts`), packed by `.bonsai/setup.ps1`.
 
+```powershell
+.bonsai/setup.cmd          # pack ComRx, download Bonsai, install packages
+scripts/demo.ps1           # opens fip_server.bonsai started, plus a keyboard-driven Python client
+```
+
+The client menu: `1` start (asks for a frame rate), `2` stop, `3` led_power (asks for LED and power), `4` describe, `q` quit. State, frames and heartbeat changes streamed by the workflow print as they arrive. Closing the client stops Bonsai. `-Headless` runs Bonsai without the editor.
+
 ```sh
-.bonsai/setup.cmd                                   # pack ComRx, download Bonsai, install packages
-.bonsai/Bonsai.exe examples/bonsai/fip_server.bonsai   # press Start, then:
+.bonsai/Bonsai.exe examples/bonsai/fip_server.bonsai   # press Start, then a scripted client:
 uv run python scripts/fip_client.py
 
 uv run python scripts/behavior_server.py            # then open and start behavior_client.bonsai
 ```
 
-After changing the runtime, bump its `Version` (or delete `dotnet/artifacts`, `~/.nuget/packages/comrx` and `.bonsai/Packages/ComRx.*`) and run setup again.
+After changing a protocol or the runtime, run `scripts/regenerate.ps1`.
 
 `dotnet/BonsaiHost` builds the same workflows from code and runs them with Bonsai's compiler, without the editor; `BonsaiHost export examples/bonsai` rewrites the `.bonsai` files from it.
 
@@ -157,6 +163,16 @@ After changing the runtime, bump its `Version` (or delete `dotnet/artifacts`, `~
 ## Build and run
 
 Requires uv and the .NET 8 SDK.
+
+`scripts/regenerate.ps1` regenerates everything. It runs, in order:
+
+- `uv sync`
+- `build.py` (manifests, schemas, sgen types, operators)
+- the .NET build
+- a ComRx repack, after clearing every cached copy
+- a C# 5 compile of `Extensions`
+- `BonsaiHost export`
+- a Bonsai package reinstall, if Bonsai is installed
 
 ```sh
 uv sync

@@ -22,18 +22,37 @@ dotnet/BonsaiHost/bin/Debug/net8.0/BonsaiHost checks   # Bonsai workflow errors
 
 The demos run workflows through `BonsaiHost`; no Bonsai install needed.
 
+`scripts/regenerate.ps1` does everything after a protocol or runtime change. It runs, in order:
+
+- `uv sync`
+- `build.py`
+- `dotnet build`
+- a ComRx repack, after deleting `dotnet/artifacts`, `~/.nuget/packages/comrx` and `.bonsai/Packages/ComRx.*`
+- a build of `Extensions.csproj` (C# 5)
+- `BonsaiHost export examples/bonsai`
+- a Bonsai package reinstall
+
 ## In Bonsai
 
 ```sh
 .bonsai/setup.cmd                                      # pack ComRx into dotnet/artifacts, download Bonsai 2.9.1, install packages
-.bonsai/Bonsai.exe examples/bonsai/fip_server.bonsai   # Start, then:
+scripts/demo.ps1                                       # fip_server.bonsai started in the editor + scripts/fip_interactive.py
+.bonsai/Bonsai.exe examples/bonsai/fip_server.bonsai   # or: Start, then a scripted client:
 uv run python scripts/fip_client.py
 
 uv run python scripts/behavior_server.py               # then start examples/bonsai/behavior_client.bonsai
 ```
 
-Headless: `.bonsai/Bonsai.exe <workflow> --start --no-editor`.
+Headless: `.bonsai/Bonsai.exe <workflow> --start --no-editor`, or `scripts/demo.ps1 -Headless`.
 
-After a protocol change: `build.py`, then `BonsaiHost export examples/bonsai`. After a runtime change: bump the ComRx `Version` (Bonsai.config and Extensions.csproj too), or delete `dotnet/artifacts`, `~/.nuget/packages/comrx` and `.bonsai/Packages/ComRx.*`, then run setup.
+The `fip_interactive.py` menu:
+
+- `1` start, which asks for a frame rate
+- `2` stop
+- `3` led_power, which asks for the LED and power
+- `4` describe
+- `q` quit
+
+Stdin is read on a daemon thread, and streamed events print above the prompt. State and heartbeat print only when they change. Bonsai.exe relaunches itself with `--no-boot`, so `demo.ps1` stops Bonsai by matching the workflow name in process command lines.
 
 Transcripts are in `generated/transcripts/`.
