@@ -69,7 +69,13 @@ class Recorder:
         if isinstance(endpoint, Server):
             spec, side, name, where = endpoint.protocol.spec(), "server", endpoint.name, endpoint.manifest().bound
         elif isinstance(endpoint, Client):
-            spec, side, name, where = endpoint.manifest, "client", endpoint.name, endpoint.manifest.bound
+            side, name, where = "client", endpoint.name, endpoint.manifest.bound
+            if endpoint.protocol is not None and endpoint.protocol.__protocol_spec__ is not None:
+                spec = endpoint.protocol.spec()  # the exact text the client was generated from
+            else:  # only the server's manifest: its normalized form, without what the server filled in
+                spec = endpoint.manifest.model_copy(deep=True, update={"bound": {}})
+                for op in spec.operations.values():
+                    op.handled = None
         else:
             raise TypeError(f"can only record a Server or a Client, not {type(endpoint).__name__}")
         self._open(spec, side, name, where, endpoint)
@@ -131,9 +137,9 @@ class Recorder:
         }
         handle = self._files.get(file)
         if handle is None:
-            handle = self._files[file] = open(
+            handle = self._files[file] = open(  # noqa: SIM115 - kept open for the recording, closed in close()
                 self.path / f"{file}.jsonl", "a", encoding="utf-8", buffering=1, newline="\n"
-            )  # noqa: SIM115
+            )
         handle.write(json.dumps(line, separators=(",", ":")) + "\n")  # line-buffered: a crash loses at most one line
 
     async def _subscribe(self, client: Client, channel: str) -> None:

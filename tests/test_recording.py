@@ -8,11 +8,11 @@ from pathlib import Path
 
 import pytest
 from conftest import free_ports
+from test_runtime import Behavior
 
 from comrx import Empty, Recorder, Server, connect, open_recording
 from comrx.transports import ZmqServerTransport
-from examples.behavior.behavior import BehaviorProtocol, Choice, TaskState, TrialOutcome
-from test_runtime import Behavior
+from examples.behavior.behavior import SPEC, BehaviorProtocol, Choice, TaskState, TrialOutcome
 
 
 async def _session(tmp_path: Path, record: str) -> Path:
@@ -43,9 +43,7 @@ async def test_recording_round_trip(tmp_path: Path, side: str) -> None:
     path = await _session(tmp_path, side)
     assert path == tmp_path / "behavior", "the folder is named after the protocol"
     rec = open_recording(path)
-    assert (path / "protocol.yml").read_text(
-        encoding="utf-8"
-    ) == BehaviorProtocol.spec().to_yaml() or rec.spec.digest() == BehaviorProtocol.spec().digest()
+    assert (path / "protocol.yml").read_text(encoding="utf-8") == SPEC, "the exact spec the code was generated from"
     assert rec.session["side"] == side and rec.session["protocol"] == "behavior"
     assert rec.runs()[0][1] is not None, "stopped time written on close"
 
