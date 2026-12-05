@@ -1,0 +1,62 @@
+sprig: 1
+protocol: Reward
+version: 0.1.0
+description: A water reward valve and its lick sensor.
+
+endpoints:
+  zmq: {rpc: 5700, events: 5701}
+
+operations:
+  Deliver:
+    request: DeliverRequest
+    reply: DeliverReply
+    errors: [ValveBusy]
+    description: Open the valve long enough to deliver a volume
+  Calibrate:
+    request: CalibrateRequest
+    reply: CalibrateReply
+    description: Open the valve repeatedly and report the volume per opening
+
+channels:
+  Licks: {payload: Lick, description: One event per detected lick}
+  Delivered: {payload: DeliveredTotal, retain_last: true, description: Total volume delivered so far}
+
+types:
+  Side:
+    enum: [left, right]
+
+  DeliverRequest:
+    properties:
+      Side: {$ref: Side, default: left}
+      VolumeUl: {type: number, exclusiveMinimum: 0, maximum: 20, description: Microliters}
+    required: [VolumeUl]
+
+  DeliverReply:
+    properties:
+      OpenMs: {type: number}
+    required: [OpenMs]
+
+  ValveBusy:
+    properties:
+      Side: {$ref: Side}
+    required: [Side]
+
+  CalibrateRequest:
+    properties:
+      Side: {$ref: Side, default: left}
+      Openings: {type: integer, default: 100, minimum: 1}
+
+  CalibrateReply:
+    properties:
+      UlPerMs: {type: number}
+    required: [UlPerMs]
+
+  Lick:
+    properties:
+      Side: {$ref: Side}
+    required: [Side]
+
+  DeliveredTotal:
+    properties:
+      TotalUl: {type: number}
+    required: [TotalUl]

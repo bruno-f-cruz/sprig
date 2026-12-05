@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- A sprig: one stem, two leaves. White on Bonsai red. -->
+  <rect width="256" height="256" rx="56" fill="#d81e2c"/>
+  <path d="M128 222 V92" fill="none" stroke="#ffffff" stroke-width="24" stroke-linecap="round"/>
+  <g fill="#ffffff">
+    <path transform="translate(122 170) scale(1.25) translate(-122 -170)" d="M122 170 C88 176 58 156 48 120 C86 112 116 132 122 170 Z"/>
+    <path transform="translate(134 150) scale(1.25) translate(-134 -150)" d="M134 150 C168 156 198 136 208 100 C170 92 140 112 134 150 Z"/>
+  </g>
+</svg>

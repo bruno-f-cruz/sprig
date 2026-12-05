@@ -1,0 +1,166 @@
+# Guide
+
+This page explains how sprig thinks about a rig and how to use it well. It assumes you
+have been through [Getting started](getting-started.md).
+
+## Servers own things, clients use them
+
+A **server** owns one device or program: a camera, a task, a valve. It is the authority
+on that thing, answers its operations and publishes its channels. A **client** uses it,
+and several clients can use one server at once. A rig is usually a few servers and one or
+two clients, such as the experiment script and a dashboard.
+
+Decide who is the server by asking who owns the hardware. When Bonsai drives the cameras
+and LEDs and a Python script runs the session, the workflow is the server and Python is a
+client; the FIP example in the repository works this way. When the task logic lives in
+Python and the rig's main workflow records video and shows trials, the Python task is the
+server and the workflow is a client, as in the behavior example. A program can be a server
+for one protocol and a client of another.
+
+Start order does not matter. Clients never queue requests for a server that is not there,
+so a `Start` typed while the rig was rebooting does not fire ten minutes later; `connect`
+simply times out, and you can retry it.
+
+## Operations
+
+An operation is a request/reply call, for anything whose outcome the caller must know:
+starting, stopping, configuring, measuring. Whatever happens, the caller gets exactly one
+answer: the reply, or an error with a code. Declared errors use their type name as the
+code (`AlreadyRunning`); the others are `invalid_params` when the request broke the
+schema, `method_not_found` when the server has no handler, `internal_error` when the
+handler failed, `no_reply` when a Bonsai `Reply` produced nothing, `timeout`, and
+`server_stopped` when the server stopped first.
+
+Requests run concurrently, so a slow `Measure` does not hold up a `Stop`. In Python keep
+handlers `async` and await slow work (`asyncio.to_thread` for blocking calls); in Bonsai,
+`Reply` runs once per call in parallel. Both server and client time out after 10 seconds
+by default, so raise both (`Server(..., timeout=60)`, `connect(..., timeout=60)`, or
+`Timeout` on the Bonsai operators) for long operations, and bound durations in the spec
+(`maximum: 10`) so a request cannot ask for more. When two calls must not overlap, refuse
+the second with a declared error such as `Busy` instead of queueing it silently. For
+something that runs indefinitely, like acquisition, use a `Start` and a `Stop` operation
+with a retained `State` channel rather than one call that never returns.
+
+## Errors are values
+
+A failed call does not throw by default. It returns a reply with `error` set, the way an
+HTTP response carries a status code, and you decide where failure becomes an exception
+with `raise_from_error()` in Python or `RaiseFromError` in Bonsai. On a rig most failures
+are expected and have an obvious response, and in a reactive workflow an unhandled
+exception stops everything, so values keep the common path readable.
+
+Design the errors callers should handle as types in the spec, list them on the operations
+that may return them, and give them the data needed to recover:
+
+```yaml
+operations:
+  Start: {request: StartRequest, reply: StartReply, errors: [AlreadyRunning]}
+types:
+  AlreadyRunning:
+    properties: {SessionId: {type: string}}
+    required: [SessionId]
+```
+
+A Python server raises `RpcFault(AlreadyRunning(session_id=current))`; a Bonsai server
+routes the refused case to `Raise` inside its `Reply`. The client reads it typed with
+`reply.error.as_(AlreadyRunning)` (in C#, `Reply.Error.As<AlreadyRunning>()`). Keep bugs
+and hardware faults as `internal_error` rather than a catch-all declared error. Mistakes
+in your own code, such as a request that breaks the schema, still raise immediately.
+
+## Channels and state
+
+A channel is a stream with one payload type. By default it carries **events** from the
+server to its clients, for data and things that happen: frames, trials, licks. Each event
+has a per-channel `seq`, so a client can tell when it missed some. Events are not stored,
+so a client only receives what is published after it subscribes.
+
+With `retain_last: true`, the server keeps the last value and sends it to each new
+subscriber at once. That is the right way to publish **state**: whether acquisition is
+running, the active settings, the total delivered. If a client could ask "what is X
+now?", publish X on a retained channel, publish the whole state rather than a change, and
+publish an initial value right after the server starts. Operations change state; retained
+channels tell everyone about it.
+
+With `direction: client_to_server`, clients send **notifications** and the server
+receives them with `server.receive(channel)` in Python or `Parse` in Bonsai. There is no
+reply, which suits frequent updates where only the latest value matters, like LED power
+from a slider. If the client needs to know the outcome, use an operation instead.
+
+On ZeroMQ each channel is a topic. When one server publishes the same kind of data for
+several sources, put the source in the payload (`Fiber: 0`) or declare one channel per
+source.
+
+## Health and restarts
+
+Every protocol carries two retained channels the runtime manages. `Lifecycle` says
+whether the program is up: the server publishes `started` with a new `Instance` id on
+every start, and `stopping` before it stops, after answering any running request with
+`server_stopped`. A client that hears no heartbeat for three periods (one second each by
+default) reports `lost` on its own `Lifecycle` stream, and reports the server again when
+heartbeats resume; a new `Instance` means the server restarted and its state is new.
+`client.alive` gives the same answer as a boolean.
+
+`Heartbeat` says whether the program is working well. The server re-sends its current
+status every period, and you set it by publishing, for example
+`Heartbeat(code=HeartbeatCode.WARNING, message="frames dropped")`, then `Heartbeat()` when
+it clears. Clients listen to it like any channel. Application state, such as whether a task
+is running, is not part of either; declare it yourself.
+
+## Addresses and several instances
+
+Where a server runs is a deployment decision, not part of the protocol. Each address is
+the one you pass, else the spec's optional `endpoints`, else the defaults 5555 and 5556
+(8080 for HTTP). Changing `endpoints` needs no version bump, and clients never compare it.
+Give each protocol its own ports in its spec so two protocols can share a machine.
+
+To run two copies of one protocol on a machine, start each server with its own ports and
+name, for example `Server(FipProtocol, name="fip-left")` behind
+`ZmqServerTransport(rpc="tcp://*:6555", events="tcp://*:6556")`. Clients only need the rpc
+address, such as `connect("zmq://localhost:6565", FipProtocol)`, because the server's
+answer to `Describe` tells them where its events are. In Bonsai, set `RpcAddress`,
+`EventsAddress` and `Name` on each `Create...` operator.
+
+## Versioning
+
+A protocol's `version` is semantic. Adding an operation, a channel, a declared error or an
+optional field is a minor change that older peers tolerate, because receivers ignore
+unknown fields and servers answer unknown operations with `method_not_found`. Loosening a
+constraint is a patch. Removing or renaming anything, changing a type, adding a required
+field, tightening a constraint or changing a channel's direction is a major change. On
+connect, clients refuse a server with another protocol name or major version, so a
+mismatched rig fails at the start of a session instead of in the middle of it.
+
+To evolve a protocol, prefer additive changes: add the new field with a default, or the
+new operation next to the old one, and remove the old one in the next major version.
+Regenerate and commit with the spec, and let CI's `sprig generate --check` catch anyone who
+forgets. The libraries are versioned separately: sprig 0.x implements spec format 1.
+
+## Recording
+
+Attach a recorder to the endpoint whose view you want to keep. A server's recording holds
+every client's requests and everything it published, starting with the current retained
+values; a client's holds what that client asked and saw, which is what you need to
+reproduce an experiment script's view. Recording both sides is cheap. Use one folder per
+session, with the subject and date in the path, and `folder=` to keep several protocols or
+instances apart.
+
+Each line of a recording is `{"direction": "in" | "out", "message": ...}` with the message
+exactly as sent, so pandas can read it directly with `pd.read_json(path, lines=True)`.
+`open_recording` gives typed events built from the recording's own `protocol.yml`. When a
+session looks wrong, check `Heartbeat.jsonl` and `Lifecycle.jsonl` first.
+
+## HTTP and clients without generated code
+
+A Python server can sit behind ZeroMQ and HTTP at once:
+`server.start(ZmqServerTransport(), HttpServerTransport(port=6580))`, with
+`pysprig[http]` installed. Over HTTP, `GET /describe` returns the manifest,
+`POST /rpc/Start` calls an operation, `GET /events/Frames` streams events as server-sent
+events (usable from a browser's `EventSource`), and `POST /events/LedPower` sends a
+notification. The Python client accepts `http://` URLs with the same API. Bonsai speaks
+ZeroMQ only. sprig has no authentication, so keep its ports on a trusted network.
+
+Every server describes itself, so a client can work without generated code:
+`sprig.connect("zmq://rig-3:6555")` with no protocol gives `client.manifest`, the server's
+spec, and `client.module`, a module with the same classes `sprig generate` would write.
+That suits notebooks and generic tools; use generated modules for experiments, where a type
+checker and `--check` help.

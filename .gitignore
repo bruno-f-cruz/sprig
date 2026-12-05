@@ -16,3 +16,4 @@ dotnet/artifacts/
 .bonsai/*.exe.settings
 .bonsai/*.dll
 *.bonsai.layout
+site/

@@ -11,3 +11,7 @@ spec = "examples/behavior/protocol.yml"
 python = "examples/behavior/behavior.py"
 bonsai = "examples/bonsai/Extensions"
 namespace = "Examples.Behavior"
+
+[[protocol]]
+spec = "examples/reward/protocol.yml"
+python = "examples/reward/reward.py"

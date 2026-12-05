@@ -65,7 +65,7 @@ dev-mode-dirs = ["src", "."]
 [tool.ruff]
 line-length = 120
 target-version = "py311"
-extend-exclude = ["examples/fip/fip.py", "examples/behavior/behavior.py", "tests/golden"]  # generated
+extend-exclude = ["examples/fip/fip.py", "examples/behavior/behavior.py", "examples/reward/reward.py", "tests/golden"]  # generated
 
 [tool.ruff.lint.per-file-ignores]
 # demos touch attributes only to show the error they raise, and start the C# host with Popen on purpose

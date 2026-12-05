@@ -1,0 +1,44 @@
+name: docs
+
+# Builds the site in docs/ with Zensical and publishes it to GitHub Pages: when a release
+# is published (from the release's tag, so the site documents the released version), or
+# when run by hand. Pull requests and pushes only check that the site builds.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+  pull_request:
+    paths: ['docs/**', 'zensical.toml', 'spec.md', 'CHANGELOG.md', 'examples/**']
+  push:
+    branches: [main]
+    paths: ['docs/**', 'zensical.toml', 'spec.md', 'CHANGELOG.md', 'examples/**']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v6
+      - name: Build the site
+        run: uvx zensical build --clean --strict
+      - if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
