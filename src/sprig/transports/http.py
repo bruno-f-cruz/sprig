@@ -44,7 +44,7 @@ def _sse(event: dict[str, t.Any]) -> str:
 
 
 class HttpServerTransport:
-    """``port`` defaults to the protocol spec's ``endpoints.http.port``."""
+    """``port`` defaults to the protocol spec's ``endpoints.http.port``, then 8080."""
 
     def __init__(self, host: str = "127.0.0.1", port: int | None = None) -> None:
         self.host, self.port = host, port or 0
@@ -114,7 +114,7 @@ class HttpServerTransport:
         return app
 
     async def start(self, server: Server) -> None:
-        self.port = self.port or server.protocol.spec().endpoints.http.port
+        self.port = self.port or server.protocol.spec().endpoints.http_port
         config = uvicorn.Config(self._app(server), host=self.host, port=self.port, log_level="warning", lifespan="off")
         self._uvicorn = uvicorn.Server(config)
         self._task = asyncio.create_task(self._uvicorn.serve())

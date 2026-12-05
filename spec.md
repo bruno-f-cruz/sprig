@@ -58,8 +58,8 @@ A spec is a YAML 1.2 mapping. Unknown keys MUST be refused at every level.
 | `protocol` | yes | Name (see Names). Default server name, recording folder and code prefix (`Fip` -> `FipProtocol`). |
 | `version` | yes | Semantic version of the protocol (section 11). |
 | `description` | no | Human text, carried into generated docs. |
-| `endpoints.zmq.rpc`, `endpoints.zmq.events` | no, 5555 and 5556 | Default ZeroMQ ports. MUST be distinct. |
-| `endpoints.http.port` | no, 8080 | Default HTTP port. |
+| `endpoints.zmq.rpc`, `endpoints.zmq.events` | no | Default ZeroMQ ports, used only when a server or client is given no address (section 10.1). If both are known they MUST be distinct. |
+| `endpoints.http.port` | no | Default HTTP port, used the same way. |
 | `operations.<name>` | no | `request` and `reply` (type names), `errors` (list of type names), `description`. |
 | `channels.<name>` | no | `payload` (type name), `direction` (`server_to_client` default, or `client_to_server`), `retain_last` (default false), `description`. |
 | `types.<Name>` | no | A schema (section 4). |
@@ -228,7 +228,9 @@ A transport carries messages unchanged; the semantics above do not depend on it.
 | client DEALER -> server ROUTER | `endpoints.zmq.rpc` | requests, notifications, `_Alive`; replies and errors back | one frame: the message JSON |
 | server XPUB -> client SUB | `endpoints.zmq.events` | events | two frames: `name`, message JSON |
 
-- Servers bind `tcp://*:<port>`; clients connect `tcp://<host>:<port>`, taking ports from the spec unless given.
+- Servers bind `tcp://*:<port>`; clients connect `tcp://<host>:<port>`.
+- **Addresses.** `endpoints` are deployment defaults, not part of the protocol. Each port is taken from, in order: the address given to the server or client; the spec's `endpoints`; the library defaults 5555 (rpc), 5556 (events) and 8080 (HTTP). Implementations MUST let every address be overridden. A normalized spec carries only the ports its author declared.
+- A client needs only the rpc address: `Describe` returns the addresses the server bound (`bound`), and the client SHOULD take the events address from there.
 - Clients MUST set `ZMQ_IMMEDIATE` (NetMQ `DelayAttachOnConnect`) so nothing is queued for an absent server.
 - Servers MUST set `ZMQ_XPUB_VERBOSE` and re-send a retained channel's value when they see a subscription to it.
 - ZeroMQ subscriptions match topic prefixes, so a receiver MUST check that the message `name` equals the channel it wants.
@@ -247,7 +249,7 @@ The header fields travel as `x-sprig-id`, `x-sprig-source` and `x-sprig-seq`; th
 
 ## 11. Versioning and compatibility
 
-Three versions are independent: the spec format (`sprig: 1`), each protocol's `version`, and the library packages.
+Three versions are independent: the spec format (`sprig: 1`), each protocol's `version`, and the library packages. Library releases 0.x implement spec format 1; a new spec format comes with a new library minor (pre-1.0) or major version.
 
 **On connect.** A client built from a spec MUST call `Describe` and refuse the server if its `protocol` differs or its major version differs. A client with no generated code MAY build its types from the manifest instead.
 
@@ -260,6 +262,8 @@ Three versions are independent: the spec format (`sprig: 1`), each protocol's `v
 | Remove or rename anything; change a type; add a required field; tighten a constraint; change a channel's direction | major |
 
 The minor rules hold because receivers ignore undeclared fields (section 4), a client never calls an operation it does not know, and a server answers an unknown operation with `method_not_found`.
+
+**Endpoints.** `endpoints` is not part of the contract: changing it needs no version bump, and `Describe` never compares it.
 
 **Wire format.** The header (section 5) and the base protocol (section 8) belong to spec format 1. Changing either needs a new `sprig` value.
 

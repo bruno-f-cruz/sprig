@@ -1,7 +1,7 @@
 ---
 type: Component
 title: Python client
-description: connect() checks the server's describe reply against the protocol; invoke/listen/send return messages; replies are values; client.module builds classes from the manifest; lifecycle, clock offset, keepalive.
+description: connect() checks the server's describe reply against the protocol; invoke/listen/send return messages; replies are values; client.module builds classes from the manifest; lifecycle, keepalive.
 resource: src/sprig/client.py
 tags: [client, python, typing]
 timestamp: 2026-11-30T00:00:00Z

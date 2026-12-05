@@ -1,5 +1,7 @@
 # sprig
 
+[![ci](https://github.com/bruno-f-cruz/sprig/actions/workflows/ci.yml/badge.svg)](https://github.com/bruno-f-cruz/sprig/actions/workflows/ci.yml) [![PyPI](https://img.shields.io/pypi/v/pysprig)](https://pypi.org/project/pysprig/) [![NuGet](https://img.shields.io/nuget/v/BFC.Sprig)](https://www.nuget.org/packages/BFC.Sprig/)
+
 Request/reply operations and pub/sub channels written once, as a YAML spec, with generated servers and clients for Python and Bonsai (C#).
 
 ```text
@@ -43,7 +45,7 @@ types:                                  # JSON Schema; `type: object` is implied
   # ...
 ```
 
-`heartbeat` and `lifecycle` channels are added to every protocol. Binary fields are `{type: string, format: byte}`. The loader checks names, references, defaults and ports, and reports `file:line: key: problem`. Full example: [examples/fip/protocol.yml](examples/fip/protocol.yml).
+`Heartbeat` and `Lifecycle` channels are added to every protocol. Binary fields are `{type: string, format: byte}`. The loader checks names, references, defaults and ports, and reports `file:line: key: problem`. Full example: [examples/fip/protocol.yml](https://github.com/bruno-f-cruz/sprig/blob/main/examples/fip/protocol.yml).
 
 ## Generate
 
@@ -111,7 +113,7 @@ Timer -> MakeEmpty -> Request (Start) -> RaiseFromError -> ...                  
 SubscribeSubject (Fip) -> Record (Path = D:\sessions)
 ```
 
-`Parse` subscribes to a server or client; `Reply` (nested) answers parsed requests concurrently; `Request` emits replies with `Error`, and `RaiseFromError` turns an error into an exception; `Publish` sends on a channel; `Record` writes a recording. Wrong types and wiring fail at build time. See [Bonsai operators](docs/knowledge/codegen/bonsai-operators.md).
+`Parse` subscribes to a server or client; `Reply` (nested) answers parsed requests concurrently; `Request` emits replies with `Error`, and `RaiseFromError` turns an error into an exception; `Publish` sends on a channel; `Record` writes a recording. Wrong types and wiring fail at build time. See [Bonsai operators](https://github.com/bruno-f-cruz/sprig/blob/main/docs/knowledge/codegen/bonsai-operators.md).
 
 ## Built in, on both sides
 
@@ -142,4 +144,4 @@ uv run pytest && uv run pytest -m interop && dotnet test dotnet/Sprig.slnx
 .bonsai/setup.cmd && scripts/demo.ps1        # the example in the Bonsai editor with a keyboard-driven Python client
 ```
 
-See [build and run](docs/knowledge/workflows/build-and-run.md), [testing](docs/knowledge/workflows/testing.md), [packaging](docs/knowledge/workflows/packaging.md). License: MIT.
+See [build and run](https://github.com/bruno-f-cruz/sprig/blob/main/docs/knowledge/workflows/build-and-run.md), [testing](https://github.com/bruno-f-cruz/sprig/blob/main/docs/knowledge/workflows/testing.md), [packaging](https://github.com/bruno-f-cruz/sprig/blob/main/docs/knowledge/workflows/packaging.md). License: MIT.

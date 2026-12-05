@@ -5,8 +5,8 @@
     <Authors>Bruno Cruz</Authors>
     <Copyright>Copyright (c) 2026 Bruno Cruz</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <PackageProjectUrl>https://github.com/bruno-f-cruz/comrx</PackageProjectUrl>
-    <RepositoryUrl>https://github.com/bruno-f-cruz/comrx.git</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/bruno-f-cruz/sprig</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/bruno-f-cruz/sprig.git</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <IncludeSymbols>true</IncludeSymbols>

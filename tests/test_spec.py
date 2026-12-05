@@ -115,7 +115,8 @@ def test_normalization() -> None:
     assert set(BUILTIN_TYPES) <= set(s.types)
     assert list(s.channels)[:2] == list(BASE_CHANNELS)
     assert s.channels["Heartbeat"].retain_last
-    assert s.endpoints.zmq.rpc == 5555 and s.endpoints.zmq.events == 5556 and s.endpoints.http.port == 8080
+    assert s.endpoints.zmq.rpc is None and s.endpoints.http.port is None  # undeclared ports stay out of the spec
+    assert s.endpoints.zmq_rpc == 5555 and s.endpoints.zmq_events == 5556 and s.endpoints.http_port == 8080
     assert s.class_name == "DemoProtocol"
     assert set(s.user_types) == {"Thing", "Mode", "Bare"}
 
@@ -149,7 +150,7 @@ def test_manifest_from_another_version_keeps_our_base_types() -> None:
 
 def test_directions_and_defaults_of_examples() -> None:
     fip = load_spec(ROOT / "examples" / "fip" / "protocol.yml")
-    assert fip.endpoints.zmq.rpc == 6555
+    assert fip.endpoints.zmq_rpc == 6555
     assert fip.channels["LedPower"].direction is Direction.CLIENT_TO_SERVER
     assert fip.operations["Start"].errors == ["AlreadyRunning"]
 

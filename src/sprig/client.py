@@ -390,10 +390,10 @@ async def connect(
     parsed = urlparse(url)
     ports = protocol.spec().endpoints if protocol is not None and protocol.__protocol_spec__ is not None else None
     if parsed.scheme == "zmq":
-        transport: t.Any = ZmqClientTransport(url, ports.zmq.rpc if ports else None)
+        transport: t.Any = ZmqClientTransport(url, ports.zmq_rpc if ports else None)
     elif parsed.scheme in ("http", "https"):
         if parsed.port is None and ports is not None:
-            url = f"{parsed.scheme}://{parsed.hostname}:{ports.http.port}{parsed.path}"
+            url = f"{parsed.scheme}://{parsed.hostname}:{ports.http_port}{parsed.path}"
         from .transports import HttpClientTransport  # the http extra
 
         transport = HttpClientTransport(url)

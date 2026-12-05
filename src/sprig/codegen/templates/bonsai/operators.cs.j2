@@ -17,8 +17,8 @@ namespace {{ namespace }}
     {
         public const string Name = "{{ spec.protocol }}";
         public const string Version = "{{ spec.version }}";
-        public const int DefaultRpcPort = {{ spec.endpoints.zmq.rpc }};
-        public const int DefaultEventsPort = {{ spec.endpoints.zmq.events }};
+        public const int DefaultRpcPort = {{ spec.endpoints.zmq_rpc }};
+        public const int DefaultEventsPort = {{ spec.endpoints.zmq_events }};
 
         /// <summary>The normalized manifest, as describe returns it.</summary>
         public const string ManifestJson = {{ manifest_json | verbatim }};
@@ -87,8 +87,8 @@ namespace {{ namespace }}
         public Create{{ cls }}{{ side.name }}()
         {
             Name = "{{ spec.protocol }}";
-            RpcAddress = "tcp://{{ side.host }}:{{ spec.endpoints.zmq.rpc }}";
-            EventsAddress = "tcp://{{ side.host }}:{{ spec.endpoints.zmq.events }}";
+            RpcAddress = "tcp://{{ side.host }}:{{ spec.endpoints.zmq_rpc }}";
+            EventsAddress = "tcp://{{ side.host }}:{{ spec.endpoints.zmq_events }}";
             Timeout = TimeSpan.FromSeconds(10);
 {%- if side.server %}
             HeartbeatPeriod = TimeSpan.FromSeconds(1);

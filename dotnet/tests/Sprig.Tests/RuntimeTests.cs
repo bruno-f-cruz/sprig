@@ -30,6 +30,21 @@ namespace Sprig.Tests
         }
 
         [TestMethod]
+        public void ClientFollowsTheEventsAddressTheServerBound()
+        {
+            var (rpc, events) = Ports.Pair();
+            var wrong = Ports.Free();
+            while (wrong == rpc || wrong == events) wrong = Ports.Free();
+            using (var server = new Fip.FipProtocolServer("fip", $"tcp://*:{rpc}", $"tcp://*:{events}", TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(0.2)))
+            using (var client = new Fip.FipProtocolClient("tests", $"tcp://localhost:{rpc}", $"tcp://localhost:{wrong}", TimeSpan.FromSeconds(5)))
+            {
+                var heartbeat = client.Events(ManagedChannels.Heartbeat).FirstAsync().Timeout(TimeSpan.FromSeconds(5)).Wait();
+                Assert.AreEqual("fip", heartbeat.Source);
+                Assert.AreEqual($"tcp://localhost:{events}", client.EventsAddress);
+            }
+        }
+
+        [TestMethod]
         public void RequestAndReply()
         {
             var (server, client) = Pair();

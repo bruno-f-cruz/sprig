@@ -86,6 +86,8 @@ namespace Sprig
             // otherwise be delivered when it comes back, after its caller timed out.
             dealer.Options.DelayAttachOnConnect = true;
             dealer.Connect(rpcAddress);
+            this.rpcAddress = rpcAddress;
+            this.eventsAddress = eventsAddress;
             sub.Options.Linger = TimeSpan.Zero;
             sub.Connect(eventsAddress);
             sub.SubscribeToAnyTopic();
@@ -123,6 +125,7 @@ namespace Sprig
             var manifest = reply.Payload as JObject;
             if (reply.Kind != MessageKind.Reply || manifest == null) return;
             ServerManifest = manifest;
+            FollowBoundEvents(manifest);
             var protocol = (string)manifest["protocol"];
             var version = (string)manifest["version"] ?? "0";
             int major;
@@ -133,6 +136,41 @@ namespace Sprig
             Fault = fault;
             Trace.TraceError($"{Name}: {fault.Message}");
             lock (eventsGate) events.OnError(fault);
+        }
+
+        string rpcAddress;
+        string eventsAddress;
+
+        /// <summary>The address the events socket is connected to; follows the one the server reports binding.</summary>
+        public string EventsAddress => eventsAddress;
+
+        /// <summary>
+        /// Spec section 10.1: the server's describe reply carries the addresses it bound. When its events address differs
+        /// from the one this client was given, reconnect to it, so a client only needs the rpc address. Runs on the poller.
+        /// </summary>
+        void FollowBoundEvents(JObject manifest)
+        {
+            var bound = (string)manifest["bound"]?["zmq.events"];
+            if (string.IsNullOrEmpty(bound)) return;
+            var resolved = ResolveHost(bound, rpcAddress);
+            if (resolved == eventsAddress) return;
+            try
+            {
+                sub.Disconnect(eventsAddress);
+                sub.Connect(resolved);
+                eventsAddress = resolved;
+            }
+            catch (Exception e)
+            {
+                Trace.TraceWarning($"{Name}: could not follow the server's events address {resolved}: {e.Message}");
+            }
+        }
+
+        /// <summary>A server binds tcp://*:p or tcp://0.0.0.0:p; a client reaches it on the host of its rpc address.</summary>
+        internal static string ResolveHost(string bound, string rpcAddress)
+        {
+            var rpc = new Uri(rpcAddress);
+            return bound.Replace("tcp://*:", $"tcp://{rpc.Host}:").Replace("tcp://0.0.0.0:", $"tcp://{rpc.Host}:");
         }
 
         /// <summary>The name this client signs its messages with.</summary>

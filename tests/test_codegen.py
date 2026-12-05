@@ -89,7 +89,7 @@ def test_generated_protocol_class(kitchen) -> None:  # type: ignore[no-untyped-d
     assert P.configure.errors == (kitchen.Rejected, kitchen.Busy)
     assert P.command.direction is sprig.Direction.CLIENT_TO_SERVER
     assert set(P.__channels__) == {"Heartbeat", "Lifecycle", "Readings", "Status", "Command"}
-    assert P.spec().endpoints.zmq.rpc == 9100
+    assert P.spec().endpoints.zmq_rpc == 9100
 
 
 def test_runtime_module_equals_static_module() -> None:

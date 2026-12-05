@@ -44,9 +44,9 @@ class ZmqServerTransport:
 
     async def start(self, server: Server) -> None:
         self._server = server
-        ports = server.protocol.spec().endpoints.zmq
-        self._rpc_addr = self._rpc_addr or f"tcp://*:{ports.rpc}"
-        self._events_addr = self._events_addr or f"tcp://*:{ports.events}"
+        ports = server.protocol.spec().endpoints
+        self._rpc_addr = self._rpc_addr or f"tcp://*:{ports.zmq_rpc}"
+        self._events_addr = self._events_addr or f"tcp://*:{ports.zmq_events}"
         self._router = self._ctx.socket(zmq.ROUTER)
         self._router.bind(self._rpc_addr)
         self._xpub = self._ctx.socket(zmq.XPUB)
