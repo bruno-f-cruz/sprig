@@ -65,6 +65,14 @@ class ZmqServerTransport:
             task.cancel()
             await self._router.send_multipart([identity, _dumps(self._server.stopped_error(id_, name))])
         self._inflight.clear()
+        # So do requests that arrived but were not read yet.
+        while await self._router.poll(0):
+            frames = await self._router.recv_multipart()
+            with contextlib.suppress(ValueError):
+                msg = json.loads(frames[-1])
+                if isinstance(msg, dict) and msg.get("kind") == "request":
+                    stopped = self._server.stopped_error(str(msg.get("id", "?")), str(msg.get("name", "?")))
+                    await self._router.send_multipart([frames[0], _dumps(stopped)])
         self._router.close(FLUSH_MS)
         self._xpub.close(FLUSH_MS)
 

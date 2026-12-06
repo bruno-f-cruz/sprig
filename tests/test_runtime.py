@@ -185,8 +185,10 @@ async def test_lost_when_heartbeats_stop() -> None:
 async def test_server_stopped_answers_a_running_request() -> None:
     rpc, events = free_ports()
     server = Server(FipProtocol, timeout=30)
+    running = asyncio.Event()
 
     async def slow(request: Request[MeasureRequest]) -> MeasureReply:
+        running.set()
         await asyncio.sleep(10)
         raise AssertionError("not reached")
 
@@ -196,9 +198,25 @@ async def test_server_stopped_answers_a_running_request() -> None:
     await server.start(ZmqServerTransport(f"tcp://*:{rpc}", f"tcp://*:{events}"))
     async with await connect(f"zmq://localhost:{rpc}", FipProtocol, timeout=30) as fip:
         pending = asyncio.create_task(fip.invoke(FipProtocol.measure, MeasureRequest(led=Led.RED)))
-        await asyncio.sleep(0.3)
+        await asyncio.wait_for(running.wait(), 10)
         await server.stop()
         reply = await pending
+        assert reply.error is not None and reply.error.code == ErrorCode.SERVER_STOPPED
+
+
+async def test_server_stopped_answers_a_request_not_yet_read() -> None:
+    rpc, events = free_ports()
+    server = Server(FipProtocol, timeout=30)
+    server.handle(FipProtocol.measure)(lambda r: MeasureReply(led=Led.RED, duration_s=1, mean_counts=0))
+    transport = ZmqServerTransport(f"tcp://*:{rpc}", f"tcp://*:{events}")
+    await server.start(transport)
+    async with await connect(f"zmq://localhost:{rpc}", FipProtocol, timeout=30) as fip:
+        for task in transport._tasks:  # stop reading, as if the server were busy when the request arrived
+            task.cancel()
+        pending = asyncio.create_task(fip.invoke(FipProtocol.measure, MeasureRequest(led=Led.RED)))
+        await asyncio.sleep(0.3)
+        await server.stop()
+        reply = await asyncio.wait_for(pending, 10)
         assert reply.error is not None and reply.error.code == ErrorCode.SERVER_STOPPED
 
 
@@ -253,8 +271,10 @@ async def test_http_server_stopped_answers_running_requests() -> None:
 
     port = free_port()
     server = Server(FipProtocol, timeout=30)
+    running = asyncio.Event()
 
     async def slow(request: Request[MeasureRequest]) -> MeasureReply:
+        running.set()
         await asyncio.sleep(10)
         raise AssertionError("not reached")
 
