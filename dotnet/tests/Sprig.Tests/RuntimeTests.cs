@@ -61,7 +61,10 @@ namespace Sprig.Tests
         [TestMethod]
         public void SendReturnsErrorsAsValues()
         {
-            var (server, client) = Pair(timeoutSeconds: 0.5);
+            // The server waits longer than the client, so the client's timeout is the one that fires.
+            var (rpc, events) = Ports.Pair();
+            var server = new Fip.FipProtocolServer("fip", $"tcp://*:{rpc}", $"tcp://*:{events}", TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(0.2));
+            var client = new Fip.FipProtocolClient("tests", $"tcp://localhost:{rpc}", $"tcp://localhost:{events}", TimeSpan.FromSeconds(0.5));
             using (server)
             using (client)
             {
