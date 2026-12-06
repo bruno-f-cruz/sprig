@@ -4,6 +4,9 @@
 #   v0.1.0-dev3 -> PyPI 0.1.0.dev3  NuGet 0.1.0-dev3
 # Both registries use trusted publishing (GitHub OIDC); no API keys are stored.
 #
+# Windows only runs the tests that need it (.NET Framework 4.7.2 and Python <-> Bonsai). The packages are built,
+# checked and published on Linux. Run it by hand with a tag to do everything except publishing.
+#
 # One-time setup:
 #   PyPI:  add a (pending) trusted publisher for project "sprigpy": this repository, workflow release.yml,
 #          environment "pypi".
@@ -13,27 +16,51 @@ name: release
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Version tag to build as (vX.Y.Z or vX.Y.Z-devW); nothing is published
+        required: true
+        default: v0.0.0-dev0
 
 env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
 
 jobs:
+  test-windows:
+    runs-on: windows-latest  # net472 tests and the Bonsai host need Windows
+    steps:
+      - uses: actions/checkout@v7
+        with: {fetch-depth: 0}
+      - uses: actions/setup-dotnet@v5
+        with: {dotnet-version: 8.x}
+      - uses: astral-sh/setup-uv@v6
+        with: {python-version: '3.13'}
+      - run: dotnet tool restore
+      - run: uv sync --all-extras
+      - run: dotnet build dotnet/Sprig.slnx -c Release
+      - run: dotnet test dotnet/Sprig.slnx -c Release --no-build
+      - run: uv run pytest -m "interop or not interop"
+
   build:
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
+    outputs:
+      python: ${{ steps.version.outputs.python }}
+      nuget: ${{ steps.version.outputs.nuget }}
     steps:
       - uses: actions/checkout@v7
         with: {fetch-depth: 0}
       - id: version
         name: Versions from the tag
-        shell: pwsh
         run: |
-          $tag = "${{ github.event.release.tag_name }}"
-          if ($tag -notmatch '^v(\d+\.\d+\.\d+)(-dev(\d+))?$') { throw "tag must be vX.Y.Z or vX.Y.Z-devW, got $tag" }
-          $nuget = $tag.Substring(1)
-          $python = if ($Matches[2]) { "$($Matches[1]).dev$($Matches[3])" } else { $Matches[1] }
-          "nuget=$nuget" >> $env:GITHUB_OUTPUT
-          "python=$python" >> $env:GITHUB_OUTPUT
+          if [[ ! "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)(-dev([0-9]+))?$ ]]; then
+            echo "::error::tag must be vX.Y.Z or vX.Y.Z-devW, got $TAG"; exit 1
+          fi
+          python="${BASH_REMATCH[1]}${BASH_REMATCH[3]:+.dev${BASH_REMATCH[3]}}"
+          echo "nuget=${TAG#v}" >> "$GITHUB_OUTPUT"
+          echo "python=$python" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-dotnet@v5
         with: {dotnet-version: 8.x}
       - uses: astral-sh/setup-uv@v6
@@ -44,24 +71,28 @@ jobs:
       - run: uv run ruff format --check src scripts tests examples
       - run: uv run mypy src/sprig
       - run: uv run sprig generate --check
-      - run: dotnet build dotnet/Sprig.slnx -c Release -p:Version=${{ steps.version.outputs.nuget }}
-      - run: dotnet test dotnet/Sprig.slnx -c Release --no-build
-      - run: uv run pytest -m "interop or not interop"
-      - run: dotnet pack dotnet/Sprig.slnx -c Release --no-build -p:Version=${{ steps.version.outputs.nuget }} -o dist/nuget
+      - run: uv run pytest
+      - run: dotnet pack dotnet/Sprig.slnx -c Release -p:Version=${{ steps.version.outputs.nuget }} -o dist/nuget
       - run: uv build -o dist/python
+        env:
+          SETUPTOOLS_SCM_PRETEND_VERSION: ${{ steps.version.outputs.python }}  # hatch-vcs: the tag's version
       - name: Package versions match the tag
-        shell: pwsh
         run: |
-          $py = "${{ steps.version.outputs.python }}"; $nu = "${{ steps.version.outputs.nuget }}"
-          if (!(Test-Path "dist/python/sprigpy-$py-py3-none-any.whl")) { throw "wheel is not sprigpy ${py}: $(Get-ChildItem dist/python)" }
-          foreach ($id in "BFC.Sprig", "BFC.Bonsai.Sprig") {
-            if (!(Test-Path "dist/nuget/$id.$nu.nupkg")) { throw "missing ${id}.${nu}.nupkg: $(Get-ChildItem dist/nuget)" }
-          }
+          ls -l dist/python dist/nuget
+          py=${{ steps.version.outputs.python }}; nu=${{ steps.version.outputs.nuget }}
+          test -f "dist/python/sprigpy-$py-py3-none-any.whl" || { echo "::error::no sprigpy $py wheel"; exit 1; }
+          test -f "dist/python/sprigpy-$py.tar.gz" || { echo "::error::no sprigpy $py sdist"; exit 1; }
+          for id in BFC.Sprig BFC.Bonsai.Sprig; do
+            test -f "dist/nuget/$id.$nu.nupkg" || { echo "::error::no $id $nu package"; exit 1; }
+            unzip -l "dist/nuget/$id.$nu.nupkg" | grep -q "lib/net472/" || { echo "::error::$id has no net472 build"; exit 1; }
+            unzip -l "dist/nuget/$id.$nu.nupkg" | grep -q "lib/net8.0/" || { echo "::error::$id has no net8.0 build"; exit 1; }
+          done
       - uses: actions/upload-artifact@v4
         with: {name: dist, path: dist}
 
   pypi:
-    needs: build
+    if: github.event_name == 'release'
+    needs: [test-windows, build]
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
@@ -73,7 +104,8 @@ jobs:
         with: {packages-dir: dist/python}
 
   nuget:
-    needs: build
+    if: github.event_name == 'release'
+    needs: [test-windows, build]
     runs-on: ubuntu-latest
     environment: nuget
     permissions:
