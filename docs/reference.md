@@ -92,7 +92,7 @@ rec: rec.attach(client)`. `open_recording(path)` returns a `Recording` with
 
 The transports are in `sprig.transports`: `ZmqServerTransport(rpc=None, events=None)` takes
 addresses like `tcp://*:6555`, and `HttpServerTransport(host="127.0.0.1", port=None)` needs
-`pysprig[http]`.
+`sprigpy[http]`.
 
 ## Bonsai
 

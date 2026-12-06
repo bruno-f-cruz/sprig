@@ -1,7 +1,7 @@
 ---
 type: Playbook
 title: Packaging, CI and releases
-description: What is published (pysprig on PyPI, BFC.Sprig and BFC.Sprig.Bonsai on NuGet), versions from release tags (vX.Y.Z, vX.Y.Z-devW), the ci.yml jobs, and trusted publishing to both registries.
+description: What is published (sprigpy on PyPI, BFC.Sprig and BFC.Sprig.Bonsai on NuGet), versions from release tags (vX.Y.Z, vX.Y.Z-devW), the ci.yml jobs, and trusted publishing to both registries.
 resource: .github/workflows/
 tags: [packaging, pypi, nuget, ci, release]
 timestamp: 2026-11-30T00:00:00Z
@@ -9,8 +9,8 @@ timestamp: 2026-11-30T00:00:00Z
 
 | Package | Registry | Import / namespace | Contains |
 |---|---|---|---|
-| `pysprig` | PyPI | `import sprig`, command `sprig` | spec loader, generator and CLI, templates, runtime, ZeroMQ, recording; `py.typed` |
-| `pysprig[http]` | PyPI extra | `sprig.transports` | HTTP transport (fastapi, uvicorn, httpx) |
+| `sprigpy` | PyPI | `import sprig`, command `sprig` | spec loader, generator and CLI, templates, runtime, ZeroMQ, recording; `py.typed` |
+| `sprigpy[http]` | PyPI extra | `sprig.transports` | HTTP transport (fastapi, uvicorn, httpx) |
 | `BFC.Sprig` | NuGet (net472; net8.0) | `Sprig` (assembly `Sprig`) | C# runtime, no Bonsai dependency |
 | `BFC.Sprig.Bonsai` | NuGet (net472; net8.0), tag `Bonsai Rx` | `Bonsai.Sprig` (assembly `Bonsai.Sprig`) | operators; depends on BFC.Sprig and Bonsai.Core |
 
@@ -45,6 +45,6 @@ On a published GitHub release: check the tag, run generate --check, the C# tests
 
 One-time setup:
 
-1. PyPI: add a pending trusted publisher for project `pysprig` (this repository, workflow `release.yml`, environment `pypi`).
+1. PyPI: add a pending trusted publisher for project `sprigpy` (this repository, workflow `release.yml`, environment `pypi`).
 2. nuget.org: add a trusted publishing policy (this repository, workflow `release.yml`, environment `nuget`), and the repository secret `NUGET_USER` = the nuget.org profile name.
 3. GitHub: create the environments `pypi` and `nuget`.

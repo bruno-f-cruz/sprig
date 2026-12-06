@@ -1,6 +1,6 @@
 # sprig
 
-[![ci](https://github.com/bruno-f-cruz/sprig/actions/workflows/ci.yml/badge.svg)](https://github.com/bruno-f-cruz/sprig/actions/workflows/ci.yml) [![PyPI](https://img.shields.io/pypi/v/pysprig)](https://pypi.org/project/pysprig/) [![NuGet](https://img.shields.io/nuget/v/BFC.Sprig)](https://www.nuget.org/packages/BFC.Sprig/)
+[![ci](https://github.com/bruno-f-cruz/sprig/actions/workflows/ci.yml/badge.svg)](https://github.com/bruno-f-cruz/sprig/actions/workflows/ci.yml) [![PyPI](https://img.shields.io/pypi/v/sprigpy)](https://pypi.org/project/sprigpy/) [![NuGet](https://img.shields.io/nuget/v/BFC.Sprig)](https://www.nuget.org/packages/BFC.Sprig/)
 
 Request/reply operations and pub/sub channels written once, as a YAML spec, with generated servers and clients for Python and Bonsai (C#).
 
@@ -14,7 +14,7 @@ Transports: ZeroMQ (Python and Bonsai) and HTTP with server-sent events (Python)
 
 | Package | Install |
 |---|---|
-| `pysprig` (Python; `import sprig`) | `pip install pysprig` (`pysprig[http]` for HTTP) |
+| `sprigpy` (Python; `import sprig`) | `pip install sprigpy` (`sprigpy[http]` for HTTP) |
 | `BFC.Sprig` (C# runtime) and `BFC.Sprig.Bonsai` (operators) | NuGet, or the Bonsai package manager |
 
 ## Write a spec

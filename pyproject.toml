@@ -1,5 +1,5 @@
 [project]
-name = "pysprig"
+name = "sprigpy"
 dynamic = ["version"]
 description = "Request/reply and pub/sub protocols written as YAML specs, with generated clients and servers for Python and Bonsai"
 readme = "README.md"

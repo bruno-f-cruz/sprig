@@ -153,7 +153,7 @@ session looks wrong, check `Heartbeat.jsonl` and `Lifecycle.jsonl` first.
 
 A Python server can sit behind ZeroMQ and HTTP at once:
 `server.start(ZmqServerTransport(), HttpServerTransport(port=6580))`, with
-`pysprig[http]` installed. Over HTTP, `GET /describe` returns the manifest,
+`sprigpy[http]` installed. Over HTTP, `GET /describe` returns the manifest,
 `POST /rpc/Start` calls an operation, `GET /events/Frames` streams events as server-sent
 events (usable from a browser's `EventSource`), and `POST /events/LedPower` sends a
 notification. The Python client accepts `http://` URLs with the same API. Bonsai speaks

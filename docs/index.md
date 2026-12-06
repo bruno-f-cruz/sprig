@@ -77,7 +77,7 @@ async with await connect("zmq://rig-3", FipProtocol) as fip:
         print(event.seq, event.payload.fps)
 ```
 
-Install it with `pip install pysprig` for Python, and the `BFC.Sprig.Bonsai` package from
+Install it with `pip install sprigpy` for Python, and the `BFC.Sprig.Bonsai` package from
 the Bonsai package manager. Then follow [Getting started](getting-started.md).
 
 sprig is released under the MIT license. Report problems on

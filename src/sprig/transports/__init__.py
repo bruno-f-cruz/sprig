@@ -1,4 +1,4 @@
-"""Transports. ZeroMQ is always available; HTTP needs the ``http`` extra (``pip install pysprig[http]``)."""
+"""Transports. ZeroMQ is always available; HTTP needs the ``http`` extra (``pip install sprigpy[http]``)."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ def __getattr__(name: str) -> t.Any:
             from . import http
         except ModuleNotFoundError as e:
             raise ModuleNotFoundError(
-                f"{name} needs the http extra: pip install 'pysprig[http]' ({e.name} missing)"
+                f"{name} needs the http extra: pip install 'sprigpy[http]' ({e.name} missing)"
             ) from e
         return getattr(http, name)
     raise AttributeError(name)

@@ -36,7 +36,7 @@ RPC_KINDS = frozenset({"request", "reply", "error"})
 
 def _sprig_version() -> str:
     try:
-        return version("pysprig")
+        return version("sprigpy")
     except PackageNotFoundError:
         return "dev"
 

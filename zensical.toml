@@ -80,7 +80,7 @@ link = "https://github.com/bruno-f-cruz/sprig"
 
 [[project.extra.social]]
 icon = "fontawesome/brands/python"
-link = "https://pypi.org/project/pysprig/"
+link = "https://pypi.org/project/sprigpy/"
 
 [[project.extra.social]]
 icon = "simple/nuget"

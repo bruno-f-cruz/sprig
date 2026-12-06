@@ -14,4 +14,4 @@ timestamp: 2026-11-30T00:00:00Z
 | `GET /events/{channel}` | | SSE; `id:` is `seq`, `data:` the event message |
 | `POST /events/{channel}` | payload | 202 |
 
-Headers `x-sprig-id`, `x-sprig-source`, `x-sprig-seq` fill in the message header; the server stamps the timestamp on receipt. Port defaults to the spec's `endpoints.http.port`. Stopping answers running requests with `server_stopped` and ends event streams. Install with `pip install pysprig[http]`. Bonsai does not speak HTTP.
+Headers `x-sprig-id`, `x-sprig-source`, `x-sprig-seq` fill in the message header; the server stamps the timestamp on receipt. Port defaults to the spec's `endpoints.http.port`. Stopping answers running requests with `server_stopped` and ends event streams. Install with `pip install sprigpy[http]`. Bonsai does not speak HTTP.
