@@ -1,6 +1,6 @@
 Push-Location $PSScriptRoot
-# BFC.Sprig and BFC.Sprig.Bonsai are not on nuget.org yet: pack them into the local feed NuGet.config points at.
-if (!(Get-ChildItem "../dotnet/artifacts/BFC.Sprig.Bonsai.*.nupkg" -ErrorAction SilentlyContinue)) {
+# BFC.Sprig and BFC.Bonsai.Sprig are not on nuget.org yet: pack them into the local feed NuGet.config points at.
+if (!(Get-ChildItem "../dotnet/artifacts/BFC.Bonsai.Sprig.*.nupkg" -ErrorAction SilentlyContinue)) {
     dotnet pack ../dotnet/Sprig.slnx -c Release -v q
 }
 if (!(Test-Path "./Bonsai.exe")) {

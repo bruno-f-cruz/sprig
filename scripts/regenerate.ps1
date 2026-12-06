@@ -1,5 +1,5 @@
 # Regenerates everything from the specs: Python modules, C# types and operators (sprig generate), the BFC.Sprig and
-# BFC.Sprig.Bonsai packages (and the caches holding the old copy), the Bonsai environment, and the .bonsai workflows.
+# BFC.Bonsai.Sprig packages (and the caches holding the old copy), the Bonsai environment, and the .bonsai workflows.
 #   scripts/regenerate.ps1
 $ErrorActionPreference = "Stop"
 
@@ -16,8 +16,8 @@ try {
     Invoke-Step "Build Sprig, Bonsai.Sprig and the interop host" { dotnet build dotnet/Sprig.slnx -v q --nologo }
 
     # The package version stays fixed while iterating, so drop every cached copy before repacking.
-    Invoke-Step "Pack BFC.Sprig and BFC.Sprig.Bonsai" {
-        $stale = @("dotnet/artifacts") + @("bfc.sprig", "bfc.sprig.bonsai" | ForEach-Object { Join-Path $HOME ".nuget/packages/$_" }) +
+    Invoke-Step "Pack BFC.Sprig and BFC.Bonsai.Sprig" {
+        $stale = @("dotnet/artifacts") + @("bfc.sprig", "bfc.bonsai.sprig" | ForEach-Object { Join-Path $HOME ".nuget/packages/$_" }) +
                  @(Get-ChildItem ".bonsai/Packages/BFC.Sprig.*" -Directory -ErrorAction SilentlyContinue)
         $stale | Where-Object { Test-Path $_ } | Remove-Item -Recurse -Force
         dotnet pack dotnet/Sprig.slnx -c Release -v q --nologo

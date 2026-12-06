@@ -84,7 +84,7 @@ link = "https://pypi.org/project/sprigpy/"
 
 [[project.extra.social]]
 icon = "simple/nuget"
-link = "https://www.nuget.org/packages/BFC.Sprig.Bonsai/"
+link = "https://www.nuget.org/packages/BFC.Bonsai.Sprig/"
 
 [project.markdown_extensions]
 abbr = {}

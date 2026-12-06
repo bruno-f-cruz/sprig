@@ -1,7 +1,7 @@
 ---
 type: Playbook
 title: Packaging, CI and releases
-description: What is published (sprigpy on PyPI, BFC.Sprig and BFC.Sprig.Bonsai on NuGet), versions from release tags (vX.Y.Z, vX.Y.Z-devW), the ci.yml jobs, and trusted publishing to both registries.
+description: What is published (sprigpy on PyPI, BFC.Sprig and BFC.Bonsai.Sprig on NuGet), versions from release tags (vX.Y.Z, vX.Y.Z-devW), the ci.yml jobs, and trusted publishing to both registries.
 resource: .github/workflows/
 tags: [packaging, pypi, nuget, ci, release]
 timestamp: 2026-11-30T00:00:00Z
@@ -12,9 +12,9 @@ timestamp: 2026-11-30T00:00:00Z
 | `sprigpy` | PyPI | `import sprig`, command `sprig` | spec loader, generator and CLI, templates, runtime, ZeroMQ, recording; `py.typed` |
 | `sprigpy[http]` | PyPI extra | `sprig.transports` | HTTP transport (fastapi, uvicorn, httpx) |
 | `BFC.Sprig` | NuGet (net472; net8.0) | `Sprig` (assembly `Sprig`) | C# runtime, no Bonsai dependency |
-| `BFC.Sprig.Bonsai` | NuGet (net472; net8.0), tag `Bonsai Rx` | `Bonsai.Sprig` (assembly `Bonsai.Sprig`) | operators; depends on BFC.Sprig and Bonsai.Core |
+| `BFC.Bonsai.Sprig` | NuGet (net472; net8.0), tag `Bonsai Rx` | `Bonsai.Sprig` (assembly `Bonsai.Sprig`) | operators; depends on BFC.Sprig and Bonsai.Core |
 
-The operators' namespace is `Bonsai.Sprig`, not `BFC.Sprig.Bonsai`: inside `BFC.Sprig.*`, C# would resolve every `Bonsai.X` to `BFC.Sprig.Bonsai.X`.
+The operators' namespace is `Bonsai.Sprig` (the Bonsai convention), not the package id `BFC.Bonsai.Sprig`.
 
 Generated per-protocol C# is not a package: it goes in the rig's `Extensions` folder. bonsai.sgen is a local dotnet tool. Examples are not in the wheel; editable installs put the repository root on `sys.path` (`dev-mode-dirs`).
 

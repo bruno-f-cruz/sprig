@@ -8,7 +8,7 @@ from Python and Bonsai, and records a session. The finished files are in
 
 sprig needs Python 3.11 or newer. Install it with `pip install sprigpy` (or
 `uv add sprigpy`); add the `[http]` extra if you want the HTTP transport. This gives you
-`import sprig` and the `sprig` command. For Bonsai, install **BFC.Sprig.Bonsai** from the
+`import sprig` and the `sprig` command. For Bonsai, install **BFC.Bonsai.Sprig** from the
 Bonsai package manager. To generate Bonsai code you also need
 [bonsai.sgen](https://github.com/bonsai-rx/sgen), installed once per repository with
 `dotnet new tool-manifest` and `dotnet tool install bonsai.sgen --version 0.9.0`.

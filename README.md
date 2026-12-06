@@ -15,7 +15,7 @@ Transports: ZeroMQ (Python and Bonsai) and HTTP with server-sent events (Python)
 | Package | Install |
 |---|---|
 | `sprigpy` (Python; `import sprig`) | `pip install sprigpy` (`sprigpy[http]` for HTTP) |
-| `BFC.Sprig` (C# runtime) and `BFC.Sprig.Bonsai` (operators) | NuGet, or the Bonsai package manager |
+| `BFC.Sprig` (C# runtime) and `BFC.Bonsai.Sprig` (operators) | NuGet, or the Bonsai package manager |
 
 ## Write a spec
 

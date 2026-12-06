@@ -1,4 +1,4 @@
-# Publishes sprigpy to PyPI and BFC.Sprig + BFC.Sprig.Bonsai to NuGet.org when a GitHub release is published.
+# Publishes sprigpy to PyPI and BFC.Sprig + BFC.Bonsai.Sprig to NuGet.org when a GitHub release is published.
 # The release tag sets the version of all three packages:
 #   v0.1.0      -> PyPI 0.1.0       NuGet 0.1.0
 #   v0.1.0-dev3 -> PyPI 0.1.0.dev3  NuGet 0.1.0-dev3
@@ -54,7 +54,7 @@ jobs:
         run: |
           $py = "${{ steps.version.outputs.python }}"; $nu = "${{ steps.version.outputs.nuget }}"
           if (!(Test-Path "dist/python/sprigpy-$py-py3-none-any.whl")) { throw "wheel is not sprigpy $py: $(Get-ChildItem dist/python)" }
-          foreach ($id in "BFC.Sprig", "BFC.Sprig.Bonsai") {
+          foreach ($id in "BFC.Sprig", "BFC.Bonsai.Sprig") {
             if (!(Test-Path "dist/nuget/$id.$nu.nupkg")) { throw "missing $id.$nu.nupkg: $(Get-ChildItem dist/nuget)" }
           }
       - uses: actions/upload-artifact@v4

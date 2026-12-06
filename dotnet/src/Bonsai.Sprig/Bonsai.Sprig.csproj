@@ -2,7 +2,7 @@
   <PropertyGroup>
     <TargetFrameworks>net472;net8.0</TargetFrameworks>
     <IsPackable>true</IsPackable>
-    <PackageId>BFC.Sprig.Bonsai</PackageId>
+    <PackageId>BFC.Bonsai.Sprig</PackageId>
     <Description>Bonsai operators for sprig protocols: Parse, Reply, Request, Publish, Raise. Per-protocol operators are generated from the protocol's YAML spec.</Description>
     <PackageTags>Bonsai Rx rpc pubsub zeromq</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
