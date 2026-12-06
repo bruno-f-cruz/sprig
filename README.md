@@ -1,147 +1,117 @@
-# sprig
+<p align="center">
+  <img src="https://raw.githubusercontent.com/bruno-f-cruz/sprig/main/docs/assets/logo.svg" alt="sprig" width="120">
+</p>
 
-[![ci](https://github.com/bruno-f-cruz/sprig/actions/workflows/ci.yml/badge.svg)](https://github.com/bruno-f-cruz/sprig/actions/workflows/ci.yml) [![PyPI](https://img.shields.io/pypi/v/sprigpy)](https://pypi.org/project/sprigpy/) [![NuGet](https://img.shields.io/nuget/v/BFC.Sprig)](https://www.nuget.org/packages/BFC.Sprig/)
+<h1 align="center">sprig</h1>
 
-Request/reply operations and pub/sub channels written once, as a YAML spec, with generated servers and clients for Python and Bonsai (C#).
+<p align="center">
+  <em>Typed request/reply and pub/sub protocols for Python and Bonsai, from one YAML spec.</em>
+</p>
 
-```text
-protocol.yml ──► sprig generate ──► Python module (pydantic models + protocol class)
-             │                  └─► Bonsai operators + C# payload types (bonsai.sgen)
-             └─► sprig.load ─────► the same Python module, built at run time (from a file, a server, or a recording)
-```
+<p align="center">
+  <a href="https://github.com/bruno-f-cruz/sprig/actions/workflows/ci.yml"><img src="https://github.com/bruno-f-cruz/sprig/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://pypi.org/project/sprigpy/"><img src="https://img.shields.io/pypi/v/sprigpy?color=d81e2c" alt="PyPI"></a>
+  <a href="https://www.nuget.org/packages/BFC.Bonsai.Sprig/"><img src="https://img.shields.io/nuget/v/BFC.Bonsai.Sprig?color=d81e2c" alt="NuGet"></a>
+  <a href="https://github.com/bruno-f-cruz/sprig/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-lightgrey" alt="MIT license"></a>
+</p>
 
-Transports: ZeroMQ (Python and Bonsai) and HTTP with server-sent events (Python). Both runtimes handle lifecycle, heartbeats, timeouts, schema checks, timestamps and recording for you.
+<p align="center">
+  <a href="https://bruno-f-cruz.github.io/sprig/"><b>Documentation</b></a> ·
+  <a href="https://bruno-f-cruz.github.io/sprig/getting-started/">Getting started</a> ·
+  <a href="https://github.com/bruno-f-cruz/sprig/blob/main/spec.md">Specification</a>
+</p>
 
-| Package | Install |
-|---|---|
-| `sprigpy` (Python; `import sprig`) | `pip install sprigpy` (`sprigpy[http]` for HTTP) |
-| `BFC.Sprig` (C# runtime) and `BFC.Bonsai.Sprig` (operators) | NuGet, or the Bonsai package manager |
+---
 
-## Write a spec
+sprig lets the programs on an experimental rig talk to each other through a contract you
+write once. A spec lists the operations a device answers and the channels it streams on;
+`sprig generate` turns it into a typed Python module and Bonsai operators, and both
+runtimes handle the parts every rig needs: one answer per request, heartbeats, lifecycle,
+schema checks, timeouts and recording.
+
+Write the spec:
 
 ```yaml
-# protocol.yml
 sprig: 1
 protocol: Fip
 version: 0.3.0
-endpoints:
-  zmq: {rpc: 6555, events: 6556}       # default ports for servers and clients
 
 operations:
   Start: {request: StartRequest, reply: StartReply, errors: [AlreadyRunning]}
-  Stop: {request: Empty, reply: StopReply, errors: [NotRunning]}
+  Stop: {request: Empty, reply: StopReply}
 
 channels:
   Frames: {payload: FrameStats}
   LedPower: {payload: LedPower, direction: client_to_server}
 
-types:                                  # JSON Schema; `type: object` is implied; every name is PascalCase
+types:
   StartRequest:
     properties:
       FrameRateHz: {type: number, default: 20.0, exclusiveMinimum: 0, maximum: 100}
-  StartReply:
-    properties: {SessionId: {type: string}}
-    required: [SessionId]
   # ...
 ```
 
-`Heartbeat` and `Lifecycle` channels are added to every protocol. Binary fields are `{type: string, format: byte}`. The loader checks names, references, defaults and ports, and reports `file:line: key: problem`. Full example: [examples/fip/protocol.yml](https://github.com/bruno-f-cruz/sprig/blob/main/examples/fip/protocol.yml).
-
-## Generate
-
-```toml
-# sprig.toml
-[[protocol]]
-spec = "examples/fip/protocol.yml"
-python = "examples/fip/fip.py"
-bonsai = "examples/bonsai/Extensions"
-namespace = "Examples.Fip"
-```
-
-```sh
-sprig generate            # write every target
-sprig generate --check    # CI: fail if generated files are stale
-sprig check protocol.yml  # validate a spec
-```
-
-Bonsai targets also need [bonsai.sgen](https://github.com/bonsai-rx/sgen) for the C# payload classes; `sprig generate` says how to install it when it is missing, and still writes the Python:
-
-```sh
-# .NET 8 SDK or newer, then in your repository:
-dotnet new tool-manifest
-dotnet tool install bonsai.sgen --version 0.9.0
-```
-
-Without a build step: `fip = sprig.load("protocol.yml")` gives the same module in memory.
-
-## Python
+Serve it from Python:
 
 ```python
-from sprig import Server, RpcFault, connect
+from sprig import Request, RpcFault, Server
 from sprig.transports import ZmqServerTransport
-from examples.fip.fip import AlreadyRunning, FipProtocol, StartReply, StartRequest
 
 server = Server(FipProtocol)
 
 @server.handle(FipProtocol.start)
-async def start(request) -> StartReply:
-    if running:
-        raise RpcFault(AlreadyRunning(session_id=current))
-    return StartReply(session_id="s1")
+async def start(request: Request[StartRequest]) -> StartReply:
+    if camera.running:
+        raise RpcFault(AlreadyRunning(session_id=camera.session))
+    camera.start(request.payload.frame_rate_hz)
+    return StartReply(session_id=camera.session)
 
-await server.start(ZmqServerTransport())                # ports from the spec
-
-async with await connect("zmq://rig", FipProtocol) as fip:
-    reply = await fip.invoke(FipProtocol.start, StartRequest(frame_rate_hz=30))
-    if reply.error:                                      # errors are values, like HTTP
-        print(reply.error.code)
-    session = reply.raise_from_error().session_id        # or raise RemoteError
-    async for event in fip.listen(FipProtocol.frames):
-        print(event.seq, event.timestamp, event.payload.fps)
+await server.start(ZmqServerTransport())
+await server.publish(FipProtocol.frames, FrameStats(fps=29.9, frames_acquired=1204))
 ```
 
-Handlers, payloads and replies are typed for mypy/pyright. Python names are snake_case (`frame_rate_hz`, `FipProtocol.led_power`); the wire carries the spec's PascalCase names (`FrameRateHz`, `LedPower`). A client without the generated code uses `client.module`, built from the server's manifest.
+Call it from Python:
 
-## Bonsai
+```python
+from sprig import connect
+
+async with await connect("zmq://rig-3", FipProtocol) as fip:
+    reply = await fip.invoke(FipProtocol.start, StartRequest(frame_rate_hz=30))
+    session = reply.raise_from_error().session_id      # errors are values until you ask
+
+    async for event in fip.listen(FipProtocol.frames):
+        print(event.seq, event.payload.fps)
+```
+
+Or from Bonsai, with the generated operators:
 
 ```text
-CreateFipProtocolServer -> ResourceSubject (Fip)
-SubscribeSubject (Fip) -> Parse (Type = Start) -> Reply { ... -> StartReply }      <- Fip (last input)
-SubscribeSubject (Fip) -> Parse (Type = LedPower) -> SetLed -> Publish (Heartbeat) <- Fip
-CreateBehaviorProtocolClient -> ResourceSubject (Behavior)
-Timer -> MakeEmpty -> Request (Start) -> RaiseFromError -> ...                    <- Behavior
-SubscribeSubject (Fip) -> Record (Path = D:\sessions)
+CreateFipProtocolClient -> ResourceSubject (Fip)
+StartRequest -> Request -> RaiseFromError -> ...        (the client is the last input)
+SubscribeSubject (Fip) -> Parse (Type = Frames) -> ...
 ```
 
-`Parse` subscribes to a server or client; `Reply` (nested) answers parsed requests concurrently; `Request` emits replies with `Error`, and `RaiseFromError` turns an error into an exception; `Publish` sends on a channel; `Record` writes a recording. Wrong types and wiring fail at build time. See [Bonsai operators](https://github.com/bruno-f-cruz/sprig/blob/main/docs/knowledge/codegen/bonsai-operators.md).
+## Installation
 
-## Built in, on both sides
+```sh
+pip install sprigpy            # or: uv add sprigpy; add [http] for the HTTP transport
+```
 
-- `Lifecycle` started/stopping from servers, `lost` from clients after 3 missed heartbeats; heartbeat status re-sent every period.
-- Every request gets exactly one response; `server_stopped` when a server stops first; clients never queue for an absent server.
-- Servers check requests against the spec's schemas; clients check the server's protocol and major version.
-- An internal table of live clients.
-- Recordings: `protocol.yml`, `session.json`, `rpc.jsonl`, one JSONL file per channel; `sprig.open_recording(path)` reads them typed from their own spec, from Python or Bonsai.
+For Bonsai, install **BFC.Bonsai.Sprig** from the package manager. Generating Bonsai code
+also needs [bonsai.sgen](https://github.com/bonsai-rx/sgen):
+`dotnet tool install bonsai.sgen --version 0.9.0`.
 
-## Repository
-
-| Path | Contents |
-|---|---|
-| `src/sprig/` | spec loader, generator and CLI, runtime, transports, recording |
-| `dotnet/src/` | `Sprig` and `Bonsai.Sprig` (net472, net8.0) |
-| `dotnet/tests/` | MSTest suite; `Sprig.Interop`, the host the Python interop tests drive |
-| `examples/` | FIP and behavior specs, generated modules, `examples/bonsai/` workflows and `Extensions` |
-| `tests/` | pytest: spec, golden files, runtime, recording, Python <-> Bonsai |
-| `scripts/` | `demo.ps1` (Bonsai FIP server + keyboard client), `regenerate.ps1` |
-| `spec.md` | the protocol specification |
-| `.bonsai/` | Bonsai 2.9.1 environment for the examples |
-| `docs/knowledge/` | architecture notes |
+## Contributing
 
 ```sh
 uv sync --all-extras && dotnet tool restore
 uv run sprig generate && dotnet build dotnet/Sprig.slnx
 uv run pytest && uv run pytest -m interop && dotnet test dotnet/Sprig.slnx
-.bonsai/setup.cmd && scripts/demo.ps1        # the example in the Bonsai editor with a keyboard-driven Python client
 ```
 
-See [build and run](https://github.com/bruno-f-cruz/sprig/blob/main/docs/knowledge/workflows/build-and-run.md), [testing](https://github.com/bruno-f-cruz/sprig/blob/main/docs/knowledge/workflows/testing.md), [packaging](https://github.com/bruno-f-cruz/sprig/blob/main/docs/knowledge/workflows/packaging.md). License: MIT.
+The protocol is specified in [spec.md](https://github.com/bruno-f-cruz/sprig/blob/main/spec.md);
+working examples live in [examples/](https://github.com/bruno-f-cruz/sprig/tree/main/examples).
+
+## License
+
+MIT
