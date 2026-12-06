@@ -8,10 +8,10 @@ on:
     types: [published]
   workflow_dispatch:
   pull_request:
-    paths: ['docs/**', 'zensical.toml', 'spec.md', 'CHANGELOG.md', 'examples/**']
+    paths: ['docs/**', 'zensical.toml', 'spec.md', 'examples/**']
   push:
     branches: [main]
-    paths: ['docs/**', 'zensical.toml', 'spec.md', 'CHANGELOG.md', 'examples/**']
+    paths: ['docs/**', 'zensical.toml', 'spec.md', 'examples/**']
 
 permissions:
   contents: read
