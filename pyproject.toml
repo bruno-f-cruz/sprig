@@ -52,6 +52,11 @@ build-backend = "hatchling.build"
 source = "vcs"
 fallback-version = "0.0.0"
 
+[tool.hatch.version.raw-options]
+# Development builds ignore vX.Y.Z-devW tags (setuptools-scm cannot bump a .devW release). Releases set the exact
+# version from the tag (release.yml).
+git_describe_command = ["git", "describe", "--dirty", "--tags", "--long", "--match", "v*", "--exclude", "*-dev*"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/sprig"]
 
