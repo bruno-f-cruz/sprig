@@ -74,6 +74,7 @@ namespace Bonsai.Sprig
     /// With a channel, emits its messages as <c>Event&lt;T&gt;</c>.
     /// </summary>
     [WorkflowElementCategory(ElementCategory.Combinator)]
+    [WorkflowElementIcon(typeof(Reply), "Bonsai.Sprig")]
     public abstract class ParseBuilder : SingleArgumentExpressionBuilder
     {
         protected abstract ProtocolInfo Protocol { get; }
@@ -167,6 +168,7 @@ namespace Bonsai.Sprig
     /// Requests run concurrently; replies come out as they arrive. Error replies are raised as <see cref="RpcException"/>.
     /// </summary>
     [WorkflowElementCategory(ElementCategory.Combinator)]
+    [WorkflowElementIcon(typeof(Reply), "Bonsai.Sprig")]
     public abstract class RequestBuilder : ExpressionBuilder
     {
         protected abstract ProtocolInfo Protocol { get; }
@@ -204,6 +206,7 @@ namespace Bonsai.Sprig
     /// channel's payload type, and the channel must go in the endpoint's direction.
     /// </summary>
     [WorkflowElementCategory(ElementCategory.Sink)]
+    [WorkflowElementIcon(typeof(Reply), "Bonsai.Sprig")]
     public abstract class PublishBuilder : ExpressionBuilder
     {
         protected abstract ProtocolInfo Protocol { get; }

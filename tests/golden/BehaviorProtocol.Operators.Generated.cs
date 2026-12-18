@@ -140,6 +140,7 @@ types:
 
     [Description("Serves Behavior 0.3.0 on the given addresses. Emits the server once; keep it in a ResourceSubject.")]
     [WorkflowElementCategory(ElementCategory.Source)]
+    [WorkflowElementIcon(typeof(global::Bonsai.Sprig.Reply), "Bonsai.Sprig")]
     public class CreateBehaviorProtocolServer : Source<BehaviorProtocolServer>
     {
         public CreateBehaviorProtocolServer()
@@ -195,6 +196,7 @@ types:
 
     [Description("Connects to a Behavior server at the given address. Emits the client once; keep it in a ResourceSubject.")]
     [WorkflowElementCategory(ElementCategory.Source)]
+    [WorkflowElementIcon(typeof(global::Bonsai.Sprig.Reply), "Bonsai.Sprig")]
     public class CreateBehaviorProtocolClient : Source<BehaviorProtocolClient>
     {
         public CreateBehaviorProtocolClient()
@@ -227,6 +229,18 @@ types:
             return Observable.Defer(() => Observable.Return(new BehaviorProtocolClient(Name, Transports.ForClient(Address, BehaviorProtocolInfo.Endpoints), Timeout)));
         }
     }
+
+    // The generated payload classes (Types file) take the Sprig icon too.
+    [WorkflowElementIcon(typeof(global::Bonsai.Sprig.Reply), "Bonsai.Sprig")]
+    partial class StartTaskReply { }
+    [WorkflowElementIcon(typeof(global::Bonsai.Sprig.Reply), "Bonsai.Sprig")]
+    partial class StopTaskReply { }
+    [WorkflowElementIcon(typeof(global::Bonsai.Sprig.Reply), "Bonsai.Sprig")]
+    partial class TaskNotRunning { }
+    [WorkflowElementIcon(typeof(global::Bonsai.Sprig.Reply), "Bonsai.Sprig")]
+    partial class TrialOutcome { }
+    [WorkflowElementIcon(typeof(global::Bonsai.Sprig.Reply), "Bonsai.Sprig")]
+    partial class TaskState { }
 
     [Description("Subscribes to a Behavior server or client: every message, one operation's requests, or one channel.")]
     public class Parse : ParseBuilder

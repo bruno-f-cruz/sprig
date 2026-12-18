@@ -170,6 +170,7 @@ types:
 
     [Description("Serves KitchenSink 2.1.0 on the given addresses. Emits the server once; keep it in a ResourceSubject.")]
     [WorkflowElementCategory(ElementCategory.Source)]
+    [WorkflowElementIcon(typeof(global::Bonsai.Sprig.Reply), "Bonsai.Sprig")]
     public class CreateKitchenSinkProtocolServer : Source<KitchenSinkProtocolServer>
     {
         public CreateKitchenSinkProtocolServer()
@@ -225,6 +226,7 @@ types:
 
     [Description("Connects to a KitchenSink server at the given address. Emits the client once; keep it in a ResourceSubject.")]
     [WorkflowElementCategory(ElementCategory.Source)]
+    [WorkflowElementIcon(typeof(global::Bonsai.Sprig.Reply), "Bonsai.Sprig")]
     public class CreateKitchenSinkProtocolClient : Source<KitchenSinkProtocolClient>
     {
         public CreateKitchenSinkProtocolClient()
@@ -257,6 +259,26 @@ types:
             return Observable.Defer(() => Observable.Return(new KitchenSinkProtocolClient(Name, Transports.ForClient(Address, KitchenSinkProtocolInfo.Endpoints), Timeout)));
         }
     }
+
+    // The generated payload classes (Types file) take the Sprig icon too.
+    [WorkflowElementIcon(typeof(global::Bonsai.Sprig.Reply), "Bonsai.Sprig")]
+    partial class Configuration { }
+    [WorkflowElementIcon(typeof(global::Bonsai.Sprig.Reply), "Bonsai.Sprig")]
+    partial class Point { }
+    [WorkflowElementIcon(typeof(global::Bonsai.Sprig.Reply), "Bonsai.Sprig")]
+    partial class Region { }
+    [WorkflowElementIcon(typeof(global::Bonsai.Sprig.Reply), "Bonsai.Sprig")]
+    partial class Applied { }
+    [WorkflowElementIcon(typeof(global::Bonsai.Sprig.Reply), "Bonsai.Sprig")]
+    partial class Rejected { }
+    [WorkflowElementIcon(typeof(global::Bonsai.Sprig.Reply), "Bonsai.Sprig")]
+    partial class Busy { }
+    [WorkflowElementIcon(typeof(global::Bonsai.Sprig.Reply), "Bonsai.Sprig")]
+    partial class Reading { }
+    [WorkflowElementIcon(typeof(global::Bonsai.Sprig.Reply), "Bonsai.Sprig")]
+    partial class Status { }
+    [WorkflowElementIcon(typeof(global::Bonsai.Sprig.Reply), "Bonsai.Sprig")]
+    partial class Command { }
 
     [Description("Subscribes to a KitchenSink server or client: every message, one operation's requests, or one channel.")]
     public class Parse : ParseBuilder

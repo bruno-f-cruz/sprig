@@ -86,6 +86,7 @@ jobs:
             test -f "dist/nuget/$id.$nu.nupkg" || { echo "::error::no $id $nu package"; exit 1; }
             unzip -l "dist/nuget/$id.$nu.nupkg" | grep -q "lib/net472/" || { echo "::error::$id has no net472 build"; exit 1; }
             unzip -l "dist/nuget/$id.$nu.nupkg" | grep -q "lib/net8.0/" || { echo "::error::$id has no net8.0 build"; exit 1; }
+            unzip -l "dist/nuget/$id.$nu.nupkg" | grep -q " icon.png" || { echo "::error::$id has no icon.png"; exit 1; }
           done
       - uses: actions/upload-artifact@v4
         with: {name: dist, path: dist}

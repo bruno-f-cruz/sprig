@@ -183,6 +183,7 @@ types:
 
     [Description("Serves Fip 0.3.0 on the given addresses. Emits the server once; keep it in a ResourceSubject.")]
     [WorkflowElementCategory(ElementCategory.Source)]
+    [WorkflowElementIcon(typeof(global::Bonsai.Sprig.Reply), "Bonsai.Sprig")]
     public class CreateFipProtocolServer : Source<FipProtocolServer>
     {
         public CreateFipProtocolServer()
@@ -238,6 +239,7 @@ types:
 
     [Description("Connects to a Fip server at the given address. Emits the client once; keep it in a ResourceSubject.")]
     [WorkflowElementCategory(ElementCategory.Source)]
+    [WorkflowElementIcon(typeof(global::Bonsai.Sprig.Reply), "Bonsai.Sprig")]
     public class CreateFipProtocolClient : Source<FipProtocolClient>
     {
         public CreateFipProtocolClient()
@@ -270,6 +272,28 @@ types:
             return Observable.Defer(() => Observable.Return(new FipProtocolClient(Name, Transports.ForClient(Address, FipProtocolInfo.Endpoints), Timeout)));
         }
     }
+
+    // The generated payload classes (Types file) take the Sprig icon too.
+    [WorkflowElementIcon(typeof(global::Bonsai.Sprig.Reply), "Bonsai.Sprig")]
+    partial class StartRequest { }
+    [WorkflowElementIcon(typeof(global::Bonsai.Sprig.Reply), "Bonsai.Sprig")]
+    partial class StartReply { }
+    [WorkflowElementIcon(typeof(global::Bonsai.Sprig.Reply), "Bonsai.Sprig")]
+    partial class StopReply { }
+    [WorkflowElementIcon(typeof(global::Bonsai.Sprig.Reply), "Bonsai.Sprig")]
+    partial class AlreadyRunning { }
+    [WorkflowElementIcon(typeof(global::Bonsai.Sprig.Reply), "Bonsai.Sprig")]
+    partial class NotRunning { }
+    [WorkflowElementIcon(typeof(global::Bonsai.Sprig.Reply), "Bonsai.Sprig")]
+    partial class MeasureRequest { }
+    [WorkflowElementIcon(typeof(global::Bonsai.Sprig.Reply), "Bonsai.Sprig")]
+    partial class MeasureReply { }
+    [WorkflowElementIcon(typeof(global::Bonsai.Sprig.Reply), "Bonsai.Sprig")]
+    partial class FrameStats { }
+    [WorkflowElementIcon(typeof(global::Bonsai.Sprig.Reply), "Bonsai.Sprig")]
+    partial class AcquisitionState { }
+    [WorkflowElementIcon(typeof(global::Bonsai.Sprig.Reply), "Bonsai.Sprig")]
+    partial class LedPower { }
 
     [Description("Subscribes to a Fip server or client: every message, one operation's requests, or one channel.")]
     public class Parse : ParseBuilder

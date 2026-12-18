@@ -87,6 +87,7 @@ namespace {{ namespace }}
 
     [Description("{{ side.doc }}")]
     [WorkflowElementCategory(ElementCategory.Source)]
+    [WorkflowElementIcon(typeof(global::Bonsai.Sprig.Reply), "Bonsai.Sprig")]
     public class Create{{ cls }}{{ side.name }} : Source<{{ cls }}{{ side.name }}>
     {
         public Create{{ cls }}{{ side.name }}()
@@ -123,6 +124,12 @@ namespace {{ namespace }}
         }
     }
 {% endfor %}
+    // The generated payload classes (Types file) take the Sprig icon too.
+{%- for name in payload_types %}
+    [WorkflowElementIcon(typeof(global::Bonsai.Sprig.Reply), "Bonsai.Sprig")]
+    partial class {{ name }} { }
+{%- endfor %}
+
     [Description("Subscribes to a {{ spec.protocol }} server or client: every message, one operation's requests, or one channel.")]
     public class Parse : ParseBuilder
     {
