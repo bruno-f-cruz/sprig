@@ -209,9 +209,7 @@ async def test_bonsai_client_refuses_another_major_version(framework: str) -> No
     server = Server(newer.BehaviorProtocol)
     await server.start(ZmqServerTransport(f"tcp://*:{rpc}", f"tcp://*:{events}"))
     try:
-        host = await asyncio.to_thread(
-            start_host, framework, "watch-behavior", "6", f"zmq://localhost:{rpc}"
-        )
+        host = await asyncio.to_thread(start_host, framework, "watch-behavior", "6", f"zmq://localhost:{rpc}")
         await asyncio.to_thread(host.wait_line, lambda line: "workflow error" in line, 10)
         host.stop()
     finally:
