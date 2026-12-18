@@ -117,8 +117,9 @@ To run two copies of one protocol on a machine, start each server with its own p
 name, for example `Server(FipProtocol, name="fip-left")` behind
 `ZmqServerTransport(rpc="tcp://*:6555", events="tcp://*:6556")`. Clients only need the rpc
 address, such as `connect("zmq://localhost:6565", FipProtocol)`, because the server's
-answer to `Describe` tells them where its events are. In Bonsai, set `RpcAddress`,
-`EventsAddress` and `Name` on each `Create...` operator.
+answer to `Describe` tells them where its events are. In Bonsai, set `Addresses`
+(servers, comma-separated, such as `zmq://*:6555?events=6556`) or `Address` (clients, such as
+`zmq://localhost:6555`) and `Name` on each `Create...` operator; a missing port is the spec's.
 
 ## Versioning
 

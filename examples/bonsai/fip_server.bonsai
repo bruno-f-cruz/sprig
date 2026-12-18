@@ -5,8 +5,7 @@
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="p1:CreateFipProtocolServer">
           <p1:Name>Fip</p1:Name>
-          <p1:RpcAddress>tcp://*:6555</p1:RpcAddress>
-          <p1:EventsAddress>tcp://*:6556</p1:EventsAddress>
+          <p1:Addresses>zmq://*:6555?events=6556</p1:Addresses>
           <p1:Timeout>PT10S</p1:Timeout>
           <p1:HeartbeatPeriod>PT1S</p1:HeartbeatPeriod>
         </Combinator>

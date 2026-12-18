@@ -51,6 +51,9 @@ namespace Sprig.ZeroMQ
             this.eventsAddress = eventsAddress;
         }
 
+        /// <summary>The address the rpc socket connects to.</summary>
+        public string RpcAddress => rpcAddress;
+
         /// <summary>The address the events socket is connected to (null until known); follows the one the server reports binding.</summary>
         public string EventsAddress => eventsAddress;
 

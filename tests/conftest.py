@@ -179,7 +179,7 @@ class FipHost:
 def bonsai_fip(framework: str) -> t.Iterator[FipHost]:
     """The FIP server workflow (generated operators + Extensions), built by Bonsai, on free ports."""
     rpc, events = free_ports()
-    host = start_host(framework, "serve", f"tcp://*:{rpc}", f"tcp://*:{events}")
+    host = start_host(framework, "serve", f"zmq://*:{rpc}?events={events}")
     try:
         yield FipHost(host, rpc, events)
     finally:

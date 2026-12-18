@@ -1,8 +1,8 @@
 // Builds the example Bonsai workflows from the generated operators and runs them with Bonsai's own
 // compiler (ExpressionBuilderGraph.BuildObservable), the way the editor does when you press Start.
 //
-//   Sprig.Interop [serve] [<rpc> <events> [<record dir>]]  FIP server workflow (optionally recorded)
-//   BonsaiHost call-behavior [<rpc> <events>]  client workflow that drives the behavior server
+//   Sprig.Interop [serve] [<addresses> [<record dir>]]  FIP server workflow (optionally recorded)
+//   BonsaiHost call-behavior [<address>]  client workflow that drives the behavior server
 //   BonsaiHost checks                          broken workflows, to show the errors users get
 //   BonsaiHost export <dir>                    write fip_server.bonsai and behavior_client.bonsai
 using System;
@@ -21,13 +21,13 @@ using Fip = Examples.Fip;
 using Df = Examples.Behavior;
 using Node = Bonsai.Dag.Node<Bonsai.Expressions.ExpressionBuilder, Bonsai.Expressions.ExpressionBuilderArgument>;
 
-var mode = args.Length > 0 && !args[0].StartsWith("tcp") ? args[0] : "serve";
-var rest = args.Length > 0 && !args[0].StartsWith("tcp") ? args.Skip(1).ToArray() : args;
+var mode = args.Length > 0 && !args[0].StartsWith("zmq") ? args[0] : "serve";
+var rest = args.Length > 0 && !args[0].StartsWith("zmq") ? args.Skip(1).ToArray() : args;
 switch (mode)
 {
-    case "serve": Workflows.Run(Workflows.FipServer(rest.ElementAtOrDefault(0) ?? Workflows.FipRpc, rest.ElementAtOrDefault(1) ?? Workflows.FipEvents, rest.ElementAtOrDefault(2)), untilStdinCloses: true); break;
-    case "call-behavior": Workflows.Run(Workflows.BehaviorClient(rest.ElementAtOrDefault(0) ?? Workflows.BehaviorRpc, rest.ElementAtOrDefault(1) ?? Workflows.BehaviorEvents), untilStdinCloses: false); break;
-    case "watch-behavior": Workflows.Watch(TimeSpan.FromSeconds(double.Parse(rest.ElementAtOrDefault(0) ?? "10")), rest.ElementAtOrDefault(1) ?? Workflows.BehaviorRpc, rest.ElementAtOrDefault(2) ?? Workflows.BehaviorEvents); break;
+    case "serve": Workflows.Run(Workflows.FipServer(rest.ElementAtOrDefault(0) ?? Workflows.FipAddresses, rest.ElementAtOrDefault(1)), untilStdinCloses: true); break;
+    case "call-behavior": Workflows.Run(Workflows.BehaviorClient(rest.ElementAtOrDefault(0) ?? Workflows.BehaviorAddress), untilStdinCloses: false); break;
+    case "watch-behavior": Workflows.Watch(TimeSpan.FromSeconds(double.Parse(rest.ElementAtOrDefault(0) ?? "10")), rest.ElementAtOrDefault(1) ?? Workflows.BehaviorAddress); break;
     case "checks": Workflows.Checks(); break;
     case "export": Workflows.Export(rest.ElementAtOrDefault(0) ?? "."); break;
     default: Console.WriteLine($"unknown mode '{mode}'"); return 2;
@@ -36,8 +36,8 @@ return 0;
 
 static class Workflows
 {
-    public const string FipRpc = "tcp://*:6555", FipEvents = "tcp://*:6556";
-    public const string BehaviorRpc = "tcp://localhost:7555", BehaviorEvents = "tcp://localhost:7556";
+    public const string FipAddresses = "zmq://*:6555?events=6556";
+    public const string BehaviorAddress = "zmq://localhost:7555";
 
     // CreateFipProtocolServer -> ResourceSubject(Fip)
     // Fip -> Parse(Start)   -> Reply <- Fip { TryStart -> StartAccepted -> output; TryStart -> StartRejected -> Raise }
@@ -46,10 +46,10 @@ static class Workflows
     // Fip -> Parse(LedPower) -> SetLed -> Publish(Heartbeat) <- Fip
     // Timer(1 s)   -> MakeState -> Publish(State) <- Fip   (heartbeat and lifecycle: the server sends them itself)
     // Timer(0.5 s) -> MakeFrames -> Publish(Frames) <- Fip
-    public static ExpressionBuilderGraph FipServer(string rpc, string events, string recordTo = null)
+    public static ExpressionBuilderGraph FipServer(string addresses, string recordTo = null)
     {
         var g = new Graph();
-        g.Chain(g.Add(new Fip.CreateFipProtocolServer { RpcAddress = rpc, EventsAddress = events }), new Bonsai.Reactive.ResourceSubject { Name = "Fip" });
+        g.Chain(g.Add(new Fip.CreateFipProtocolServer { Addresses = addresses }), new Bonsai.Reactive.ResourceSubject { Name = "Fip" });
         Node FipSubject() => g.Add(new SubscribeSubject { Name = "Fip" });
 
         g.Chain(g.Answer(FipSubject(), new Fip.Parse { Type = "Start" }, Nested(new TryStart(), new StartAccepted(), new StartRejected())), new Print { Label = "start ->" });
@@ -75,10 +75,10 @@ static class Workflows
     // Timer(0.3 s) -> MakeEmpty -> Request(Operation = Start) <- Behavior -> RaiseFromError -> Print
     // Timer(1.6 s) -> MakeEmpty -> Request(Operation = Stop)  <- Behavior -> RaiseFromError -> Print
     // Timer(2.0 s) -> MakeEmpty -> Request(Operation = Stop)  <- Behavior -> Print (error as a value) -> RaiseFromError (stops the workflow)
-    public static ExpressionBuilderGraph BehaviorClient(string rpc, string events)
+    public static ExpressionBuilderGraph BehaviorClient(string address)
     {
         var g = new Graph();
-        g.Chain(g.Add(new Df.CreateBehaviorProtocolClient { RpcAddress = rpc, EventsAddress = events }), new Bonsai.Reactive.ResourceSubject { Name = "Behavior" });
+        g.Chain(g.Add(new Df.CreateBehaviorProtocolClient { Address = address }), new Bonsai.Reactive.ResourceSubject { Name = "Behavior" });
         Node Behavior() => g.Add(new SubscribeSubject { Name = "Behavior" });
 
         g.Chain(Behavior(), new Df.Parse { Type = "Trial" }, new Print { Label = "trial" });
@@ -96,10 +96,10 @@ static class Workflows
     }
 
     // CreateBehaviorProtocolClient -> ResourceSubject(Behavior); Behavior -> Parse(Lifecycle) -> Print, for a while.
-    public static void Watch(TimeSpan duration, string rpc, string events)
+    public static void Watch(TimeSpan duration, string address)
     {
         var g = new Graph();
-        g.Chain(g.Add(new Df.CreateBehaviorProtocolClient { RpcAddress = rpc, EventsAddress = events }), new Bonsai.Reactive.ResourceSubject { Name = "Behavior" });
+        g.Chain(g.Add(new Df.CreateBehaviorProtocolClient { Address = address }), new Bonsai.Reactive.ResourceSubject { Name = "Behavior" });
         g.Chain(g.Add(new SubscribeSubject { Name = "Behavior" }), new Df.Parse { Type = "Lifecycle" }, new Print { Label = "lifecycle" });
         using (g.Workflow.ToInspectableGraph().BuildObservable().Subscribe(_ => { }, e => Console.WriteLine($"[bonsai] workflow error: {e.Message}")))
         {
@@ -124,7 +124,7 @@ static class Workflows
     public static void Export(string directory)
     {
         Directory.CreateDirectory(directory);
-        foreach (var (name, workflow) in new[] { ("fip_server.bonsai", FipServer(FipRpc, FipEvents)), ("behavior_client.bonsai", BehaviorClient(BehaviorRpc, BehaviorEvents)) })
+        foreach (var (name, workflow) in new[] { ("fip_server.bonsai", FipServer(FipAddresses)), ("behavior_client.bonsai", BehaviorClient(BehaviorAddress)) })
         {
             var text = new StringWriter();
             using (var writer = XmlWriter.Create(text, new XmlWriterSettings { Indent = true }))
@@ -147,11 +147,11 @@ static class Workflows
 
     public static void Checks()
     {
-        const string rpc = "tcp://*:6655", events = "tcp://*:6656";
+        const string addresses = "zmq://*:6655?events=6656";
         Node Server(Graph g)
         {
             if (!g.Workflow.Any(n => n.Value is Bonsai.Reactive.ResourceSubject))
-                g.Chain(g.Add(new Fip.CreateFipProtocolServer { RpcAddress = rpc, EventsAddress = events }), new Bonsai.Reactive.ResourceSubject { Name = "Fip" });
+                g.Chain(g.Add(new Fip.CreateFipProtocolServer { Addresses = addresses }), new Bonsai.Reactive.ResourceSubject { Name = "Fip" });
             return g.Add(new SubscribeSubject { Name = "Fip" });
         }
 
@@ -173,11 +173,11 @@ static class Workflows
         Attempt("Reply wired to a different server than its Parse (a request arrives)", g =>
         {
             var a = Server(g);
-            var b = g.Add(new Fip.CreateFipProtocolServer { Name = "fip-b", RpcAddress = "tcp://*:6661", EventsAddress = "tcp://*:6662" });
+            var b = g.Add(new Fip.CreateFipProtocolServer { Name = "fip-b", Addresses = "zmq://*:6661?events=6662" });
             var reply = g.Add(Nested(new TryStart(), new StartAccepted()));
             g.Edge(g.Chain(a, new Fip.Parse { Type = "Start" }), reply, 0);
             g.Edge(b, reply, 1);
-            var client = g.Add(new Fip.CreateFipProtocolClient { Name = "probe", RpcAddress = "tcp://localhost:6655", EventsAddress = "tcp://localhost:6656" });
+            var client = g.Add(new Fip.CreateFipProtocolClient { Name = "probe", Address = "zmq://localhost:6655" });
             g.Publish(client, g.Chain(g.Add(new Bonsai.Reactive.Timer { DueTime = TimeSpan.FromMilliseconds(300) }), new MakeStartRequest()), new Fip.Request());
         });
         Attempt("Parse(Frames) on the server: frames go server to client", g =>
@@ -211,8 +211,8 @@ static class Workflows
         Attempt("Publish fed a second server: endpoints bind once", g =>
         {
             var servers = g.Add(new Bonsai.Reactive.Merge());
-            g.Edge(g.Add(new Fip.CreateFipProtocolServer { RpcAddress = rpc, EventsAddress = events }), servers, 0);
-            g.Edge(g.Add(new Fip.CreateFipProtocolServer { RpcAddress = "tcp://*:6657", EventsAddress = "tcp://*:6658" }), servers, 1);
+            g.Edge(g.Add(new Fip.CreateFipProtocolServer { Addresses = addresses }), servers, 0);
+            g.Edge(g.Add(new Fip.CreateFipProtocolServer { Addresses = "zmq://*:6657?events=6658" }), servers, 1);
             var heartbeats = g.Chain(g.Add(new Bonsai.Reactive.Timer { DueTime = TimeSpan.Zero, Period = TimeSpan.FromMilliseconds(100) }), new MakeHeartbeat());
             g.Publish(servers, heartbeats, new Fip.Publish { Channel = Fip.FipProtocolChannel.Heartbeat });
         });

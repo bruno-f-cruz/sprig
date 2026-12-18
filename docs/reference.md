@@ -97,8 +97,8 @@ addresses like `tcp://*:6555`, and `HttpServerTransport(host="127.0.0.1", port=N
 ## Bonsai
 
 For a protocol `Fip`, `sprig generate` writes `CreateFipProtocolServer` (with
-`RpcAddress`, `EventsAddress`, `Name`, `Timeout`, `HeartbeatPeriod`) and
-`CreateFipProtocolClient` (the same without `HeartbeatPeriod`). Each emits one endpoint;
+`Addresses`, `Name`, `Timeout`, `HeartbeatPeriod`) and
+`CreateFipProtocolClient` (with `Address` and without `HeartbeatPeriod`). Each emits one endpoint;
 keep it in a `ResourceSubject`. It also writes `Parse`, whose `Type` picks an operation
 (on a server, emitting the calls) or a channel (emitting `Event<T>`); `Request`, which
 emits `Reply<T>` with `Error` set on failure; `Publish`, with a `Channel`; and one operator

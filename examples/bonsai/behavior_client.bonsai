@@ -5,8 +5,7 @@
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="p1:CreateBehaviorProtocolClient">
           <p1:Name>Behavior</p1:Name>
-          <p1:RpcAddress>tcp://localhost:7555</p1:RpcAddress>
-          <p1:EventsAddress>tcp://localhost:7556</p1:EventsAddress>
+          <p1:Address>zmq://localhost:7555</p1:Address>
           <p1:Timeout>PT10S</p1:Timeout>
         </Combinator>
       </Expression>

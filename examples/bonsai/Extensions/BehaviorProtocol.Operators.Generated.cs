@@ -10,7 +10,6 @@ using System.ComponentModel;
 using System.Reactive.Linq;
 using Bonsai;
 using Sprig;
-using Sprig.ZeroMQ;
 using Bonsai.Sprig;
 
 namespace Examples.Behavior
@@ -19,8 +18,7 @@ namespace Examples.Behavior
     {
         public const string Name = "Behavior";
         public const string Version = "0.3.0";
-        public const int DefaultRpcPort = 7555;
-        public const int DefaultEventsPort = 7556;
+        public static readonly EndpointDefaults Endpoints = new EndpointDefaults(7555, 7556, 8090);
 
         /// <summary>The normalized manifest, as describe returns it.</summary>
         public const string ManifestJson = @"{""sprig"": 1, ""protocol"": ""Behavior"", ""version"": ""0.3.0"", ""description"": ""Dynamic foraging behavior task. The example server is plain Python."", ""endpoints"": {""zmq"": {""rpc"": 7555, ""events"": 7556}, ""http"": {""port"": 8090}}, ""operations"": {""Start"": {""request"": ""Empty"", ""reply"": ""StartTaskReply"", ""errors"": [], ""description"": ""Start the task""}, ""Stop"": {""request"": ""Empty"", ""reply"": ""StopTaskReply"", ""errors"": [""TaskNotRunning""], ""description"": ""Stop the task""}}, ""channels"": {""Heartbeat"": {""payload"": ""Heartbeat"", ""direction"": ""server_to_client"", ""retain_last"": true, ""description"": ""Health code and message, re-sent every heartbeat period""}, ""Lifecycle"": {""payload"": ""Lifecycle"", ""direction"": ""server_to_client"", ""retain_last"": true, ""description"": ""Server started or stopping; clients add 'lost' when heartbeats stop""}, ""State"": {""payload"": ""TaskState"", ""direction"": ""server_to_client"", ""retain_last"": true, ""description"": ""Whether the task is running""}, ""Trial"": {""payload"": ""TrialOutcome"", ""direction"": ""server_to_client"", ""retain_last"": false, ""description"": ""One event per completed trial""}}, ""types"": {""Empty"": {""type"": ""object"", ""description"": ""No parameters or no result."", ""properties"": {}}, ""HeartbeatCode"": {""type"": ""integer"", ""enum"": [0, 1, 2, 3], ""x-enumNames"": [""Ok"", ""Warning"", ""Error"", ""Critical""]}, ""Heartbeat"": {""type"": ""object"", ""properties"": {""Code"": {""$ref"": ""#/$defs/HeartbeatCode"", ""default"": 0}, ""Message"": {""type"": ""string"", ""default"": """"}}}, ""LifecycleState"": {""type"": ""string"", ""enum"": [""started"", ""stopping"", ""lost""]}, ""Lifecycle"": {""type"": ""object"", ""properties"": {""State"": {""$ref"": ""#/$defs/LifecycleState""}, ""Instance"": {""type"": ""string"", ""description"": ""Unique per server run; a new value means the server restarted""}, ""HeartbeatPeriodS"": {""type"": ""number"", ""description"": ""How often the server sends a heartbeat; 0 for never""}}, ""required"": [""State"", ""Instance"", ""HeartbeatPeriodS""]}, ""StartTaskReply"": {""type"": ""object"", ""properties"": {""SessionId"": {""type"": ""string""}}, ""required"": [""SessionId""]}, ""StopTaskReply"": {""type"": ""object"", ""properties"": {""Trials"": {""type"": ""integer""}, ""Rewards"": {""type"": ""integer""}}, ""required"": [""Trials"", ""Rewards""]}, ""TaskNotRunning"": {""type"": ""object"", ""properties"": {}}, ""Choice"": {""type"": ""string"", ""enum"": [""left"", ""right""]}, ""TrialOutcome"": {""type"": ""object"", ""properties"": {""Trial"": {""type"": ""integer""}, ""Choice"": {""$ref"": ""#/$defs/Choice""}, ""Rewarded"": {""type"": ""boolean""}}, ""required"": [""Trial"", ""Choice"", ""Rewarded""]}, ""TaskState"": {""type"": ""object"", ""properties"": {""Running"": {""type"": ""boolean""}}, ""required"": [""Running""]}}, ""bound"": {}}";
@@ -140,23 +138,23 @@ types:
             : base(BehaviorProtocolInfo.Instance, name, transports, timeout, heartbeatPeriod) { }
     }
 
-    [Description("Serves Behavior 0.3.0 over ZeroMQ. Emits the server once; keep it in a ResourceSubject.")]
+    [Description("Serves Behavior 0.3.0 on the given addresses. Emits the server once; keep it in a ResourceSubject.")]
     [WorkflowElementCategory(ElementCategory.Source)]
     public class CreateBehaviorProtocolServer : Source<BehaviorProtocolServer>
     {
         public CreateBehaviorProtocolServer()
         {
             Name = "Behavior";
-            RpcAddress = "tcp://*:7555";
-            EventsAddress = "tcp://*:7556";
+            Addresses = "zmq://*";
             Timeout = TimeSpan.FromSeconds(10);
             HeartbeatPeriod = TimeSpan.FromSeconds(1);
         }
 
         [Description("The name this endpoint signs its messages with.")]
         public string Name { get; set; }
-        public string RpcAddress { get; set; }
-        public string EventsAddress { get; set; }
+
+        [Description("Where to listen: zmq://host[:port][?events=port], comma-separated for several. * binds every interface.")]
+        public string Addresses { get; set; }
 
         [Description("How long a request may wait for its reply. Zero waits forever.")]
         [System.Xml.Serialization.XmlIgnore]
@@ -184,7 +182,7 @@ types:
 
         public override IObservable<BehaviorProtocolServer> Generate()
         {
-            return Observable.Defer(() => Observable.Return(new BehaviorProtocolServer(Name, new IServerTransport[] { new ZmqServerTransport(RpcAddress, EventsAddress) }, Timeout, HeartbeatPeriod)));
+            return Observable.Defer(() => Observable.Return(new BehaviorProtocolServer(Name, Transports.ForServer(Addresses, BehaviorProtocolInfo.Endpoints), Timeout, HeartbeatPeriod)));
         }
     }
 
@@ -195,22 +193,22 @@ types:
             : base(BehaviorProtocolInfo.Instance, name, transport, timeout) { }
     }
 
-    [Description("Connects to a Behavior server over ZeroMQ. Emits the client once; keep it in a ResourceSubject.")]
+    [Description("Connects to a Behavior server at the given address. Emits the client once; keep it in a ResourceSubject.")]
     [WorkflowElementCategory(ElementCategory.Source)]
     public class CreateBehaviorProtocolClient : Source<BehaviorProtocolClient>
     {
         public CreateBehaviorProtocolClient()
         {
             Name = "Behavior";
-            RpcAddress = "tcp://localhost:7555";
-            EventsAddress = "tcp://localhost:7556";
+            Address = "zmq://localhost";
             Timeout = TimeSpan.FromSeconds(10);
         }
 
         [Description("The name this endpoint signs its messages with.")]
         public string Name { get; set; }
-        public string RpcAddress { get; set; }
-        public string EventsAddress { get; set; }
+
+        [Description("The server to connect to: zmq://host[:port].")]
+        public string Address { get; set; }
 
         [Description("How long a request may wait for its reply. Zero waits forever.")]
         [System.Xml.Serialization.XmlIgnore]
@@ -226,7 +224,7 @@ types:
 
         public override IObservable<BehaviorProtocolClient> Generate()
         {
-            return Observable.Defer(() => Observable.Return(new BehaviorProtocolClient(Name, new ZmqClientTransport(RpcAddress, EventsAddress), Timeout)));
+            return Observable.Defer(() => Observable.Return(new BehaviorProtocolClient(Name, Transports.ForClient(Address, BehaviorProtocolInfo.Endpoints), Timeout)));
         }
     }
 

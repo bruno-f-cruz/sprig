@@ -136,7 +136,7 @@ async def test_invalid_notifications_are_dropped(bonsai_fip: FipHost) -> None:
 
 async def test_stopping_the_workflow_answers_running_requests_and_says_stopping(framework: str) -> None:
     rpc, events = free_ports()
-    host = start_host(framework, "serve", f"tcp://*:{rpc}", f"tcp://*:{events}")
+    host = start_host(framework, "serve", f"zmq://*:{rpc}?events={events}")
     try:
         async with await connect(f"zmq://localhost:{rpc}", FipProtocol, timeout=30) as fip:
             started = await fip.listen(FipProtocol.lifecycle).first(timeout=5)
@@ -156,7 +156,7 @@ async def test_stopping_the_workflow_answers_running_requests_and_says_stopping(
 
 async def test_client_reports_lost_when_the_server_dies(framework: str) -> None:
     rpc, events = free_ports()
-    host = start_host(framework, "serve", f"tcp://*:{rpc}", f"tcp://*:{events}")
+    host = start_host(framework, "serve", f"zmq://*:{rpc}?events={events}")
     try:
         async with await connect(f"zmq://localhost:{rpc}", FipProtocol) as fip:
             await fip.listen(FipProtocol.lifecycle).first(timeout=5)
@@ -175,7 +175,7 @@ async def test_client_reports_lost_when_the_server_dies(framework: str) -> None:
 async def test_a_bonsai_recording_reads_back_in_python(framework: str, tmp_path: Path) -> None:
     """The Record operator writes the Python recorder's layout; open_recording reads it typed from its protocol.yml."""
     rpc, events = free_ports()
-    host = start_host(framework, "serve", f"tcp://*:{rpc}", f"tcp://*:{events}", str(tmp_path))
+    host = start_host(framework, "serve", f"zmq://*:{rpc}?events={events}", str(tmp_path))
     try:
         async with await connect(f"zmq://localhost:{rpc}", FipProtocol, name="py") as fip:
             await fip.listen(FipProtocol.lifecycle).first(timeout=5)
@@ -210,7 +210,7 @@ async def test_bonsai_client_refuses_another_major_version(framework: str) -> No
     await server.start(ZmqServerTransport(f"tcp://*:{rpc}", f"tcp://*:{events}"))
     try:
         host = await asyncio.to_thread(
-            start_host, framework, "watch-behavior", "6", f"tcp://localhost:{rpc}", f"tcp://localhost:{events}"
+            start_host, framework, "watch-behavior", "6", f"zmq://localhost:{rpc}"
         )
         await asyncio.to_thread(host.wait_line, lambda line: "workflow error" in line, 10)
         host.stop()
@@ -232,8 +232,7 @@ async def test_bonsai_client_drives_a_python_server(framework: str) -> None:
             start_host,
             framework,
             "call-behavior",
-            f"tcp://localhost:{rpc}",
-            f"tcp://localhost:{events}",
+            f"zmq://localhost:{rpc}",
             wait_ready=False,
         )
         await asyncio.to_thread(host.proc.wait, 30)

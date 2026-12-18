@@ -10,7 +10,6 @@ using System.ComponentModel;
 using System.Reactive.Linq;
 using Bonsai;
 using Sprig;
-using Sprig.ZeroMQ;
 using Bonsai.Sprig;
 
 namespace Tests.KitchenSink
@@ -19,8 +18,7 @@ namespace Tests.KitchenSink
     {
         public const string Name = "KitchenSink";
         public const string Version = "2.1.0";
-        public const int DefaultRpcPort = 9100;
-        public const int DefaultEventsPort = 9101;
+        public static readonly EndpointDefaults Endpoints = new EndpointDefaults(9100, 9101, 9180);
 
         /// <summary>The normalized manifest, as describe returns it.</summary>
         public const string ManifestJson = @"{""sprig"": 1, ""protocol"": ""KitchenSink"", ""version"": ""2.1.0"", ""description"": ""Exercises every type and member feature of the spec format."", ""endpoints"": {""zmq"": {""rpc"": 9100, ""events"": 9101}, ""http"": {""port"": 9180}}, ""operations"": {""Configure"": {""request"": ""Configuration"", ""reply"": ""Applied"", ""errors"": [""Rejected"", ""Busy""], ""description"": ""Apply a configuration""}, ""Ping"": {""request"": ""Empty"", ""reply"": ""Empty"", ""errors"": []}}, ""channels"": {""Heartbeat"": {""payload"": ""Heartbeat"", ""direction"": ""server_to_client"", ""retain_last"": true, ""description"": ""Health code and message, re-sent every heartbeat period""}, ""Lifecycle"": {""payload"": ""Lifecycle"", ""direction"": ""server_to_client"", ""retain_last"": true, ""description"": ""Server started or stopping; clients add 'lost' when heartbeats stop""}, ""Readings"": {""payload"": ""Reading"", ""direction"": ""server_to_client"", ""retain_last"": false, ""description"": ""Sensor readings""}, ""Status"": {""payload"": ""Status"", ""direction"": ""server_to_client"", ""retain_last"": true}, ""Command"": {""payload"": ""Command"", ""direction"": ""client_to_server"", ""retain_last"": false, ""description"": ""Commands from clients""}}, ""types"": {""Empty"": {""type"": ""object"", ""description"": ""No parameters or no result."", ""properties"": {}}, ""HeartbeatCode"": {""type"": ""integer"", ""enum"": [0, 1, 2, 3], ""x-enumNames"": [""Ok"", ""Warning"", ""Error"", ""Critical""]}, ""Heartbeat"": {""type"": ""object"", ""properties"": {""Code"": {""$ref"": ""#/$defs/HeartbeatCode"", ""default"": 0}, ""Message"": {""type"": ""string"", ""default"": """"}}}, ""LifecycleState"": {""type"": ""string"", ""enum"": [""started"", ""stopping"", ""lost""]}, ""Lifecycle"": {""type"": ""object"", ""properties"": {""State"": {""$ref"": ""#/$defs/LifecycleState""}, ""Instance"": {""type"": ""string"", ""description"": ""Unique per server run; a new value means the server restarted""}, ""HeartbeatPeriodS"": {""type"": ""number"", ""description"": ""How often the server sends a heartbeat; 0 for never""}}, ""required"": [""State"", ""Instance"", ""HeartbeatPeriodS""]}, ""Mode"": {""type"": ""string"", ""enum"": [""idle"", ""run"", ""calibrate""], ""description"": ""Operating mode""}, ""Level"": {""type"": ""integer"", ""enum"": [1, 2, 5], ""x-enumNames"": [""Low"", ""Medium"", ""High""]}, ""Configuration"": {""type"": ""object"", ""description"": ""A full configuration with \""quotes\"" and a backslash \\ in its description."", ""properties"": {""Name"": {""type"": ""string"", ""minLength"": 1, ""maxLength"": 32, ""pattern"": ""^[a-z]+$""}, ""Mode"": {""$ref"": ""#/$defs/Mode"", ""default"": ""idle""}, ""Level"": {""$ref"": ""#/$defs/Level"", ""default"": 2}, ""Gains"": {""type"": ""array"", ""items"": {""type"": ""number"", ""minimum"": 0}, ""default"": [1.0, 1.0], ""minItems"": 1, ""maxItems"": 8}, ""Labels"": {""type"": ""object"", ""additionalProperties"": {""type"": ""string""}}, ""Threshold"": {""type"": [""number"", ""null""], ""default"": null}, ""Started"": {""type"": ""string"", ""format"": ""date-time""}, ""Blob"": {""type"": ""string"", ""format"": ""byte""}, ""Channel"": {""type"": ""string"", ""enum"": [""a"", ""b""]}, ""Count"": {""type"": ""integer"", ""minimum"": 0, ""exclusiveMaximum"": 100, ""default"": 3}, ""Enabled"": {""type"": ""boolean"", ""default"": true}, ""Target"": {""oneOf"": [{""$ref"": ""#/$defs/Point""}, {""$ref"": ""#/$defs/Region""}]}}, ""required"": [""Name"", ""Started""]}, ""Point"": {""type"": ""object"", ""properties"": {""X"": {""type"": ""number""}, ""Y"": {""type"": ""number""}}, ""required"": [""X"", ""Y""]}, ""Region"": {""type"": ""object"", ""properties"": {""Corners"": {""type"": ""array"", ""items"": {""$ref"": ""#/$defs/Point""}}}, ""required"": [""Corners""]}, ""Applied"": {""type"": ""object"", ""properties"": {""Revision"": {""type"": ""integer""}}, ""required"": [""Revision""]}, ""Rejected"": {""type"": ""object"", ""properties"": {""Reason"": {""type"": ""string""}}, ""required"": [""Reason""]}, ""Busy"": {""type"": ""object"", ""properties"": {}}, ""Reading"": {""type"": ""object"", ""properties"": {""Value"": {""type"": ""number""}, ""At"": {""type"": ""string"", ""format"": ""date-time""}}, ""required"": [""Value"", ""At""]}, ""Status"": {""type"": ""object"", ""properties"": {""Mode"": {""$ref"": ""#/$defs/Mode""}}, ""required"": [""Mode""]}, ""Command"": {""type"": ""object"", ""properties"": {""Verb"": {""type"": ""string""}, ""Args"": {""type"": ""array"", ""items"": {""type"": ""string""}, ""default"": []}}, ""required"": [""Verb""]}}, ""bound"": {}}";
@@ -170,23 +168,23 @@ types:
             : base(KitchenSinkProtocolInfo.Instance, name, transports, timeout, heartbeatPeriod) { }
     }
 
-    [Description("Serves KitchenSink 2.1.0 over ZeroMQ. Emits the server once; keep it in a ResourceSubject.")]
+    [Description("Serves KitchenSink 2.1.0 on the given addresses. Emits the server once; keep it in a ResourceSubject.")]
     [WorkflowElementCategory(ElementCategory.Source)]
     public class CreateKitchenSinkProtocolServer : Source<KitchenSinkProtocolServer>
     {
         public CreateKitchenSinkProtocolServer()
         {
             Name = "KitchenSink";
-            RpcAddress = "tcp://*:9100";
-            EventsAddress = "tcp://*:9101";
+            Addresses = "zmq://*";
             Timeout = TimeSpan.FromSeconds(10);
             HeartbeatPeriod = TimeSpan.FromSeconds(1);
         }
 
         [Description("The name this endpoint signs its messages with.")]
         public string Name { get; set; }
-        public string RpcAddress { get; set; }
-        public string EventsAddress { get; set; }
+
+        [Description("Where to listen: zmq://host[:port][?events=port], comma-separated for several. * binds every interface.")]
+        public string Addresses { get; set; }
 
         [Description("How long a request may wait for its reply. Zero waits forever.")]
         [System.Xml.Serialization.XmlIgnore]
@@ -214,7 +212,7 @@ types:
 
         public override IObservable<KitchenSinkProtocolServer> Generate()
         {
-            return Observable.Defer(() => Observable.Return(new KitchenSinkProtocolServer(Name, new IServerTransport[] { new ZmqServerTransport(RpcAddress, EventsAddress) }, Timeout, HeartbeatPeriod)));
+            return Observable.Defer(() => Observable.Return(new KitchenSinkProtocolServer(Name, Transports.ForServer(Addresses, KitchenSinkProtocolInfo.Endpoints), Timeout, HeartbeatPeriod)));
         }
     }
 
@@ -225,22 +223,22 @@ types:
             : base(KitchenSinkProtocolInfo.Instance, name, transport, timeout) { }
     }
 
-    [Description("Connects to a KitchenSink server over ZeroMQ. Emits the client once; keep it in a ResourceSubject.")]
+    [Description("Connects to a KitchenSink server at the given address. Emits the client once; keep it in a ResourceSubject.")]
     [WorkflowElementCategory(ElementCategory.Source)]
     public class CreateKitchenSinkProtocolClient : Source<KitchenSinkProtocolClient>
     {
         public CreateKitchenSinkProtocolClient()
         {
             Name = "KitchenSink";
-            RpcAddress = "tcp://localhost:9100";
-            EventsAddress = "tcp://localhost:9101";
+            Address = "zmq://localhost";
             Timeout = TimeSpan.FromSeconds(10);
         }
 
         [Description("The name this endpoint signs its messages with.")]
         public string Name { get; set; }
-        public string RpcAddress { get; set; }
-        public string EventsAddress { get; set; }
+
+        [Description("The server to connect to: zmq://host[:port].")]
+        public string Address { get; set; }
 
         [Description("How long a request may wait for its reply. Zero waits forever.")]
         [System.Xml.Serialization.XmlIgnore]
@@ -256,7 +254,7 @@ types:
 
         public override IObservable<KitchenSinkProtocolClient> Generate()
         {
-            return Observable.Defer(() => Observable.Return(new KitchenSinkProtocolClient(Name, new ZmqClientTransport(RpcAddress, EventsAddress), Timeout)));
+            return Observable.Defer(() => Observable.Return(new KitchenSinkProtocolClient(Name, Transports.ForClient(Address, KitchenSinkProtocolInfo.Endpoints), Timeout)));
         }
     }
 

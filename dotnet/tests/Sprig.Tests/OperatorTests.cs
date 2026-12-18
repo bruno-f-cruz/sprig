@@ -17,10 +17,10 @@ namespace Sprig.Tests
     [TestClass]
     public class OperatorTests
     {
-        static (string rpc, string events) Ports()
+        static string Addresses()
         {
             var (rpc, events) = global::Sprig.Tests.Ports.Pair();
-            return ($"tcp://*:{rpc}", $"tcp://*:{events}");
+            return $"zmq://*:{rpc}?events={events}";
         }
 
         /// <summary>Builds and starts the workflow. Returns the build or start error, or null if there was none.</summary>
@@ -48,8 +48,7 @@ namespace Sprig.Tests
         {
             if (!g.Workflow.Any(n => n.Value is Bonsai.Reactive.ResourceSubject))
             {
-                var (rpc, events) = Ports();
-                g.Chain(g.Add(new Fip.CreateFipProtocolServer { RpcAddress = rpc, EventsAddress = events }), new Bonsai.Reactive.ResourceSubject { Name = "Fip" });
+                g.Chain(g.Add(new Fip.CreateFipProtocolServer { Addresses = Addresses() }), new Bonsai.Reactive.ResourceSubject { Name = "Fip" });
             }
             return g.Add(new SubscribeSubject { Name = "Fip" });
         }

@@ -112,8 +112,10 @@ def render_bonsai(spec: Spec, namespace: str, source: str) -> str:
             "base": "RpcServer",
             "server": True,
             "host": "*",
+            "address": "Addresses",
+            "address_doc": "Where to listen: zmq://host[:port][?events=port], comma-separated for several. * binds every interface.",
             "timespans": [timeout, heartbeat],
-            "doc": f"Serves {spec.protocol} {spec.version} over ZeroMQ. Emits the server once; keep it in a ResourceSubject.",
+            "doc": f"Serves {spec.protocol} {spec.version} on the given addresses. Emits the server once; keep it in a ResourceSubject.",
         },
         {
             "name": "Client",
@@ -121,8 +123,10 @@ def render_bonsai(spec: Spec, namespace: str, source: str) -> str:
             "base": "RpcClient",
             "server": False,
             "host": "localhost",
+            "address": "Address",
+            "address_doc": "The server to connect to: zmq://host[:port].",
             "timespans": [timeout],
-            "doc": f"Connects to a {spec.protocol} server over ZeroMQ. Emits the client once; keep it in a ResourceSubject.",
+            "doc": f"Connects to a {spec.protocol} server at the given address. Emits the client once; keep it in a ResourceSubject.",
         },
     ]
     text = (

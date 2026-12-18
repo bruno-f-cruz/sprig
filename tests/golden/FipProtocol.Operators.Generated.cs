@@ -10,7 +10,6 @@ using System.ComponentModel;
 using System.Reactive.Linq;
 using Bonsai;
 using Sprig;
-using Sprig.ZeroMQ;
 using Bonsai.Sprig;
 
 namespace Examples.Fip
@@ -19,8 +18,7 @@ namespace Examples.Fip
     {
         public const string Name = "Fip";
         public const string Version = "0.3.0";
-        public const int DefaultRpcPort = 6555;
-        public const int DefaultEventsPort = 6556;
+        public static readonly EndpointDefaults Endpoints = new EndpointDefaults(6555, 6556, 6580);
 
         /// <summary>The normalized manifest, as describe returns it.</summary>
         public const string ManifestJson = @"{""sprig"": 1, ""protocol"": ""Fip"", ""version"": ""0.3.0"", ""description"": ""FIP photometry acquisition. The example server is a Bonsai workflow."", ""endpoints"": {""zmq"": {""rpc"": 6555, ""events"": 6556}, ""http"": {""port"": 6580}}, ""operations"": {""Start"": {""request"": ""StartRequest"", ""reply"": ""StartReply"", ""errors"": [""AlreadyRunning""], ""description"": ""Start acquisition""}, ""Stop"": {""request"": ""Empty"", ""reply"": ""StopReply"", ""errors"": [""NotRunning""], ""description"": ""Stop acquisition""}, ""Measure"": {""request"": ""MeasureRequest"", ""reply"": ""MeasureReply"", ""errors"": [], ""description"": ""Average one LED's signal; takes DurationS""}}, ""channels"": {""Heartbeat"": {""payload"": ""Heartbeat"", ""direction"": ""server_to_client"", ""retain_last"": true, ""description"": ""Health code and message, re-sent every heartbeat period""}, ""Lifecycle"": {""payload"": ""Lifecycle"", ""direction"": ""server_to_client"", ""retain_last"": true, ""description"": ""Server started or stopping; clients add 'lost' when heartbeats stop""}, ""State"": {""payload"": ""AcquisitionState"", ""direction"": ""server_to_client"", ""retain_last"": true, ""description"": ""Whether acquisition is running""}, ""Frames"": {""payload"": ""FrameStats"", ""direction"": ""server_to_client"", ""retain_last"": false, ""description"": ""Acquisition rate, about 2 Hz""}, ""LedPower"": {""payload"": ""LedPower"", ""direction"": ""client_to_server"", ""retain_last"": false, ""description"": ""Set LED power""}}, ""types"": {""Empty"": {""type"": ""object"", ""description"": ""No parameters or no result."", ""properties"": {}}, ""HeartbeatCode"": {""type"": ""integer"", ""enum"": [0, 1, 2, 3], ""x-enumNames"": [""Ok"", ""Warning"", ""Error"", ""Critical""]}, ""Heartbeat"": {""type"": ""object"", ""properties"": {""Code"": {""$ref"": ""#/$defs/HeartbeatCode"", ""default"": 0}, ""Message"": {""type"": ""string"", ""default"": """"}}}, ""LifecycleState"": {""type"": ""string"", ""enum"": [""started"", ""stopping"", ""lost""]}, ""Lifecycle"": {""type"": ""object"", ""properties"": {""State"": {""$ref"": ""#/$defs/LifecycleState""}, ""Instance"": {""type"": ""string"", ""description"": ""Unique per server run; a new value means the server restarted""}, ""HeartbeatPeriodS"": {""type"": ""number"", ""description"": ""How often the server sends a heartbeat; 0 for never""}}, ""required"": [""State"", ""Instance"", ""HeartbeatPeriodS""]}, ""Led"": {""type"": ""string"", ""enum"": [""green"", ""red"", ""uv""], ""description"": ""Excitation LED""}, ""StartRequest"": {""type"": ""object"", ""properties"": {""FrameRateHz"": {""type"": ""number"", ""default"": 20.0, ""exclusiveMinimum"": 0, ""maximum"": 100, ""description"": ""Camera frame rate""}}}, ""StartReply"": {""type"": ""object"", ""properties"": {""SessionId"": {""type"": ""string""}}, ""required"": [""SessionId""]}, ""StopReply"": {""type"": ""object"", ""properties"": {""FramesAcquired"": {""type"": ""integer""}}, ""required"": [""FramesAcquired""]}, ""AlreadyRunning"": {""type"": ""object"", ""properties"": {""SessionId"": {""type"": ""string""}}, ""required"": [""SessionId""]}, ""NotRunning"": {""type"": ""object"", ""properties"": {}}, ""MeasureRequest"": {""type"": ""object"", ""properties"": {""Led"": {""$ref"": ""#/$defs/Led"", ""default"": ""green""}, ""DurationS"": {""type"": ""number"", ""default"": 1.0, ""exclusiveMinimum"": 0, ""maximum"": 10, ""description"": ""How long to average""}}}, ""MeasureReply"": {""type"": ""object"", ""properties"": {""Led"": {""$ref"": ""#/$defs/Led""}, ""DurationS"": {""type"": ""number""}, ""MeanCounts"": {""type"": ""number""}}, ""required"": [""Led"", ""DurationS"", ""MeanCounts""]}, ""FrameStats"": {""type"": ""object"", ""properties"": {""Fps"": {""type"": ""number""}, ""FramesAcquired"": {""type"": ""integer""}}, ""required"": [""Fps"", ""FramesAcquired""]}, ""AcquisitionState"": {""type"": ""object"", ""properties"": {""Running"": {""type"": ""boolean""}}, ""required"": [""Running""]}, ""LedPower"": {""type"": ""object"", ""properties"": {""Led"": {""$ref"": ""#/$defs/Led""}, ""PowerPercent"": {""type"": ""number"", ""minimum"": 0, ""maximum"": 100}}, ""required"": [""Led"", ""PowerPercent""]}}, ""bound"": {}}";
@@ -183,23 +181,23 @@ types:
             : base(FipProtocolInfo.Instance, name, transports, timeout, heartbeatPeriod) { }
     }
 
-    [Description("Serves Fip 0.3.0 over ZeroMQ. Emits the server once; keep it in a ResourceSubject.")]
+    [Description("Serves Fip 0.3.0 on the given addresses. Emits the server once; keep it in a ResourceSubject.")]
     [WorkflowElementCategory(ElementCategory.Source)]
     public class CreateFipProtocolServer : Source<FipProtocolServer>
     {
         public CreateFipProtocolServer()
         {
             Name = "Fip";
-            RpcAddress = "tcp://*:6555";
-            EventsAddress = "tcp://*:6556";
+            Addresses = "zmq://*";
             Timeout = TimeSpan.FromSeconds(10);
             HeartbeatPeriod = TimeSpan.FromSeconds(1);
         }
 
         [Description("The name this endpoint signs its messages with.")]
         public string Name { get; set; }
-        public string RpcAddress { get; set; }
-        public string EventsAddress { get; set; }
+
+        [Description("Where to listen: zmq://host[:port][?events=port], comma-separated for several. * binds every interface.")]
+        public string Addresses { get; set; }
 
         [Description("How long a request may wait for its reply. Zero waits forever.")]
         [System.Xml.Serialization.XmlIgnore]
@@ -227,7 +225,7 @@ types:
 
         public override IObservable<FipProtocolServer> Generate()
         {
-            return Observable.Defer(() => Observable.Return(new FipProtocolServer(Name, new IServerTransport[] { new ZmqServerTransport(RpcAddress, EventsAddress) }, Timeout, HeartbeatPeriod)));
+            return Observable.Defer(() => Observable.Return(new FipProtocolServer(Name, Transports.ForServer(Addresses, FipProtocolInfo.Endpoints), Timeout, HeartbeatPeriod)));
         }
     }
 
@@ -238,22 +236,22 @@ types:
             : base(FipProtocolInfo.Instance, name, transport, timeout) { }
     }
 
-    [Description("Connects to a Fip server over ZeroMQ. Emits the client once; keep it in a ResourceSubject.")]
+    [Description("Connects to a Fip server at the given address. Emits the client once; keep it in a ResourceSubject.")]
     [WorkflowElementCategory(ElementCategory.Source)]
     public class CreateFipProtocolClient : Source<FipProtocolClient>
     {
         public CreateFipProtocolClient()
         {
             Name = "Fip";
-            RpcAddress = "tcp://localhost:6555";
-            EventsAddress = "tcp://localhost:6556";
+            Address = "zmq://localhost";
             Timeout = TimeSpan.FromSeconds(10);
         }
 
         [Description("The name this endpoint signs its messages with.")]
         public string Name { get; set; }
-        public string RpcAddress { get; set; }
-        public string EventsAddress { get; set; }
+
+        [Description("The server to connect to: zmq://host[:port].")]
+        public string Address { get; set; }
 
         [Description("How long a request may wait for its reply. Zero waits forever.")]
         [System.Xml.Serialization.XmlIgnore]
@@ -269,7 +267,7 @@ types:
 
         public override IObservable<FipProtocolClient> Generate()
         {
-            return Observable.Defer(() => Observable.Return(new FipProtocolClient(Name, new ZmqClientTransport(RpcAddress, EventsAddress), Timeout)));
+            return Observable.Defer(() => Observable.Return(new FipProtocolClient(Name, Transports.ForClient(Address, FipProtocolInfo.Endpoints), Timeout)));
         }
     }
 

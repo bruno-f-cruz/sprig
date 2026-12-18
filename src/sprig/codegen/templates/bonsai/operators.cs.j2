@@ -10,7 +10,6 @@ using System.ComponentModel;
 using System.Reactive.Linq;
 using Bonsai;
 using Sprig;
-using Sprig.ZeroMQ;
 using Bonsai.Sprig;
 
 namespace {{ namespace }}
@@ -19,8 +18,7 @@ namespace {{ namespace }}
     {
         public const string Name = "{{ spec.protocol }}";
         public const string Version = "{{ spec.version }}";
-        public const int DefaultRpcPort = {{ spec.endpoints.zmq_rpc }};
-        public const int DefaultEventsPort = {{ spec.endpoints.zmq_events }};
+        public static readonly EndpointDefaults Endpoints = new EndpointDefaults({{ spec.endpoints.zmq_rpc }}, {{ spec.endpoints.zmq_events }}, {{ spec.endpoints.http_port }});
 
         /// <summary>The normalized manifest, as describe returns it.</summary>
         public const string ManifestJson = {{ manifest_json | verbatim }};
@@ -94,8 +92,7 @@ namespace {{ namespace }}
         public Create{{ cls }}{{ side.name }}()
         {
             Name = "{{ spec.protocol }}";
-            RpcAddress = "tcp://{{ side.host }}:{{ spec.endpoints.zmq_rpc }}";
-            EventsAddress = "tcp://{{ side.host }}:{{ spec.endpoints.zmq_events }}";
+            {{ side.address }} = "zmq://{{ side.host }}";
             Timeout = TimeSpan.FromSeconds(10);
 {%- if side.server %}
             HeartbeatPeriod = TimeSpan.FromSeconds(1);
@@ -104,8 +101,9 @@ namespace {{ namespace }}
 
         [Description("The name this endpoint signs its messages with.")]
         public string Name { get; set; }
-        public string RpcAddress { get; set; }
-        public string EventsAddress { get; set; }
+
+        [Description("{{ side.address_doc }}")]
+        public string {{ side.address }} { get; set; }
 {% for ts in side.timespans %}
         [Description("{{ ts.doc }}")]
         [System.Xml.Serialization.XmlIgnore]
@@ -121,7 +119,7 @@ namespace {{ namespace }}
 {% endfor %}
         public override IObservable<{{ cls }}{{ side.name }}> Generate()
         {
-            return Observable.Defer(() => Observable.Return({% if side.server %}new {{ cls }}{{ side.name }}(Name, new IServerTransport[] { new ZmqServerTransport(RpcAddress, EventsAddress) }, Timeout, HeartbeatPeriod){% else %}new {{ cls }}{{ side.name }}(Name, new ZmqClientTransport(RpcAddress, EventsAddress), Timeout){% endif %}));
+            return Observable.Defer(() => Observable.Return({% if side.server %}new {{ cls }}{{ side.name }}(Name, Transports.ForServer(Addresses, {{ cls }}Info.Endpoints), Timeout, HeartbeatPeriod){% else %}new {{ cls }}{{ side.name }}(Name, Transports.ForClient(Address, {{ cls }}Info.Endpoints), Timeout){% endif %}));
         }
     }
 {% endfor %}

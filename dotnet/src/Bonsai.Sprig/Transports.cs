@@ -1,0 +1,105 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Sprig;
+using Sprig.ZeroMQ;
+
+namespace Bonsai.Sprig
+{
+    /// <summary>The ports a protocol's spec declares for its transports; null where the spec declares none.</summary>
+    public sealed class EndpointDefaults
+    {
+        public EndpointDefaults(int? zmqRpc, int? zmqEvents, int? httpPort)
+        {
+            ZmqRpc = zmqRpc;
+            ZmqEvents = zmqEvents;
+            HttpPort = httpPort;
+        }
+
+        public int? ZmqRpc { get; }
+        public int? ZmqEvents { get; }
+        public int? HttpPort { get; }
+    }
+
+    /// <summary>Turns the addresses of a Create node (<c>zmq://host[:port]</c>) into transports, as Python's connect and serve do.</summary>
+    public static class Transports
+    {
+        const string ZmqScheme = "zmq://";
+
+        /// <summary>Comma-separated <c>zmq://bind[:rpc][?events=port]</c>; missing ports come from the spec.</summary>
+        public static IServerTransport[] ForServer(string addresses, EndpointDefaults defaults)
+        {
+            return addresses.Split(',').Select(a => ServerTransport(a.Trim(), defaults)).ToArray();
+        }
+
+        /// <summary><c>zmq://host[:rpc]</c>; the events address is the one the server reports.</summary>
+        public static IClientTransport ForClient(string address, EndpointDefaults defaults)
+        {
+            var trimmed = address.Trim();
+            string host;
+            int? port;
+            string query;
+            Split(trimmed, out host, out port, out query);
+            return new ZmqClientTransport(Endpoint(host, Required(port ?? defaults.ZmqRpc, trimmed)));
+        }
+
+        static IServerTransport ServerTransport(string address, EndpointDefaults defaults)
+        {
+            string host;
+            int? rpc;
+            string query;
+            Split(address, out host, out rpc, out query);
+            var events = defaults.ZmqEvents;
+            if (query != null)
+            {
+                const string key = "events=";
+                int parsed;
+                if (!query.StartsWith(key, StringComparison.Ordinal) || !int.TryParse(query.Substring(key.Length), NumberStyles.None, CultureInfo.InvariantCulture, out parsed))
+                    throw new ArgumentException("Invalid address '" + address + "'. Use zmq://host:port?events=port.");
+                events = parsed;
+            }
+            return new ZmqServerTransport(
+                Endpoint(host, Required(rpc ?? defaults.ZmqRpc, address)),
+                Endpoint(host, Required(events, address)));
+        }
+
+        static void Split(string address, out string host, out int? port, out string query)
+        {
+            if (!address.StartsWith(ZmqScheme, StringComparison.Ordinal))
+                throw new ArgumentException("Unsupported address '" + address + "'. Use zmq://host:port.");
+            var rest = address.Substring(ZmqScheme.Length);
+            var q = rest.IndexOf('?');
+            query = q < 0 ? null : rest.Substring(q + 1);
+            if (q >= 0) rest = rest.Substring(0, q);
+            var colon = rest.LastIndexOf(':');
+            if (colon < 0)
+            {
+                host = rest;
+                port = null;
+            }
+            else
+            {
+                int parsed;
+                if (!int.TryParse(rest.Substring(colon + 1), NumberStyles.None, CultureInfo.InvariantCulture, out parsed))
+                    throw new ArgumentException("Invalid port in address '" + address + "'. Use zmq://host:port.");
+                host = rest.Substring(0, colon);
+                port = parsed;
+            }
+            if (host.Length == 0)
+                throw new ArgumentException("Address '" + address + "' has no host. Use zmq://host:port.");
+        }
+
+        static int Required(int? port, string address)
+        {
+            if (port == null)
+                throw new ArgumentException("Address '" + address + "' has no port and the protocol declares no default.");
+            return port.Value;
+        }
+
+        static string Endpoint(string host, int port)
+        {
+            return "tcp://" + host + ":" + port.ToString(CultureInfo.InvariantCulture);
+        }
+    }
+}
