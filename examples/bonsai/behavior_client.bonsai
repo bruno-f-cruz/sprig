@@ -15,7 +15,7 @@
       <Expression xsi:type="SubscribeSubject">
         <Name>Behavior</Name>
       </Expression>
-      <Expression xsi:type="p1:Parse">
+      <Expression xsi:type="p1:Subscribe">
         <p1:Type>Trial</p1:Type>
       </Expression>
       <Expression xsi:type="Combinator">
@@ -26,7 +26,7 @@
       <Expression xsi:type="SubscribeSubject">
         <Name>Behavior</Name>
       </Expression>
-      <Expression xsi:type="p1:Parse">
+      <Expression xsi:type="p1:Subscribe">
         <p1:Type>State</p1:Type>
       </Expression>
       <Expression xsi:type="Combinator">
@@ -37,7 +37,7 @@
       <Expression xsi:type="SubscribeSubject">
         <Name>Behavior</Name>
       </Expression>
-      <Expression xsi:type="p1:Parse">
+      <Expression xsi:type="p1:Subscribe">
         <p1:Type>Lifecycle</p1:Type>
       </Expression>
       <Expression xsi:type="Combinator">

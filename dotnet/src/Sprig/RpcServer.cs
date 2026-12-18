@@ -184,7 +184,7 @@ namespace Sprig
                     throw new InvalidOperationException($"{Name} has no operation '{operation}'.");
                 if (!claimed.Add(operation))
                     throw new InvalidOperationException(
-                        $"'{operation}' is already parsed from this server. Each operation can have only one Parse per server, so that one Reply answers it.");
+                        $"'{operation}' is already parsed from this server. Each operation can have only one Subscribe per server, so that one Reply answers it.");
             }
             return Disposable.Create(() => { lock (gate) claimed.Remove(operation); });
         }
@@ -352,7 +352,7 @@ namespace Sprig
         {
             var unclaimed = Unclaimed;
             if (unclaimed.Count > 0)
-                Trace.TraceWarning($"{Name}: no Parse for {string.Join(", ", unclaimed)}; callers get method_not_found");
+                Trace.TraceWarning($"{Name}: no Subscribe for {string.Join(", ", unclaimed)}; callers get method_not_found");
         }
 
         string Response(string id, string name, MessageKind kind, object payload)

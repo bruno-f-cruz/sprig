@@ -111,7 +111,7 @@ types:
         Trial,
     }
 
-    /// <summary>The Behavior operations and channels Parse can select, plus empty for every message.</summary>
+    /// <summary>The Behavior operations and channels Subscribe can select, plus empty for every message.</summary>
     public class BehaviorProtocolMessageNames : MessageNameConverter
     {
         protected override ProtocolInfo Protocol { get { return BehaviorProtocolInfo.Instance; } }
@@ -131,7 +131,7 @@ types:
         public StopCall(RawMessage message) : base(message) { }
     }
 
-    /// <summary>A running Behavior server. Feed it to Parse, Reply, Request or Publish.</summary>
+    /// <summary>A running Behavior server. Feed it to Subscribe, Reply, Request or Publish.</summary>
     public sealed class BehaviorProtocolServer : RpcServer
     {
         public BehaviorProtocolServer(string name, IEnumerable<IServerTransport> transports, TimeSpan timeout, TimeSpan heartbeatPeriod)
@@ -187,7 +187,7 @@ types:
         }
     }
 
-    /// <summary>A running Behavior client. Feed it to Parse, Reply, Request or Publish.</summary>
+    /// <summary>A running Behavior client. Feed it to Subscribe, Reply, Request or Publish.</summary>
     public sealed class BehaviorProtocolClient : RpcClient
     {
         public BehaviorProtocolClient(string name, IClientTransport transport, TimeSpan timeout)
@@ -242,10 +242,10 @@ types:
     [WorkflowElementIcon(typeof(global::Bonsai.Sprig.Reply), "Bonsai.Sprig")]
     partial class TaskState { }
 
-    [Description("Subscribes to a Behavior server or client: every message, one operation's requests, or one channel.")]
-    public class Parse : ParseBuilder
+    [Description("Subscribes to a Behavior server or client: every message, the requests of one operation, or the events of one channel.")]
+    public class Subscribe : SubscribeBuilder
     {
-        [Description("An operation (server: claims it and emits its requests) or a channel. Empty: every message.")]
+        [Description("What to subscribe to: an operation (on a server, claims it and emits its requests) or a channel. Empty: every message.")]
         [TypeConverter(typeof(BehaviorProtocolMessageNames))]
         public string Type { get; set; }
 

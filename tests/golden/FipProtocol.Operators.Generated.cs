@@ -147,7 +147,7 @@ types:
         LedPower,
     }
 
-    /// <summary>The Fip operations and channels Parse can select, plus empty for every message.</summary>
+    /// <summary>The Fip operations and channels Subscribe can select, plus empty for every message.</summary>
     public class FipProtocolMessageNames : MessageNameConverter
     {
         protected override ProtocolInfo Protocol { get { return FipProtocolInfo.Instance; } }
@@ -174,7 +174,7 @@ types:
         public MeasureCall(RawMessage message) : base(message) { }
     }
 
-    /// <summary>A running Fip server. Feed it to Parse, Reply, Request or Publish.</summary>
+    /// <summary>A running Fip server. Feed it to Subscribe, Reply, Request or Publish.</summary>
     public sealed class FipProtocolServer : RpcServer
     {
         public FipProtocolServer(string name, IEnumerable<IServerTransport> transports, TimeSpan timeout, TimeSpan heartbeatPeriod)
@@ -230,7 +230,7 @@ types:
         }
     }
 
-    /// <summary>A running Fip client. Feed it to Parse, Reply, Request or Publish.</summary>
+    /// <summary>A running Fip client. Feed it to Subscribe, Reply, Request or Publish.</summary>
     public sealed class FipProtocolClient : RpcClient
     {
         public FipProtocolClient(string name, IClientTransport transport, TimeSpan timeout)
@@ -295,10 +295,10 @@ types:
     [WorkflowElementIcon(typeof(global::Bonsai.Sprig.Reply), "Bonsai.Sprig")]
     partial class LedPower { }
 
-    [Description("Subscribes to a Fip server or client: every message, one operation's requests, or one channel.")]
-    public class Parse : ParseBuilder
+    [Description("Subscribes to a Fip server or client: every message, the requests of one operation, or the events of one channel.")]
+    public class Subscribe : SubscribeBuilder
     {
-        [Description("An operation (server: claims it and emits its requests) or a channel. Empty: every message.")]
+        [Description("What to subscribe to: an operation (on a server, claims it and emits its requests) or a channel. Empty: every message.")]
         [TypeConverter(typeof(FipProtocolMessageNames))]
         public string Type { get; set; }
 

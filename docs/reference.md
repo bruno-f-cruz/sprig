@@ -99,7 +99,7 @@ addresses like `tcp://*:6555`, and `HttpServerTransport(host="127.0.0.1", port=N
 For a protocol `Fip`, `sprig generate` writes `CreateFipProtocolServer` (with
 `Addresses`, `Name`, `Timeout`, `HeartbeatPeriod`) and
 `CreateFipProtocolClient` (with `Address` and without `HeartbeatPeriod`). Each emits one endpoint;
-keep it in a `ResourceSubject`. It also writes `Parse`, whose `Type` picks an operation
+keep it in a `ResourceSubject`. It also writes `Subscribe`, whose `Type` picks an operation
 (on a server, emitting the calls) or a channel (emitting `Event<T>`); `Request`, which
 emits `Reply<T>` with `Error` set on failure; `Publish`, with a `Channel`; and one operator
 per payload type. The package adds `Reply`, a nested workflow run once per call whose

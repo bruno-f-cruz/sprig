@@ -75,7 +75,7 @@ namespace Bonsai.Sprig
     /// </summary>
     [WorkflowElementCategory(ElementCategory.Combinator)]
     [WorkflowElementIcon(typeof(Reply), "Bonsai.Sprig")]
-    public abstract class ParseBuilder : SingleArgumentExpressionBuilder
+    public abstract class SubscribeBuilder : SingleArgumentExpressionBuilder
     {
         protected abstract ProtocolInfo Protocol { get; }
         protected abstract string Selected { get; }
@@ -88,7 +88,7 @@ namespace Bonsai.Sprig
             var isClient = Protocol.Client.IsAssignableFrom(input);
             if (!isServer && !isClient)
                 throw new InvalidOperationException(
-                    $"Parse takes a {Protocol.Name} server or client (from Create{Protocol.Server.Name} or Create{Protocol.Client.Name}), not {Generic.Describe(input)}.");
+                    $"Subscribe takes a {Protocol.Name} server or client (from Create{Protocol.Server.Name} or Create{Protocol.Client.Name}), not {Generic.Describe(input)}.");
 
             var selected = Selected;
             if (string.IsNullOrEmpty(selected))
@@ -116,7 +116,7 @@ namespace Bonsai.Sprig
     }
 
     /// <summary>
-    /// Answers requests from <c>Parse</c>. Two inputs: the requests, then (last) the server they came from.
+    /// Answers requests from <c>Subscribe</c>. Two inputs: the requests, then (last) the server they came from.
     /// The workflow inside runs once per request, with the request as its first input (the server is the second),
     /// and its first output is the reply. Requests are handled concurrently: a new one starts while earlier ones
     /// are still running. The operation comes from the request type; the inside must output its reply type.
@@ -139,13 +139,13 @@ namespace Bonsai.Sprig
         public override Expression Build(IEnumerable<Expression> arguments)
         {
             Generic.SplitEndpoint("Reply", arguments.ToArray(), t => typeof(RpcServer).IsAssignableFrom(t),
-                                  "the server the requests came from", "the requests (from Parse with Type set to an operation)",
+                                  "the server the requests came from", "the requests (from Subscribe with Type set to an operation)",
                                   out var source, out var server);
             var input = Generic.ElementType(source);
             var types = Generic.CallTypes(input);
             var operation = RpcOperationAttribute.Of(input);
             if (types == null || operation == null)
-                throw new InvalidOperationException($"Reply takes requests from Parse (Type set to an operation), not {Generic.Describe(input)}.");
+                throw new InvalidOperationException($"Reply takes requests from Subscribe (Type set to an operation), not {Generic.Describe(input)}.");
 
             var reply = types[1];
             var parameter = Expression.Parameter(input);
@@ -365,7 +365,7 @@ namespace Bonsai.Sprig
             {
                 var from = ((IRawMessage)call).Raw.Server;
                 if (ReferenceEquals(from, server)) return Handle(call, handler, operation);
-                var message = $"Reply got a '{operation.Name}' request from server '{from.Name}', but its server input is '{server.Name}'. Wire the Reply to the server its Parse reads from.";
+                var message = $"Reply got a '{operation.Name}' request from server '{from.Name}', but its server input is '{server.Name}'. Wire the Reply to the server its Subscribe reads from.";
                 call.Fail(ErrorCode.InternalError, message, null);
                 return Observable.Throw<TReply>(new InvalidOperationException(message));
             });

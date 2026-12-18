@@ -82,7 +82,7 @@ publish an initial value right after the server starts. Operations change state;
 channels tell everyone about it.
 
 With `direction: client_to_server`, clients send **notifications** and the server
-receives them with `server.receive(channel)` in Python or `Parse` in Bonsai. There is no
+receives them with `server.receive(channel)` in Python or `Subscribe` in Bonsai. There is no
 reply, which suits frequent updates where only the latest value matters, like LED power
 from a slider. If the client needs to know the outcome, use an operation instead.
 

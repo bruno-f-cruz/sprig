@@ -40,10 +40,10 @@ static class Workflows
     public const string BehaviorAddress = "zmq://localhost:7555";
 
     // CreateFipProtocolServer -> ResourceSubject(Fip)
-    // Fip -> Parse(Start)   -> Reply <- Fip { TryStart -> StartAccepted -> output; TryStart -> StartRejected -> Raise }
-    // Fip -> Parse(Stop)    -> Reply <- Fip { TryStop -> StopAccepted -> output; TryStop -> StopRejected -> Raise }
-    // Fip -> Parse(Measure) -> Reply <- Fip { Measure -> output }   (slow; requests overlap)
-    // Fip -> Parse(LedPower) -> SetLed -> Publish(Heartbeat) <- Fip
+    // Fip -> Subscribe(Start)   -> Reply <- Fip { TryStart -> StartAccepted -> output; TryStart -> StartRejected -> Raise }
+    // Fip -> Subscribe(Stop)    -> Reply <- Fip { TryStop -> StopAccepted -> output; TryStop -> StopRejected -> Raise }
+    // Fip -> Subscribe(Measure) -> Reply <- Fip { Measure -> output }   (slow; requests overlap)
+    // Fip -> Subscribe(LedPower) -> SetLed -> Publish(Heartbeat) <- Fip
     // Timer(1 s)   -> MakeState -> Publish(State) <- Fip   (heartbeat and lifecycle: the server sends them itself)
     // Timer(0.5 s) -> MakeFrames -> Publish(Frames) <- Fip
     public static ExpressionBuilderGraph FipServer(string addresses, string recordTo = null)
@@ -52,12 +52,12 @@ static class Workflows
         g.Chain(g.Add(new Fip.CreateFipProtocolServer { Addresses = addresses }), new Bonsai.Reactive.ResourceSubject { Name = "Fip" });
         Node FipSubject() => g.Add(new SubscribeSubject { Name = "Fip" });
 
-        g.Chain(g.Answer(FipSubject(), new Fip.Parse { Type = "Start" }, Nested(new TryStart(), new StartAccepted(), new StartRejected())), new Print { Label = "start ->" });
-        g.Chain(g.Answer(FipSubject(), new Fip.Parse { Type = "Stop" }, Nested(new TryStop(), new StopAccepted(), new StopRejected())), new Print { Label = "stop ->" });
-        g.Chain(g.Answer(FipSubject(), new Fip.Parse { Type = "Measure" }, Nested(new Measure())), new Print { Label = "measure ->" });
+        g.Chain(g.Answer(FipSubject(), new Fip.Subscribe { Type = "Start" }, Nested(new TryStart(), new StartAccepted(), new StartRejected())), new Print { Label = "start ->" });
+        g.Chain(g.Answer(FipSubject(), new Fip.Subscribe { Type = "Stop" }, Nested(new TryStop(), new StopAccepted(), new StopRejected())), new Print { Label = "stop ->" });
+        g.Chain(g.Answer(FipSubject(), new Fip.Subscribe { Type = "Measure" }, Nested(new Measure())), new Print { Label = "measure ->" });
 
         var fip = FipSubject();
-        g.Publish(fip, g.Chain(fip, new Fip.Parse { Type = "LedPower" }, new SetLed(), new Print { Label = "led_power ->" }),
+        g.Publish(fip, g.Chain(fip, new Fip.Subscribe { Type = "LedPower" }, new SetLed(), new Print { Label = "led_power ->" }),
                   new Fip.Publish { Channel = Fip.FipProtocolChannel.Heartbeat });
 
         var second = g.Add(new Bonsai.Reactive.Timer { DueTime = TimeSpan.Zero, Period = TimeSpan.FromSeconds(1) });
@@ -69,9 +69,9 @@ static class Workflows
     }
 
     // CreateBehaviorProtocolClient -> ResourceSubject(Behavior)
-    // Behavior -> Parse(Trial) -> Print
-    // Behavior -> Parse(State) -> Print
-    // Behavior -> Parse(Lifecycle) -> Print   (started from the server; lost if its heartbeat stops)
+    // Behavior -> Subscribe(Trial) -> Print
+    // Behavior -> Subscribe(State) -> Print
+    // Behavior -> Subscribe(Lifecycle) -> Print   (started from the server; lost if its heartbeat stops)
     // Timer(0.3 s) -> MakeEmpty -> Request(Operation = Start) <- Behavior -> RaiseFromError -> Print
     // Timer(1.6 s) -> MakeEmpty -> Request(Operation = Stop)  <- Behavior -> RaiseFromError -> Print
     // Timer(2.0 s) -> MakeEmpty -> Request(Operation = Stop)  <- Behavior -> Print (error as a value) -> RaiseFromError (stops the workflow)
@@ -81,9 +81,9 @@ static class Workflows
         g.Chain(g.Add(new Df.CreateBehaviorProtocolClient { Address = address }), new Bonsai.Reactive.ResourceSubject { Name = "Behavior" });
         Node Behavior() => g.Add(new SubscribeSubject { Name = "Behavior" });
 
-        g.Chain(Behavior(), new Df.Parse { Type = "Trial" }, new Print { Label = "trial" });
-        g.Chain(Behavior(), new Df.Parse { Type = "State" }, new Print { Label = "state" });
-        g.Chain(Behavior(), new Df.Parse { Type = "Lifecycle" }, new Print { Label = "lifecycle" });
+        g.Chain(Behavior(), new Df.Subscribe { Type = "Trial" }, new Print { Label = "trial" });
+        g.Chain(Behavior(), new Df.Subscribe { Type = "State" }, new Print { Label = "state" });
+        g.Chain(Behavior(), new Df.Subscribe { Type = "Lifecycle" }, new Print { Label = "lifecycle" });
         foreach (var (at, op) in new[] { (0.3, Df.BehaviorProtocolOperation.Start), (1.6, Df.BehaviorProtocolOperation.Stop), (2.0, Df.BehaviorProtocolOperation.Stop) })
         {
             var empty = g.Chain(g.Add(new Bonsai.Reactive.Timer { DueTime = TimeSpan.FromSeconds(at) }), new MakeEmpty());
@@ -95,12 +95,12 @@ static class Workflows
         return g.Workflow;
     }
 
-    // CreateBehaviorProtocolClient -> ResourceSubject(Behavior); Behavior -> Parse(Lifecycle) -> Print, for a while.
+    // CreateBehaviorProtocolClient -> ResourceSubject(Behavior); Behavior -> Subscribe(Lifecycle) -> Print, for a while.
     public static void Watch(TimeSpan duration, string address)
     {
         var g = new Graph();
         g.Chain(g.Add(new Df.CreateBehaviorProtocolClient { Address = address }), new Bonsai.Reactive.ResourceSubject { Name = "Behavior" });
-        g.Chain(g.Add(new SubscribeSubject { Name = "Behavior" }), new Df.Parse { Type = "Lifecycle" }, new Print { Label = "lifecycle" });
+        g.Chain(g.Add(new SubscribeSubject { Name = "Behavior" }), new Df.Subscribe { Type = "Lifecycle" }, new Print { Label = "lifecycle" });
         using (g.Workflow.ToInspectableGraph().BuildObservable().Subscribe(_ => { }, e => Console.WriteLine($"[bonsai] workflow error: {e.Message}")))
         {
             Console.WriteLine("ready");
@@ -155,37 +155,37 @@ static class Workflows
             return g.Add(new SubscribeSubject { Name = "Fip" });
         }
 
-        Attempt("Parse(Stop) -> Reply whose inside handles start", g =>
-            g.Answer(Server(g), new Fip.Parse { Type = "Stop" }, Nested(new TryStart(), new StartAccepted())));
+        Attempt("Subscribe(Stop) -> Reply whose inside handles start", g =>
+            g.Answer(Server(g), new Fip.Subscribe { Type = "Stop" }, Nested(new TryStart(), new StartAccepted())));
         Attempt("Reply's inside outputs the request instead of StartReply", g =>
         {
             var reply = new Reply();
             reply.Workflow.AddEdge(reply.Workflow.Add(new WorkflowInputBuilder()), reply.Workflow.Add(new WorkflowOutputBuilder()), new ExpressionBuilderArgument(0));
-            g.Answer(Server(g), new Fip.Parse { Type = "Start" }, reply);
+            g.Answer(Server(g), new Fip.Subscribe { Type = "Start" }, reply);
         });
         Attempt("Reply without its server input", g =>
-            g.Chain(Server(g), new Fip.Parse { Type = "Start" }, Nested(new TryStart(), new StartAccepted())));
+            g.Chain(Server(g), new Fip.Subscribe { Type = "Start" }, Nested(new TryStart(), new StartAccepted())));
         Attempt("Reply fed the server twice, no requests", g =>
         {
             var server = Server(g);
             g.Publish(server, server, Nested(new TryStart(), new StartAccepted()));
         });
-        Attempt("Reply wired to a different server than its Parse (a request arrives)", g =>
+        Attempt("Reply wired to a different server than its Subscribe (a request arrives)", g =>
         {
             var a = Server(g);
             var b = g.Add(new Fip.CreateFipProtocolServer { Name = "fip-b", Addresses = "zmq://*:6661?events=6662" });
             var reply = g.Add(Nested(new TryStart(), new StartAccepted()));
-            g.Edge(g.Chain(a, new Fip.Parse { Type = "Start" }), reply, 0);
+            g.Edge(g.Chain(a, new Fip.Subscribe { Type = "Start" }), reply, 0);
             g.Edge(b, reply, 1);
             var client = g.Add(new Fip.CreateFipProtocolClient { Name = "probe", Address = "zmq://localhost:6655" });
             g.Publish(client, g.Chain(g.Add(new Bonsai.Reactive.Timer { DueTime = TimeSpan.FromMilliseconds(300) }), new MakeStartRequest()), new Fip.Request());
         });
-        Attempt("Parse(Frames) on the server: frames go server to client", g =>
-            g.Chain(Server(g), new Fip.Parse { Type = "Frames" }));
-        Attempt("Parse(Stat): no such operation or channel", g =>
-            g.Chain(Server(g), new Fip.Parse { Type = "Stat" }));
-        Attempt("Parse on a number", g =>
-            g.Chain(g.Add(new Bonsai.Reactive.Timer { DueTime = TimeSpan.Zero }), new Fip.Parse { Type = "Start" }));
+        Attempt("Subscribe(Frames) on the server: frames go server to client", g =>
+            g.Chain(Server(g), new Fip.Subscribe { Type = "Frames" }));
+        Attempt("Subscribe(Stat): no such operation or channel", g =>
+            g.Chain(Server(g), new Fip.Subscribe { Type = "Stat" }));
+        Attempt("Subscribe on a number", g =>
+            g.Chain(g.Add(new Bonsai.Reactive.Timer { DueTime = TimeSpan.Zero }), new Fip.Subscribe { Type = "Start" }));
         Attempt("Publish(Frames) fed a number", g =>
             g.Publish(Server(g), g.Add(new Bonsai.Reactive.Timer { DueTime = TimeSpan.Zero }), new Fip.Publish { Channel = Fip.FipProtocolChannel.Frames }));
         Attempt("Publish with the server connected first", g =>
@@ -203,10 +203,10 @@ static class Workflows
             var client = g.Add(new Df.CreateBehaviorProtocolClient());
             g.Publish(client, g.Chain(g.Add(new Bonsai.Reactive.Timer { DueTime = TimeSpan.Zero }), new MakeEmpty()), new Df.Request());
         });
-        Attempt("two Parse(Start) on one server", g =>
+        Attempt("two Subscribe(Start) on one server", g =>
         {
             for (var i = 0; i < 2; i++)
-                g.Answer(Server(g), new Fip.Parse { Type = "Start" }, Nested(new TryStart(), new StartAccepted()));
+                g.Answer(Server(g), new Fip.Subscribe { Type = "Start" }, Nested(new TryStart(), new StartAccepted()));
         });
         Attempt("Publish fed a second server: endpoints bind once", g =>
         {

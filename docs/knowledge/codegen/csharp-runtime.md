@@ -20,7 +20,7 @@ timestamp: 2026-12-18T00:00:00Z
 | `Sprig/Recorder.cs` | the recording layout |
 | `Sprig.ZeroMQ/ZmqServerTransport.cs`, `ZmqClientTransport.cs` | ROUTER + XPUB, DEALER + SUB over NetMQ |
 | `Bonsai.Sprig/Transports.cs` | `Transports.ForServer` / `ForClient`: Create-node addresses (`zmq://...`) to transports, missing ports from the spec |
-| `Bonsai.Sprig/Operators.cs` | `ParseBuilder`, `Reply`, `RequestBuilder`, `PublishBuilder`, `Raise`, `RaiseFromError`, `Record`, `MessageNameConverter` |
+| `Bonsai.Sprig/Operators.cs` | `SubscribeBuilder`, `Reply`, `RequestBuilder`, `PublishBuilder`, `Raise`, `RaiseFromError`, `Record`, `MessageNameConverter` |
 
 JSON is read with date parsing off; `byte[]` is base64.
 

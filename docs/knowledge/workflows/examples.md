@@ -18,8 +18,8 @@ Laid out like Aind.Behavior.VrForaging: workflows next to `Extensions` and `Exte
 
 | File | Contents |
 |---|---|
-| `fip_server.bonsai` | `CreateFipProtocolServer` -> `ResourceSubject(Fip)`; `Parse(Start/Stop/Measure)` -> `Reply` (server last); `Parse(LedPower)` -> `SetLed` -> `Publish(Heartbeat)`; timers publishing state and frames (heartbeat and lifecycle come from the server) |
-| `behavior_client.bonsai` | `CreateBehaviorProtocolClient` -> `ResourceSubject(Behavior)`; `Parse` for trial, state and lifecycle; `Request(start)` -> `RaiseFromError`; `Request(stop)` -> `RaiseFromError`; a second `stop` printed as an error value, then raised |
+| `fip_server.bonsai` | `CreateFipProtocolServer` -> `ResourceSubject(Fip)`; `Subscribe(Start/Stop/Measure)` -> `Reply` (server last); `Subscribe(LedPower)` -> `SetLed` -> `Publish(Heartbeat)`; timers publishing state and frames (heartbeat and lifecycle come from the server) |
+| `behavior_client.bonsai` | `CreateBehaviorProtocolClient` -> `ResourceSubject(Behavior)`; `Subscribe` for trial, state and lifecycle; `Request(start)` -> `RaiseFromError`; `Request(stop)` -> `RaiseFromError`; a second `stop` printed as an error value, then raised |
 | `Extensions/Rig.cs` | `SimulatedCamera`, `TryStart`/`TryStop` with accepted/rejected branches, `Measure`, state/frame makers, `Print` |
 
 Both `.bonsai` files are written by `Sprig.Interop export` from the graphs the tests run.

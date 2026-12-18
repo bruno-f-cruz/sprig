@@ -61,14 +61,14 @@ namespace Sprig.Tests
         {
             var reply = new Reply();
             reply.Workflow.AddEdge(reply.Workflow.Add(new WorkflowInputBuilder()), reply.Workflow.Add(new WorkflowOutputBuilder()), new ExpressionBuilderArgument(0));
-            Contains(Attempt(g => g.Answer(Server(g), new Fip.Parse { Type = "Start" }, reply)),
+            Contains(Attempt(g => g.Answer(Server(g), new Fip.Subscribe { Type = "Start" }, reply)),
                      "must output StartReply, but it outputs StartCall");
         }
 
         [TestMethod]
         public void ReplyNeedsItsServerInputLast()
         {
-            Contains(Attempt(g => g.Chain(Server(g), new Fip.Parse { Type = "Start" }, TestGraph.Nested(new TryStart(), new StartAccepted()))),
+            Contains(Attempt(g => g.Chain(Server(g), new Fip.Subscribe { Type = "Start" }, TestGraph.Nested(new TryStart(), new StartAccepted()))),
                      "requires at least 2 input connection(s)");
             Contains(Attempt(g => { var s = Server(g); g.TwoInputs(s, s, TestGraph.Nested(new TryStart(), new StartAccepted())); }),
                      "Reply takes the requests");
@@ -77,10 +77,10 @@ namespace Sprig.Tests
         [TestMethod]
         public void ParseRefusesWrongInputsAndNames()
         {
-            Contains(Attempt(g => g.Chain(Server(g), new Fip.Parse { Type = "Frames" })), "goes from server to client");
-            Contains(Attempt(g => g.Chain(Server(g), new Fip.Parse { Type = "Stat" })), "Fip has no 'Stat'");
-            Contains(Attempt(g => g.Chain(g.Add(new Bonsai.Reactive.Timer { DueTime = TimeSpan.Zero }), new Fip.Parse { Type = "Start" })),
-                     "Parse takes a Fip server or client");
+            Contains(Attempt(g => g.Chain(Server(g), new Fip.Subscribe { Type = "Frames" })), "goes from server to client");
+            Contains(Attempt(g => g.Chain(Server(g), new Fip.Subscribe { Type = "Stat" })), "Fip has no 'Stat'");
+            Contains(Attempt(g => g.Chain(g.Add(new Bonsai.Reactive.Timer { DueTime = TimeSpan.Zero }), new Fip.Subscribe { Type = "Start" })),
+                     "Subscribe takes a Fip server or client");
         }
 
         [TestMethod]
@@ -106,7 +106,7 @@ namespace Sprig.Tests
         [TestMethod]
         public void OneParsePerOperationPerServer()
         {
-            Contains(Attempt(g => { for (var i = 0; i < 2; i++) g.Answer(Server(g), new Fip.Parse { Type = "Start" }, TestGraph.Nested(new TryStart(), new StartAccepted())); }),
+            Contains(Attempt(g => { for (var i = 0; i < 2; i++) g.Answer(Server(g), new Fip.Subscribe { Type = "Start" }, TestGraph.Nested(new TryStart(), new StartAccepted())); }),
                      "'Start' is already parsed from this server");
         }
 
@@ -125,8 +125,8 @@ namespace Sprig.Tests
             Assert.IsNull(Attempt(g =>
             {
                 var s = Server(g);
-                g.Answer(s, new Fip.Parse { Type = "Start" }, TestGraph.Nested(new TryStart(), new StartAccepted(), new StartRejected()));
-                g.Answer(Server(g), new Fip.Parse { Type = "Measure" }, TestGraph.Nested(new Measure()));
+                g.Answer(s, new Fip.Subscribe { Type = "Start" }, TestGraph.Nested(new TryStart(), new StartAccepted(), new StartRejected()));
+                g.Answer(Server(g), new Fip.Subscribe { Type = "Measure" }, TestGraph.Nested(new Measure()));
             }));
         }
     }

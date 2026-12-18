@@ -88,7 +88,7 @@ Or from Bonsai, with the generated operators:
 ```text
 CreateFipProtocolClient -> ResourceSubject (Fip)
 StartRequest -> Request -> RaiseFromError -> ...        (the client is the last input)
-SubscribeSubject (Fip) -> Parse (Type = Frames) -> ...
+SubscribeSubject (Fip) -> Subscribe (Type = Frames) -> ...
 ```
 
 ## Installation

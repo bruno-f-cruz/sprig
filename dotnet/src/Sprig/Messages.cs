@@ -40,7 +40,7 @@ namespace Sprig
         void Publish(string channel, object payload);
     }
 
-    /// <summary>A message as received, before <c>Parse</c> gives its payload a type.</summary>
+    /// <summary>A message as received, before <c>Subscribe</c> gives its payload a type.</summary>
     public sealed class RawMessage : IMessage
     {
         internal RawMessage(JObject body)

@@ -141,7 +141,7 @@ types:
         Command,
     }
 
-    /// <summary>The KitchenSink operations and channels Parse can select, plus empty for every message.</summary>
+    /// <summary>The KitchenSink operations and channels Subscribe can select, plus empty for every message.</summary>
     public class KitchenSinkProtocolMessageNames : MessageNameConverter
     {
         protected override ProtocolInfo Protocol { get { return KitchenSinkProtocolInfo.Instance; } }
@@ -161,7 +161,7 @@ types:
         public PingCall(RawMessage message) : base(message) { }
     }
 
-    /// <summary>A running KitchenSink server. Feed it to Parse, Reply, Request or Publish.</summary>
+    /// <summary>A running KitchenSink server. Feed it to Subscribe, Reply, Request or Publish.</summary>
     public sealed class KitchenSinkProtocolServer : RpcServer
     {
         public KitchenSinkProtocolServer(string name, IEnumerable<IServerTransport> transports, TimeSpan timeout, TimeSpan heartbeatPeriod)
@@ -217,7 +217,7 @@ types:
         }
     }
 
-    /// <summary>A running KitchenSink client. Feed it to Parse, Reply, Request or Publish.</summary>
+    /// <summary>A running KitchenSink client. Feed it to Subscribe, Reply, Request or Publish.</summary>
     public sealed class KitchenSinkProtocolClient : RpcClient
     {
         public KitchenSinkProtocolClient(string name, IClientTransport transport, TimeSpan timeout)
@@ -280,10 +280,10 @@ types:
     [WorkflowElementIcon(typeof(global::Bonsai.Sprig.Reply), "Bonsai.Sprig")]
     partial class Command { }
 
-    [Description("Subscribes to a KitchenSink server or client: every message, one operation's requests, or one channel.")]
-    public class Parse : ParseBuilder
+    [Description("Subscribes to a KitchenSink server or client: every message, the requests of one operation, or the events of one channel.")]
+    public class Subscribe : SubscribeBuilder
     {
-        [Description("An operation (server: claims it and emits its requests) or a channel. Empty: every message.")]
+        [Description("What to subscribe to: an operation (on a server, claims it and emits its requests) or a channel. Empty: every message.")]
         [TypeConverter(typeof(KitchenSinkProtocolMessageNames))]
         public string Type { get; set; }
 

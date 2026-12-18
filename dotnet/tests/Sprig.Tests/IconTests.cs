@@ -21,7 +21,7 @@ namespace Sprig.Tests
         public void GeneratedTypesPointAtAnExistingIcon()
         {
             AssertIconResolves(typeof(Examples.Fip.CreateFipProtocolServer));
-            AssertIconResolves(typeof(Examples.Fip.Parse));
+            AssertIconResolves(typeof(Examples.Fip.Subscribe));
             AssertIconResolves(typeof(Examples.Fip.StartReply));
         }
 

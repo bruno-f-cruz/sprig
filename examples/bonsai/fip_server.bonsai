@@ -16,7 +16,7 @@
       <Expression xsi:type="SubscribeSubject">
         <Name>Fip</Name>
       </Expression>
-      <Expression xsi:type="p1:Parse">
+      <Expression xsi:type="p1:Subscribe">
         <p1:Type>Start</p1:Type>
       </Expression>
       <Expression xsi:type="p2:Reply">
@@ -56,7 +56,7 @@
       <Expression xsi:type="SubscribeSubject">
         <Name>Fip</Name>
       </Expression>
-      <Expression xsi:type="p1:Parse">
+      <Expression xsi:type="p1:Subscribe">
         <p1:Type>Stop</p1:Type>
       </Expression>
       <Expression xsi:type="p2:Reply">
@@ -96,7 +96,7 @@
       <Expression xsi:type="SubscribeSubject">
         <Name>Fip</Name>
       </Expression>
-      <Expression xsi:type="p1:Parse">
+      <Expression xsi:type="p1:Subscribe">
         <p1:Type>Measure</p1:Type>
       </Expression>
       <Expression xsi:type="p2:Reply">
@@ -124,7 +124,7 @@
       <Expression xsi:type="SubscribeSubject">
         <Name>Fip</Name>
       </Expression>
-      <Expression xsi:type="p1:Parse">
+      <Expression xsi:type="p1:Subscribe">
         <p1:Type>LedPower</p1:Type>
       </Expression>
       <Expression xsi:type="Combinator">

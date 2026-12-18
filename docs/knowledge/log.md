@@ -1,5 +1,8 @@
 # Change Log
 
+## 2026-12-18
+* **Bonsai operators**: the `Parse` node is now `Subscribe` (`SubscribeBuilder`); it never decoded anything, it starts emitting what arrives on a server or client ([operators](codegen/bonsai-operators.md)).
+
 ## 2026-11-30
 * **Names**: every spec name is PascalCase and goes on the wire as written; Python uses snake_case members and fields through `sprig.Model` aliases. Removed `received_at`, the clock offset and `expired` ([spec](concepts/spec.md), [messages](concepts/envelopes.md)).
 * **Name**: comrx is now sprig: PyPI `pysprig` (`import sprig`), NuGet `BFC.Sprig` and `BFC.Sprig.Bonsai`, spec key `sprig: 1`, `sprig.toml`; releases from `vX.Y.Z` / `vX.Y.Z-devW` tags with trusted publishing on both registries ([packaging](workflows/packaging.md)).

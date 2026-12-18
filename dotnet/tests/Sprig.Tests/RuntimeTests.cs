@@ -21,7 +21,7 @@ namespace Sprig.Tests
             return (server, client);
         }
 
-        /// <summary>Answers 'start' requests on the server the way Parse + Reply do.</summary>
+        /// <summary>Answers 'start' requests on the server the way Subscribe + Reply do.</summary>
         static IDisposable AnswerStart(RpcServer server)
         {
             var subscription = server.Messages.OfType<RawMessage>()

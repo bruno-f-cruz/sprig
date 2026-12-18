@@ -104,13 +104,13 @@ CreateRewardProtocolClient -> ResourceSubject (Reward)
 KeyDown -> DeliverRequest -> Request -> RaiseFromError -> ...
 SubscribeSubject (Reward) --------^
 
-SubscribeSubject (Reward) -> Parse (Type = Licks) -> ...
+SubscribeSubject (Reward) -> Subscribe (Type = Licks) -> ...
 ```
 
 `Request` emits a `Reply<DeliverReply>` per request, with `Error` set on failure;
 `RaiseFromError` turns errors into exceptions when you want the workflow to stop.
-`Parse` emits each event of the chosen channel. A server workflow uses the same pieces the
-other way round: `CreateRewardProtocolServer`, `Parse (Type = Deliver)` into a nested
+`Subscribe` emits each event of the chosen channel. A server workflow uses the same pieces the
+other way round: `CreateRewardProtocolServer`, `Subscribe (Type = Deliver)` into a nested
 `Reply` whose output is the reply, and `Publish` for channels. Wrong types or wiring fail
 when the workflow is built, not halfway through a session. The repository's
 [FIP server workflow](https://github.com/bruno-f-cruz/sprig/blob/main/examples/bonsai/fip_server.bonsai)
