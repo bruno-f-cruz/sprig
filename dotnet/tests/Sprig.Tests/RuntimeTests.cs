@@ -163,13 +163,22 @@ namespace Sprig.Tests
                 var stopping = System.Threading.Tasks.Task.Run(() => server.Dispose());
                 Thread.Sleep(100);
                 Assert.IsFalse(stopping.IsCompleted);
-                var request = new JObject { ["kind"] = "request", ["name"] = "Start", ["id"] = "r1", ["source"] = "raw", ["payload"] = new JObject() };
-                NetMQ.OutgoingSocketExtensions.SendFrame(dealer, request.ToString());
-                Assert.IsTrue(NetMQ.ReceivingSocketExtensions.TryReceiveFrameString(dealer, TimeSpan.FromSeconds(2), out var json), "no reply");
-                var reply = JObject.Parse(json);
-                Assert.AreEqual("error", (string)reply["kind"]);
-                Assert.AreEqual("r1", (string)reply["id"]);
-                Assert.AreEqual(ErrorCode.ServerStopped, (string)reply["payload"]["code"]);
+                foreach (var name in new[] { "Start", ManagedChannels.Describe })
+                {
+                    var request = new JObject { ["kind"] = "request", ["name"] = name, ["id"] = name, ["source"] = "raw", ["payload"] = new JObject() };
+                    NetMQ.OutgoingSocketExtensions.SendFrame(dealer, request.ToString());
+                }
+                var ids = new System.Collections.Generic.List<string>();
+                for (var i = 0; i < 2; i++)
+                {
+                    Assert.IsTrue(NetMQ.ReceivingSocketExtensions.TryReceiveFrameString(dealer, TimeSpan.FromSeconds(2), out var json), "no reply");
+                    var reply = JObject.Parse(json);
+                    Assert.AreEqual("error", (string)reply["kind"]);
+                    Assert.AreEqual(ErrorCode.ServerStopped, (string)reply["payload"]["code"]);
+                    ids.Add((string)reply["id"]);
+                }
+                CollectionAssert.AreEquivalent(new[] { "Start", ManagedChannels.Describe }, ids);
+                Assert.IsFalse(NetMQ.ReceivingSocketExtensions.TryReceiveFrameString(dealer, TimeSpan.FromMilliseconds(100), out _), "one response per request");
                 Assert.IsTrue(stopping.Wait(TimeSpan.FromSeconds(5)));
             }
         }

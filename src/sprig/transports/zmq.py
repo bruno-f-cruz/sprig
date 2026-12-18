@@ -98,8 +98,9 @@ class ZmqServerTransport:
         with contextlib.suppress(ValueError):
             msg = json.loads(frames[-1])
             if isinstance(msg, dict) and msg.get("kind") == "request":
-                stopped = self._server.stopped_error(str(msg.get("id", "?")), str(msg.get("name", "?")))
-                await self._router.send_multipart([frames[0], _dumps(stopped)])
+                await self._router.send_multipart(
+                    [frames[0], _dumps(await self._server.dispatch(msg))]
+                )  # server_stopped
 
     async def send_event(self, event: dict[str, t.Any]) -> None:
         await self._xpub.send_multipart([event["name"].encode(), _dumps(event)])

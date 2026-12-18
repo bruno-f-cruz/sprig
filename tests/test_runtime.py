@@ -273,14 +273,17 @@ async def test_request_during_stop_flush_gets_server_stopped() -> None:
             await asyncio.wait_for(_until_stopping(sub), 0.1)
         await asyncio.sleep(0.1)  # past draining the unread requests: inside the flush
         assert not stopping.done()
-        await dealer.send(json.dumps(dump(Request(name="Start", source="raw", payload={}))).encode())
-        reply = json.loads(await asyncio.wait_for(dealer.recv(), 2))
+        for name in ("Start", "Describe"):
+            await dealer.send(json.dumps(dump(Request(name=name, source="raw", payload={}))).encode())
+        replies = [json.loads(await asyncio.wait_for(dealer.recv(), 2)) for _ in range(2)]
+        assert not await dealer.poll(100), "one response per request"
     finally:
         dealer.close(0)
         sub.close(0)
         if stopping is not None:
             await stopping
-    assert reply["kind"] == "error" and reply["payload"]["code"] == ErrorCode.SERVER_STOPPED
+    assert sorted(r["name"] for r in replies) == ["Describe", "Start"]
+    assert all(r["kind"] == "error" and r["payload"]["code"] == ErrorCode.SERVER_STOPPED for r in replies)
 
 
 async def test_http_request_during_stop_gets_503() -> None:
@@ -299,9 +302,47 @@ async def test_http_request_during_stop_gets_503() -> None:
             await asyncio.sleep(0.1)
             assert not stopping.done()
             r = await asyncio.wait_for(http.post("/rpc/Start", json={}), 2)
+            described = await asyncio.wait_for(http.get("/describe"), 2)
         finally:
             await stopping
     assert r.status_code == 503 and r.json()["payload"]["code"] == ErrorCode.SERVER_STOPPED
+    assert described.status_code == 503 and described.json()["payload"]["code"] == ErrorCode.SERVER_STOPPED
+
+
+@pytest.mark.parametrize("first", ["zmq", "http"])
+async def test_every_transport_refuses_requests_once_the_server_stops(first: str) -> None:
+    pytest.importorskip("fastapi")
+    import httpx
+
+    from sprig.transports import HttpServerTransport
+
+    rpc, events = free_ports()
+    port = free_port()
+    zmq_transport = ZmqServerTransport(f"tcp://*:{rpc}", f"tcp://*:{events}")
+    http_transport = HttpServerTransport("127.0.0.1", port)
+    server = Server(BehaviorProtocol, heartbeat_period=0)
+    behavior = Behavior(server)
+    await server.start(*((zmq_transport, http_transport) if first == "zmq" else (http_transport, zmq_transport)))
+    dealer = zmq.asyncio.Context.instance().socket(zmq.DEALER)
+    dealer.connect(f"tcp://localhost:{rpc}")
+    async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}") as http:
+        await asyncio.sleep(0.2)  # the dealer is connected
+        stopping = asyncio.create_task(server.stop())
+        try:
+            await asyncio.sleep(0.1)  # the first transport is flushing; the second has not begun to stop
+            assert not stopping.done()
+            if first == "zmq":
+                r = await asyncio.wait_for(http.post("/rpc/Start", json={}), 2)
+                assert r.status_code == 503
+                reply = r.json()
+            else:
+                await dealer.send(json.dumps(dump(Request(name="Start", source="raw", payload={}))).encode())
+                reply = json.loads(await asyncio.wait_for(dealer.recv(), 2))
+        finally:
+            dealer.close(0)
+            await stopping
+    assert reply["kind"] == "error" and reply["payload"]["code"] == ErrorCode.SERVER_STOPPED
+    assert not behavior.running, "the handler never ran"
 
 
 async def test_the_wire_carries_the_spec_names(behavior: tuple[Server, str]) -> None:

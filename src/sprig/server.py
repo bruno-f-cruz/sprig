@@ -91,6 +91,7 @@ class Server:
         self._retained: dict[str, dict[str, t.Any]] = {}
         self._inbound: dict[str, list[asyncio.Queue[Notification[t.Any]]]] = defaultdict(list)
         self._transports: list[ServerTransport] = []
+        self._stopping = False
 
     # -- declaring handlers -------------------------------------------------
     def handle(self, operation: Rpc[TReq, TRep]) -> t.Callable[[Handler[TReq, TRep]], Handler[TReq, TRep]]:
@@ -134,6 +135,7 @@ class Server:
         if missing:
             # Allowed, as in Bonsai: callers get method_not_found and describe says handled: false.
             logger.warning("%s: no handler for %s; callers get method_not_found", self.name, ", ".join(sorted(missing)))
+        self._stopping = False
         for tr in transports:
             await tr.start(self)
             self._transports.append(tr)
@@ -144,6 +146,7 @@ class Server:
                 self._heartbeat_task = asyncio.create_task(self._heartbeat_loop())
 
     async def stop(self) -> None:
+        self._stopping = True  # every transport refuses new requests from here on, while each one flushes in turn
         if self._heartbeat_task is not None:
             self._heartbeat_task.cancel()
             self._heartbeat_task = None
@@ -180,8 +183,18 @@ class Server:
         if source:
             self._last_seen[source] = utcnow()
 
+    @property
+    def stopping(self) -> bool:
+        """True from the start of ``stop``: new requests get ``server_stopped`` and notifications are dropped."""
+        return self._stopping
+
     def stopped_error(self, id_: str, name: str) -> dict[str, t.Any]:
         """The error sent to a request still running when the server stops."""
+        error = self._stopped(id_, name)
+        self._tapped("out", error)
+        return error
+
+    def _stopped(self, id_: str, name: str) -> dict[str, t.Any]:
         return self._error(id_, name, ErrorCode.SERVER_STOPPED, "the server stopped before answering")
 
     # -- request/reply ------------------------------------------------------
@@ -201,6 +214,9 @@ class Server:
         return reply
 
     async def _dispatch(self, raw: t.Any) -> dict[str, t.Any]:
+        if self._stopping:
+            fallback = raw if isinstance(raw, dict) else {}
+            return self._stopped(str(fallback.get("id", "?")), str(fallback.get("name", "?")))
         try:
             req = parse_message(raw)
         except ValidationError as e:
@@ -302,6 +318,8 @@ class Server:
         return gen()
 
     async def on_notification(self, raw: t.Any) -> None:
+        if self._stopping:
+            return
         if isinstance(raw, dict):
             self._seen(str(raw.get("source", "")))
             if raw.get("name") == ALIVE:

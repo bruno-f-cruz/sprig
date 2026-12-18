@@ -288,8 +288,9 @@ namespace Sprig
             if (IsDisposed)
             {
                 // Arrived during the stop flush: requests still get their one response, notifications are dropped.
-                if (message.Kind == MessageKind.Request)
-                    transport.SendReply(peer, Stopped(message.Id, message.Name));
+                if (message.Kind != MessageKind.Request) return;
+                Tapped("in", message.Body);
+                transport.SendReply(peer, Stopped(message.Id, message.Name));
                 return;
             }
             if (!string.IsNullOrEmpty(message.Source)) lock (gate) lastSeen[message.Source] = DateTimeOffset.UtcNow;
@@ -315,7 +316,11 @@ namespace Sprig
             JObject refusal = null;
             lock (gate)
             {
-                if (!operations.Contains(message.Name))
+                // Dispose sets the flag before it sweeps pending under this lock: a request that passed the first
+                // check is either swept by Dispose or refused here, never left unanswered.
+                if (IsDisposed)
+                    refusal = Error(ErrorCode.ServerStopped, StoppedMessage);
+                else if (!operations.Contains(message.Name))
                     refusal = Error(ErrorCode.MethodNotFound, $"no operation '{message.Name}'");
                 else if (!claimed.Contains(message.Name))
                     refusal = Error(ErrorCode.MethodNotFound, $"'{message.Name}' is not handled by the running workflow");
@@ -370,8 +375,10 @@ namespace Sprig
             return body.ToString(Formatting.None);
         }
 
+        const string StoppedMessage = "the server stopped before answering";
+
         string Stopped(string id, string name) =>
-            Response(id, name, MessageKind.Error, Error(ErrorCode.ServerStopped, "the server stopped before answering"));
+            Response(id, name, MessageKind.Error, Error(ErrorCode.ServerStopped, StoppedMessage));
 
         static Tuple<IServerTransport, object, string> Key(RawMessage request) => Tuple.Create(request.Transport, request.Peer, request.Id);
 

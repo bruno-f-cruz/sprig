@@ -156,6 +156,7 @@ namespace Sprig.ZeroMQ
             // running, so requests that arrive meanwhile are still read and answered (server_stopped).
             Thread.Sleep(flush);
             MarkClosed();
+            // A reply enqueued just before MarkClosed may not have been sent by the queue's own handler yet.
             OnPoller(DrainAll, "could not send the last replies");
             // Stop returns once the poller has finished the handler it is running, so no handler touches the
             // queues or sockets disposed below.

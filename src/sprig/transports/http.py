@@ -50,7 +50,6 @@ class HttpServerTransport:
         self.host, self.port = host, port or 0
         self._queues: dict[str, set[asyncio.Queue[dict[str, t.Any] | None]]] = defaultdict(set)
         self._inflight: set[asyncio.Task[dict[str, t.Any]]] = set()
-        self._stopping = False
 
     def endpoints(self) -> dict[str, str]:
         return {"http": f"http://{self.host}:{self.port}"}
@@ -58,9 +57,20 @@ class HttpServerTransport:
     def _app(self, server: Server) -> FastAPI:
         app = FastAPI(title=server.protocol.__protocol_name__ or server.name)
 
+        def _respond(reply: dict[str, t.Any]) -> JSONResponse:
+            status = 200 if reply["kind"] == "reply" else _STATUS.get(reply["payload"]["code"], 409)
+            return JSONResponse(reply, status_code=status)
+
         @app.get("/describe")
-        async def describe() -> dict[str, t.Any]:
-            return server.manifest().model_dump(mode="json")
+        async def describe(request: Request) -> JSONResponse:
+            message = RequestMessage[t.Any](
+                name=DESCRIBE,
+                id=request.headers.get("x-sprig-id") or new_id(),
+                source=request.headers.get("x-sprig-source", "http"),
+                payload={},
+            )
+            reply = await server.dispatch(dump(message))
+            return JSONResponse(reply["payload"]) if reply["kind"] == "reply" else _respond(reply)
 
         @app.post("/rpc/{operation}")
         async def call(operation: str, request: Request) -> JSONResponse:
@@ -71,20 +81,17 @@ class HttpServerTransport:
                 source=request.headers.get("x-sprig-source", "http"),
                 payload=json.loads(body or b"{}"),
             )
-            if self._stopping:
-                return JSONResponse(server.stopped_error(message.id, message.name), status_code=503)
-            task = asyncio.create_task(server.dispatch(dump(message)))
+            task = asyncio.create_task(server.dispatch(dump(message)))  # refused with server_stopped once stopping
             self._inflight.add(task)
             try:
                 reply = await task
             except asyncio.CancelledError:
-                if not self._stopping:
+                if not server.stopping:
                     raise
                 reply = server.stopped_error(message.id, message.name)  # every request gets one response
             finally:
                 self._inflight.discard(task)
-            status = 200 if reply["kind"] == "reply" else _STATUS.get(reply["payload"]["code"], 409)
-            return JSONResponse(reply, status_code=status)
+            return _respond(reply)
 
         @app.get("/events/{channel}")
         async def events(channel: str) -> StreamingResponse:
@@ -126,7 +133,6 @@ class HttpServerTransport:
             await asyncio.sleep(0.02)
 
     async def stop(self) -> None:
-        self._stopping = True
         for task in list(self._inflight):
             task.cancel()  # their handlers answer server_stopped
         await asyncio.sleep(0.1)  # let the last events (lifecycle stopping) reach the streams
@@ -159,7 +165,13 @@ class HttpClientTransport:
 
     async def request(self, envelope: dict[str, t.Any], timeout: float) -> dict[str, t.Any]:
         if envelope["name"] == DESCRIBE:
-            r = await self._http.get("/describe", timeout=timeout)
+            r = await self._http.get(
+                "/describe",
+                headers={"x-sprig-id": envelope["id"], "x-sprig-source": envelope["source"]},
+                timeout=timeout,
+            )
+            if r.status_code != 200:
+                return t.cast(dict[str, t.Any], r.json())
             return dump(Reply[t.Any](name=DESCRIBE, id=envelope["id"], source="http", payload=r.json()))
         r = await self._http.post(
             f"/rpc/{envelope['name']}",
