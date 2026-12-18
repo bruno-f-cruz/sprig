@@ -41,6 +41,7 @@ dev = [
     "mypy>=1.13",
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
+    "pytest-timeout>=2.3",
     "types-jsonschema",
     "types-PyYAML",
 ]
@@ -83,6 +84,7 @@ asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 markers = ["interop: Python <-> Bonsai tests; need the .NET SDK (run with -m interop)"]
 addopts = "-m 'not interop'"
+timeout = 120
 # pyzmq adds tornado's selector thread on Windows' Proactor loop and warns each time.
 filterwarnings = ["ignore:Proactor event loop does not implement add_reader:RuntimeWarning"]
 

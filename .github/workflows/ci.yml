@@ -19,6 +19,7 @@ jobs:
         os: [ubuntu-latest, windows-latest]
         python: ['3.11', '3.12', '3.13']
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with: {fetch-depth: 0}  # hatch-vcs derives the version from tags
@@ -33,6 +34,7 @@ jobs:
   dotnet-and-interop:
     name: .NET, generated code and Python<->Bonsai
     runs-on: windows-latest  # net472 needs Windows
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with: {fetch-depth: 0}
