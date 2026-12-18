@@ -207,20 +207,31 @@ async def test_server_stopped_answers_a_running_request() -> None:
         assert reply.error is not None and reply.error.code == ErrorCode.SERVER_STOPPED
 
 
+async def _until_readable(socket: zmq.asyncio.Socket) -> None:
+    while not await socket.poll(0):
+        await asyncio.sleep(0.01)
+
+
 async def test_server_stopped_answers_a_request_not_yet_read() -> None:
     rpc, events = free_ports()
     server = Server(FipProtocol, timeout=30)
     server.handle(FipProtocol.measure)(lambda r: MeasureReply(led=Led.RED, duration_s=1, mean_counts=0))
     transport = ZmqServerTransport(f"tcp://*:{rpc}", f"tcp://*:{events}")
     await server.start(transport)
-    async with await connect(f"zmq://localhost:{rpc}", FipProtocol, timeout=30) as fip:
-        for task in transport._tasks:  # stop reading, as if the server were busy when the request arrived
-            task.cancel()
-        pending = asyncio.create_task(fip.invoke(FipProtocol.measure, MeasureRequest(led=Led.RED)))
-        await asyncio.sleep(0.3)
+    for task in transport._tasks:  # stop reading, as if the server were busy when the request arrived
+        task.cancel()
+    # A raw socket sends nothing but the request (a client also sends keepalives), so a readable router means it arrived.
+    dealer = zmq.asyncio.Context.instance().socket(zmq.DEALER)
+    dealer.connect(f"tcp://localhost:{rpc}")
+    try:
+        request = Request(name="Measure", source="raw", payload={"Led": "Red"})
+        await dealer.send(json.dumps(dump(request)).encode())
+        await asyncio.wait_for(_until_readable(transport._router), 5)
         await server.stop()
-        reply = await asyncio.wait_for(pending, 10)
-        assert reply.error is not None and reply.error.code == ErrorCode.SERVER_STOPPED
+        reply = json.loads(await asyncio.wait_for(dealer.recv(), 10))
+    finally:
+        dealer.close(0)
+    assert reply["payload"]["code"] == ErrorCode.SERVER_STOPPED
 
 
 async def test_the_wire_carries_the_spec_names(behavior: tuple[Server, str]) -> None:
