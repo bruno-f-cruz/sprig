@@ -5,10 +5,12 @@
 // </auto-generated>
 //----------------------
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Reactive.Linq;
 using Bonsai;
 using Sprig;
+using Sprig.ZeroMQ;
 using Bonsai.Sprig;
 
 namespace Tests.KitchenSink
@@ -164,8 +166,8 @@ types:
     /// <summary>A running KitchenSink server. Feed it to Parse, Reply, Request or Publish.</summary>
     public sealed class KitchenSinkProtocolServer : RpcServer
     {
-        public KitchenSinkProtocolServer(string name, string rpcAddress, string eventsAddress, TimeSpan timeout, TimeSpan heartbeatPeriod)
-            : base(KitchenSinkProtocolInfo.Instance, name, rpcAddress, eventsAddress, timeout, heartbeatPeriod) { }
+        public KitchenSinkProtocolServer(string name, IEnumerable<IServerTransport> transports, TimeSpan timeout, TimeSpan heartbeatPeriod)
+            : base(KitchenSinkProtocolInfo.Instance, name, transports, timeout, heartbeatPeriod) { }
     }
 
     [Description("Serves KitchenSink 2.1.0 over ZeroMQ. Emits the server once; keep it in a ResourceSubject.")]
@@ -212,15 +214,15 @@ types:
 
         public override IObservable<KitchenSinkProtocolServer> Generate()
         {
-            return Observable.Defer(() => Observable.Return(new KitchenSinkProtocolServer(Name, RpcAddress, EventsAddress, Timeout, HeartbeatPeriod)));
+            return Observable.Defer(() => Observable.Return(new KitchenSinkProtocolServer(Name, new IServerTransport[] { new ZmqServerTransport(RpcAddress, EventsAddress) }, Timeout, HeartbeatPeriod)));
         }
     }
 
     /// <summary>A running KitchenSink client. Feed it to Parse, Reply, Request or Publish.</summary>
     public sealed class KitchenSinkProtocolClient : RpcClient
     {
-        public KitchenSinkProtocolClient(string name, string rpcAddress, string eventsAddress, TimeSpan timeout)
-            : base(KitchenSinkProtocolInfo.Instance, name, rpcAddress, eventsAddress, timeout) { }
+        public KitchenSinkProtocolClient(string name, IClientTransport transport, TimeSpan timeout)
+            : base(KitchenSinkProtocolInfo.Instance, name, transport, timeout) { }
     }
 
     [Description("Connects to a KitchenSink server over ZeroMQ. Emits the client once; keep it in a ResourceSubject.")]
@@ -254,7 +256,7 @@ types:
 
         public override IObservable<KitchenSinkProtocolClient> Generate()
         {
-            return Observable.Defer(() => Observable.Return(new KitchenSinkProtocolClient(Name, RpcAddress, EventsAddress, Timeout)));
+            return Observable.Defer(() => Observable.Return(new KitchenSinkProtocolClient(Name, new ZmqClientTransport(RpcAddress, EventsAddress), Timeout)));
         }
     }
 

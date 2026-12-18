@@ -6,21 +6,15 @@ using System.Reactive;
 using System.Reactive.Disposables;
 using System.Reactive.Linq;
 using System.Reactive.Subjects;
-using System.Text;
 using System.Threading;
-using System.Threading.Tasks;
-using NetMQ;
-using NetMQ.Sockets;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 namespace Sprig
 {
     /// <summary>
-    /// ZeroMQ client for one protocol: DEALER for requests and notifications, SUB for events.
-    /// All socket I/O runs on one NetMQ poller thread. Requests run concurrently, matched to replies by id.
-    /// Without user code it also: never queues messages for a server that is not connected and never sends a
-    /// request whose caller has given up; watches the server's heartbeat and reports <c>lost</c> on the
+    /// Client for one protocol, over one transport. Requests run concurrently, matched to replies by id.
+    /// Without user code it also: lets the transport drop requests whose caller has given up; watches the server's heartbeat and reports <c>lost</c> on the
     /// lifecycle channel when it stops (and the server's lifecycle again when it resumes).
     /// Generated code derives one class per protocol (e.g. <c>BehaviorProtocolClient</c>).
     /// </summary>
@@ -29,11 +23,7 @@ namespace Sprig
         /// <summary>Heartbeat periods without a heartbeat before the server is reported lost.</summary>
         public const int MissedHeartbeats = 3;
 
-        readonly DealerSocket dealer = new DealerSocket();
-        readonly SubscriberSocket sub = new SubscriberSocket();
-        readonly NetMQQueue<Outgoing> outgoing = new NetMQQueue<Outgoing>();
-        readonly Queue<Outgoing> backlog = new Queue<Outgoing>(); // poller thread only
-        readonly NetMQPoller poller;
+        readonly IClientTransport transport;
         readonly Subject<RawMessage> events = new Subject<RawMessage>();
         readonly HashSet<string> retainLast;
         readonly Dictionary<string, RawMessage> latest = new Dictionary<string, RawMessage>();
@@ -57,49 +47,38 @@ namespace Sprig
         RawMessage serverLifecycle; // the server's own latest lifecycle message
         DateTime lastBeat;
         bool lost;
-        bool waitingToSend;
         long nextId;
         int disposed;
 
-        sealed class Outgoing
+        sealed class Host : IClientHost
         {
-            public Outgoing(NetMQMessage message, string requestId, DateTime queuedAt)
+            readonly RpcClient client;
+
+            public Host(RpcClient client)
             {
-                Message = message;
-                RequestId = requestId;
-                QueuedAt = queuedAt;
+                this.client = client;
             }
 
-            public NetMQMessage Message { get; }
-            public string RequestId { get; }
-            public DateTime QueuedAt { get; }
+            public TimeSpan Timeout => client.Timeout;
+
+            public bool IsPending(string requestId)
+            {
+                lock (client.gate) return client.pending.ContainsKey(requestId);
+            }
+
+            public void OnReply(string json) => client.OnReply(json);
+
+            public void OnEvent(string json) => client.OnEvent(json);
         }
 
-        protected RpcClient(ProtocolInfo protocol, string name, string rpcAddress, string eventsAddress, TimeSpan timeout)
+        protected RpcClient(ProtocolInfo protocol, string name, IClientTransport transport, TimeSpan timeout)
         {
             Protocol = protocol;
             Name = string.IsNullOrEmpty(name) ? protocol.Name : name;
             Timeout = timeout;
             retainLast = new HashSet<string>(protocol.Channels.Where(c => c.RetainLast).Select(c => c.Name));
-            dealer.Options.Linger = TimeSpan.Zero;
-            // Never queue for a server that is not connected: a request sent while the server is down would
-            // otherwise be delivered when it comes back, after its caller timed out.
-            dealer.Options.DelayAttachOnConnect = true;
-            dealer.Connect(rpcAddress);
-            this.rpcAddress = rpcAddress;
-            this.eventsAddress = eventsAddress;
-            sub.Options.Linger = TimeSpan.Zero;
-            sub.Connect(eventsAddress);
-            sub.SubscribeToAnyTopic();
-            dealer.ReceiveReady += (s, e) => OnReply(e.Socket.ReceiveFrameString(Encoding.UTF8));
-            sub.ReceiveReady += (s, e) => OnEvent(e.Socket.ReceiveMultipartMessage());
-            outgoing.ReceiveReady += (s, e) =>
-            {
-                while (e.Queue.TryDequeue(out var m, TimeSpan.Zero)) backlog.Enqueue(m);
-                Flush();
-            };
-            poller = new NetMQPoller { dealer, sub, outgoing };
-            poller.RunAsync($"sprig client {Name}", true); // background: an undisposed client never keeps the process alive
+            this.transport = transport;
+            transport.Start(new Host(this));
             watchdog = new Timer(_ => CheckHeartbeat(), null, TimeSpan.FromMilliseconds(250), TimeSpan.FromMilliseconds(250));
             Verify();
         }
@@ -117,7 +96,7 @@ namespace Sprig
             var body = Wire.Envelope(MessageKind.Request, ManagedChannels.Describe, Name, new JObject());
             body["id"] = id;
             lock (gate) pending[id] = Observer.Create<RawMessage>(OnDescribed);
-            Send(body, id); // waits in the backlog until a server is connected
+            Send(body, id); // the transport holds it until a server is connected
         }
 
         void OnDescribed(RawMessage reply)
@@ -125,7 +104,10 @@ namespace Sprig
             var manifest = reply.Payload as JObject;
             if (reply.Kind != MessageKind.Reply || manifest == null) return;
             ServerManifest = manifest;
-            FollowBoundEvents(manifest);
+            var bound = new Dictionary<string, string>();
+            foreach (var entry in (manifest["bound"] as JObject)?.Properties() ?? Enumerable.Empty<JProperty>())
+                bound[entry.Name] = (string)entry.Value;
+            transport.OnDescribed(bound);
             var protocol = (string)manifest["protocol"];
             var version = (string)manifest["version"] ?? "0";
             int major;
@@ -136,41 +118,6 @@ namespace Sprig
             Fault = fault;
             Trace.TraceError($"{Name}: {fault.Message}");
             lock (eventsGate) events.OnError(fault);
-        }
-
-        string rpcAddress;
-        string eventsAddress;
-
-        /// <summary>The address the events socket is connected to; follows the one the server reports binding.</summary>
-        public string EventsAddress => eventsAddress;
-
-        /// <summary>
-        /// Spec section 10.1: the server's describe reply carries the addresses it bound. When its events address differs
-        /// from the one this client was given, reconnect to it, so a client only needs the rpc address. Runs on the poller.
-        /// </summary>
-        void FollowBoundEvents(JObject manifest)
-        {
-            var bound = (string)manifest["bound"]?["zmq.events"];
-            if (string.IsNullOrEmpty(bound)) return;
-            var resolved = ResolveHost(bound, rpcAddress);
-            if (resolved == eventsAddress) return;
-            try
-            {
-                sub.Disconnect(eventsAddress);
-                sub.Connect(resolved);
-                eventsAddress = resolved;
-            }
-            catch (Exception e)
-            {
-                Trace.TraceWarning($"{Name}: could not follow the server's events address {resolved}: {e.Message}");
-            }
-        }
-
-        /// <summary>A server binds tcp://*:p or tcp://0.0.0.0:p; a client reaches it on the host of its rpc address.</summary>
-        internal static string ResolveHost(string bound, string rpcAddress)
-        {
-            var rpc = new Uri(rpcAddress);
-            return bound.Replace("tcp://*:", $"tcp://{rpc.Host}:").Replace("tcp://0.0.0.0:", $"tcp://{rpc.Host}:");
         }
 
         /// <summary>The name this client signs its messages with.</summary>
@@ -310,47 +257,7 @@ namespace Sprig
             }
         }
 
-        bool IsPending(string id)
-        {
-            lock (gate) return pending.ContainsKey(id);
-        }
-
-        void Send(JObject body, string requestId)
-        {
-            var message = new NetMQMessage();
-            message.Append(body.ToString(Formatting.None), Encoding.UTF8);
-            outgoing.Enqueue(new Outgoing(message, requestId, DateTime.UtcNow));
-        }
-
-        /// <summary>
-        /// Poller thread. Sends what the server can take now. A request whose caller gave up (timed out or
-        /// unsubscribed) is dropped instead of sent; so is a notification older than the timeout.
-        /// </summary>
-        void Flush()
-        {
-            while (backlog.Count > 0)
-            {
-                var next = backlog.Peek();
-                var stale = next.RequestId != null
-                    ? !IsPending(next.RequestId)
-                    : Timeout > TimeSpan.Zero && DateTime.UtcNow - next.QueuedAt > Timeout;
-                if (stale)
-                {
-                    backlog.Dequeue();
-                    continue;
-                }
-                if (!dealer.TrySendMultipartMessage(TimeSpan.Zero, next.Message)) break; // no server connected
-                backlog.Dequeue();
-            }
-            // Poll for "can send" only while something waits: the socket is writable almost always.
-            var wait = backlog.Count > 0;
-            if (wait == waitingToSend) return;
-            waitingToSend = wait;
-            if (wait) dealer.SendReady += OnSendReady;
-            else dealer.SendReady -= OnSendReady;
-        }
-
-        void OnSendReady(object sender, NetMQSocketEventArgs e) => Flush();
+        void Send(JObject body, string requestId) => transport.Send(body.ToString(Formatting.None), requestId);
 
         void OnReply(string text)
         {
@@ -362,10 +269,10 @@ namespace Sprig
             observer?.OnNext(reply); // the request decides what an error reply means
         }
 
-        void OnEvent(NetMQMessage frames)
+        void OnEvent(string text)
         {
             RawMessage message;
-            try { message = new RawMessage(Wire.Parse(frames.Last.ConvertToString(Encoding.UTF8))); }
+            try { message = new RawMessage(Wire.Parse(text)); }
             catch (JsonException) { return; }
             lock (eventsGate)
             {
@@ -429,7 +336,7 @@ namespace Sprig
             if (period <= 0 || DateTime.UtcNow < nextAlive) return;
             nextAlive = DateTime.UtcNow.AddSeconds(period);
             try { Send(Wire.Envelope(MessageKind.Notification, ManagedChannels.Alive, Name, new JObject()), null); }
-            catch (Exception e) when (e is ObjectDisposedException || e is NetMQException) { } // stopping
+            catch (ObjectDisposedException) { } // stopping
         }
 
         void CheckHeartbeat()
@@ -454,18 +361,7 @@ namespace Sprig
         {
             if (Interlocked.Exchange(ref disposed, 1) == 1) return;
             watchdog.Dispose();
-            // Disposing from the poller's own thread would wait on itself forever: finish on another thread.
-            if (poller.CanExecuteTaskInline) Task.Run(() => Close());
-            else Close();
-        }
-
-        void Close()
-        {
-            poller.Stop();
-            poller.Dispose();
-            dealer.Dispose();
-            sub.Dispose();
-            outgoing.Dispose();
+            transport.Dispose();
             events.OnCompleted();
         }
     }

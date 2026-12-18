@@ -13,6 +13,7 @@ using System.Xml;
 using Bonsai;
 using Bonsai.Dag;
 using Bonsai.Expressions;
+using Sprig.ZeroMQ;
 using Sprig;
 using Bonsai.Sprig;
 using Examples.Rig;
@@ -216,7 +217,7 @@ static class Workflows
             g.Publish(servers, heartbeats, new Fip.Publish { Channel = Fip.FipProtocolChannel.Heartbeat });
         });
         Console.WriteLine("--- using a disposed server");
-        var disposed = new Fip.FipProtocolServer("fip", "tcp://*:6659", "tcp://*:6660", TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+        var disposed = new Fip.FipProtocolServer("fip", new[] { new ZmqServerTransport("tcp://*:6659", "tcp://*:6660") }, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
         disposed.Dispose();
         try { disposed.Publish("Heartbeat", new Heartbeat()); Console.WriteLine("    (no error)"); }
         catch (ObjectDisposedException e) { Console.WriteLine($"    throws:       {e.Message.Split('\n')[0]}"); }

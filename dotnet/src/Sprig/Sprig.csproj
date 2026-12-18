@@ -3,13 +3,12 @@
     <TargetFrameworks>net472;net8.0</TargetFrameworks>
     <IsPackable>true</IsPackable>
     <PackageId>BFC.Sprig</PackageId>
-    <Description>Runtime for sprig protocols: request/reply and pub/sub over ZeroMQ, with servers and clients generated from YAML specs. Usable without Bonsai; operators are in Bonsai.Sprig.</Description>
-    <PackageTags>rpc pubsub zeromq netmq codegen</PackageTags>
+    <Description>Runtime for sprig protocols: request/reply and pub/sub behind pluggable transports (ZeroMQ: BFC.Sprig.ZeroMQ), with servers and clients generated from YAML specs. Usable without Bonsai; operators are in Bonsai.Sprig.</Description>
+    <PackageTags>rpc pubsub codegen</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="NetMQ" Version="4.0.1.12" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
   </ItemGroup>
   <!-- The same Rx Bonsai.Core 2.9 uses, so both load one copy. -->

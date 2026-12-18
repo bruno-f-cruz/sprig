@@ -5,10 +5,12 @@
 // </auto-generated>
 //----------------------
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Reactive.Linq;
 using Bonsai;
 using Sprig;
+using Sprig.ZeroMQ;
 using Bonsai.Sprig;
 
 namespace {{ namespace }}
@@ -76,8 +78,13 @@ namespace {{ namespace }}
     /// <summary>A running {{ spec.protocol }} {{ side.lower }}. Feed it to Parse, Reply, Request or Publish.</summary>
     public sealed class {{ cls }}{{ side.name }} : {{ side.base }}
     {
-        public {{ cls }}{{ side.name }}(string name, string rpcAddress, string eventsAddress, TimeSpan timeout{% if side.server %}, TimeSpan heartbeatPeriod{% endif %})
-            : base({{ cls }}Info.Instance, name, rpcAddress, eventsAddress, timeout{% if side.server %}, heartbeatPeriod{% endif %}) { }
+{%- if side.server %}
+        public {{ cls }}{{ side.name }}(string name, IEnumerable<IServerTransport> transports, TimeSpan timeout, TimeSpan heartbeatPeriod)
+            : base({{ cls }}Info.Instance, name, transports, timeout, heartbeatPeriod) { }
+{%- else %}
+        public {{ cls }}{{ side.name }}(string name, IClientTransport transport, TimeSpan timeout)
+            : base({{ cls }}Info.Instance, name, transport, timeout) { }
+{%- endif %}
     }
 
     [Description("{{ side.doc }}")]
@@ -114,7 +121,7 @@ namespace {{ namespace }}
 {% endfor %}
         public override IObservable<{{ cls }}{{ side.name }}> Generate()
         {
-            return Observable.Defer(() => Observable.Return(new {{ cls }}{{ side.name }}(Name, RpcAddress, EventsAddress, Timeout{% if side.server %}, HeartbeatPeriod{% endif %})));
+            return Observable.Defer(() => Observable.Return({% if side.server %}new {{ cls }}{{ side.name }}(Name, new IServerTransport[] { new ZmqServerTransport(RpcAddress, EventsAddress) }, Timeout, HeartbeatPeriod){% else %}new {{ cls }}{{ side.name }}(Name, new ZmqClientTransport(RpcAddress, EventsAddress), Timeout){% endif %}));
         }
     }
 {% endfor %}

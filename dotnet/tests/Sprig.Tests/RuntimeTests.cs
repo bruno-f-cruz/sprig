@@ -4,6 +4,7 @@ using System.Reactive.Linq;
 using System.Threading;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Newtonsoft.Json.Linq;
+using Sprig.ZeroMQ;
 using Fip = Examples.Fip;
 
 namespace Sprig.Tests
@@ -15,8 +16,8 @@ namespace Sprig.Tests
         static (Fip.FipProtocolServer server, Fip.FipProtocolClient client) Pair(double heartbeatSeconds = 0.2, double timeoutSeconds = 5)
         {
             var (rpc, events) = Ports.Pair();
-            var server = new Fip.FipProtocolServer("fip", $"tcp://*:{rpc}", $"tcp://*:{events}", TimeSpan.FromSeconds(timeoutSeconds), TimeSpan.FromSeconds(heartbeatSeconds));
-            var client = new Fip.FipProtocolClient("tests", $"tcp://localhost:{rpc}", $"tcp://localhost:{events}", TimeSpan.FromSeconds(timeoutSeconds));
+            var server = new Fip.FipProtocolServer("fip", new[] { new ZmqServerTransport($"tcp://*:{rpc}", $"tcp://*:{events}") }, TimeSpan.FromSeconds(timeoutSeconds), TimeSpan.FromSeconds(heartbeatSeconds));
+            var client = new Fip.FipProtocolClient("tests", new ZmqClientTransport($"tcp://localhost:{rpc}", $"tcp://localhost:{events}"), TimeSpan.FromSeconds(timeoutSeconds));
             return (server, client);
         }
 
@@ -35,12 +36,13 @@ namespace Sprig.Tests
             var (rpc, events) = Ports.Pair();
             var wrong = Ports.Free();
             while (wrong == rpc || wrong == events) wrong = Ports.Free();
-            using (var server = new Fip.FipProtocolServer("fip", $"tcp://*:{rpc}", $"tcp://*:{events}", TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(0.2)))
-            using (var client = new Fip.FipProtocolClient("tests", $"tcp://localhost:{rpc}", $"tcp://localhost:{wrong}", TimeSpan.FromSeconds(5)))
+            var transport = new ZmqClientTransport($"tcp://localhost:{rpc}", $"tcp://localhost:{wrong}");
+            using (var server = new Fip.FipProtocolServer("fip", new[] { new ZmqServerTransport($"tcp://*:{rpc}", $"tcp://*:{events}") }, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(0.2)))
+            using (var client = new Fip.FipProtocolClient("tests", transport, TimeSpan.FromSeconds(5)))
             {
                 var heartbeat = client.Events(ManagedChannels.Heartbeat).FirstAsync().Timeout(TimeSpan.FromSeconds(5)).Wait();
                 Assert.AreEqual("fip", heartbeat.Source);
-                Assert.AreEqual($"tcp://localhost:{events}", client.EventsAddress);
+                Assert.AreEqual($"tcp://localhost:{events}", transport.EventsAddress);
             }
         }
 
@@ -63,8 +65,8 @@ namespace Sprig.Tests
         {
             // The server waits longer than the client, so the client's timeout is the one that fires.
             var (rpc, events) = Ports.Pair();
-            var server = new Fip.FipProtocolServer("fip", $"tcp://*:{rpc}", $"tcp://*:{events}", TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(0.2));
-            var client = new Fip.FipProtocolClient("tests", $"tcp://localhost:{rpc}", $"tcp://localhost:{events}", TimeSpan.FromSeconds(0.5));
+            var server = new Fip.FipProtocolServer("fip", new[] { new ZmqServerTransport($"tcp://*:{rpc}", $"tcp://*:{events}") }, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(0.2));
+            var client = new Fip.FipProtocolClient("tests", new ZmqClientTransport($"tcp://localhost:{rpc}", $"tcp://localhost:{events}"), TimeSpan.FromSeconds(0.5));
             using (server)
             using (client)
             {

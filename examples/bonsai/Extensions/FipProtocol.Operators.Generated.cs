@@ -5,10 +5,12 @@
 // </auto-generated>
 //----------------------
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Reactive.Linq;
 using Bonsai;
 using Sprig;
+using Sprig.ZeroMQ;
 using Bonsai.Sprig;
 
 namespace Examples.Fip
@@ -177,8 +179,8 @@ types:
     /// <summary>A running Fip server. Feed it to Parse, Reply, Request or Publish.</summary>
     public sealed class FipProtocolServer : RpcServer
     {
-        public FipProtocolServer(string name, string rpcAddress, string eventsAddress, TimeSpan timeout, TimeSpan heartbeatPeriod)
-            : base(FipProtocolInfo.Instance, name, rpcAddress, eventsAddress, timeout, heartbeatPeriod) { }
+        public FipProtocolServer(string name, IEnumerable<IServerTransport> transports, TimeSpan timeout, TimeSpan heartbeatPeriod)
+            : base(FipProtocolInfo.Instance, name, transports, timeout, heartbeatPeriod) { }
     }
 
     [Description("Serves Fip 0.3.0 over ZeroMQ. Emits the server once; keep it in a ResourceSubject.")]
@@ -225,15 +227,15 @@ types:
 
         public override IObservable<FipProtocolServer> Generate()
         {
-            return Observable.Defer(() => Observable.Return(new FipProtocolServer(Name, RpcAddress, EventsAddress, Timeout, HeartbeatPeriod)));
+            return Observable.Defer(() => Observable.Return(new FipProtocolServer(Name, new IServerTransport[] { new ZmqServerTransport(RpcAddress, EventsAddress) }, Timeout, HeartbeatPeriod)));
         }
     }
 
     /// <summary>A running Fip client. Feed it to Parse, Reply, Request or Publish.</summary>
     public sealed class FipProtocolClient : RpcClient
     {
-        public FipProtocolClient(string name, string rpcAddress, string eventsAddress, TimeSpan timeout)
-            : base(FipProtocolInfo.Instance, name, rpcAddress, eventsAddress, timeout) { }
+        public FipProtocolClient(string name, IClientTransport transport, TimeSpan timeout)
+            : base(FipProtocolInfo.Instance, name, transport, timeout) { }
     }
 
     [Description("Connects to a Fip server over ZeroMQ. Emits the client once; keep it in a ResourceSubject.")]
@@ -267,7 +269,7 @@ types:
 
         public override IObservable<FipProtocolClient> Generate()
         {
-            return Observable.Defer(() => Observable.Return(new FipProtocolClient(Name, RpcAddress, EventsAddress, Timeout)));
+            return Observable.Defer(() => Observable.Return(new FipProtocolClient(Name, new ZmqClientTransport(RpcAddress, EventsAddress), Timeout)));
         }
     }
 

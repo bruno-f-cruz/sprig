@@ -5,10 +5,12 @@
 // </auto-generated>
 //----------------------
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Reactive.Linq;
 using Bonsai;
 using Sprig;
+using Sprig.ZeroMQ;
 using Bonsai.Sprig;
 
 namespace Examples.Behavior
@@ -134,8 +136,8 @@ types:
     /// <summary>A running Behavior server. Feed it to Parse, Reply, Request or Publish.</summary>
     public sealed class BehaviorProtocolServer : RpcServer
     {
-        public BehaviorProtocolServer(string name, string rpcAddress, string eventsAddress, TimeSpan timeout, TimeSpan heartbeatPeriod)
-            : base(BehaviorProtocolInfo.Instance, name, rpcAddress, eventsAddress, timeout, heartbeatPeriod) { }
+        public BehaviorProtocolServer(string name, IEnumerable<IServerTransport> transports, TimeSpan timeout, TimeSpan heartbeatPeriod)
+            : base(BehaviorProtocolInfo.Instance, name, transports, timeout, heartbeatPeriod) { }
     }
 
     [Description("Serves Behavior 0.3.0 over ZeroMQ. Emits the server once; keep it in a ResourceSubject.")]
@@ -182,15 +184,15 @@ types:
 
         public override IObservable<BehaviorProtocolServer> Generate()
         {
-            return Observable.Defer(() => Observable.Return(new BehaviorProtocolServer(Name, RpcAddress, EventsAddress, Timeout, HeartbeatPeriod)));
+            return Observable.Defer(() => Observable.Return(new BehaviorProtocolServer(Name, new IServerTransport[] { new ZmqServerTransport(RpcAddress, EventsAddress) }, Timeout, HeartbeatPeriod)));
         }
     }
 
     /// <summary>A running Behavior client. Feed it to Parse, Reply, Request or Publish.</summary>
     public sealed class BehaviorProtocolClient : RpcClient
     {
-        public BehaviorProtocolClient(string name, string rpcAddress, string eventsAddress, TimeSpan timeout)
-            : base(BehaviorProtocolInfo.Instance, name, rpcAddress, eventsAddress, timeout) { }
+        public BehaviorProtocolClient(string name, IClientTransport transport, TimeSpan timeout)
+            : base(BehaviorProtocolInfo.Instance, name, transport, timeout) { }
     }
 
     [Description("Connects to a Behavior server over ZeroMQ. Emits the client once; keep it in a ResourceSubject.")]
@@ -224,7 +226,7 @@ types:
 
         public override IObservable<BehaviorProtocolClient> Generate()
         {
-            return Observable.Defer(() => Observable.Return(new BehaviorProtocolClient(Name, RpcAddress, EventsAddress, Timeout)));
+            return Observable.Defer(() => Observable.Return(new BehaviorProtocolClient(Name, new ZmqClientTransport(RpcAddress, EventsAddress), Timeout)));
         }
     }
 

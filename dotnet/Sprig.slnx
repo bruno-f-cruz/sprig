@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Sprig/Sprig.csproj" />
+    <Project Path="src/Sprig.ZeroMQ/Sprig.ZeroMQ.csproj" />
     <Project Path="src/Bonsai.Sprig/Bonsai.Sprig.csproj" />
   </Folder>
   <Folder Name="/tests/">

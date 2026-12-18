@@ -73,7 +73,8 @@ namespace Sprig
         object IMessage.Payload => Payload;
 
         internal RpcServer Server { get; set; }
-        internal byte[] Identity { get; set; }
+        internal IServerTransport Transport { get; set; }
+        internal object Peer { get; set; }
 
         internal T PayloadAs<T>() => Payload.ToObject<T>(Wire.Serializer);
 

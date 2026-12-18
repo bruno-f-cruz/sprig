@@ -30,6 +30,7 @@ namespace Sprig.Tests
             var references = new[]
             {
                 typeof(RpcServer).Assembly,                         // Sprig
+                typeof(Sprig.ZeroMQ.ZmqServerTransport).Assembly,   // Sprig.ZeroMQ
                 typeof(Bonsai.Sprig.Reply).Assembly,                // Bonsai.Sprig
                 typeof(Bonsai.Combinator).Assembly,                 // Bonsai.Core
                 typeof(Newtonsoft.Json.JsonConvert).Assembly,

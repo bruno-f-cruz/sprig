@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net472;net8.0</TargetFrameworks>
+    <IsPackable>true</IsPackable>
+    <PackageId>BFC.Sprig.ZeroMQ</PackageId>
+    <Description>ZeroMQ transport for sprig servers and clients (NetMQ): ROUTER/DEALER for requests, XPUB/SUB for events.</Description>
+    <PackageTags>rpc pubsub zeromq netmq</PackageTags>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="NetMQ" Version="4.0.1.12" />
+    <ProjectReference Include="..\Sprig\Sprig.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Sprig.Tests" />
+    <None Include="..\..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>
