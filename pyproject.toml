@@ -83,6 +83,8 @@ asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 markers = ["interop: Python <-> Bonsai tests; need the .NET SDK (run with -m interop)"]
 addopts = "-m 'not interop'"
+# pyzmq adds tornado's selector thread on Windows' Proactor loop and warns each time.
+filterwarnings = ["ignore:Proactor event loop does not implement add_reader:RuntimeWarning"]
 
 [tool.mypy]
 python_version = "3.11"
