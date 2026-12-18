@@ -74,5 +74,48 @@ namespace Sprig.Tests
             var client = Assert.ThrowsException<ArgumentException>(() => Transports.ForClient("zmq://rig-3", none));
             StringAssert.Contains(client.Message, "zmq://rig-3");
         }
+
+        [TestMethod]
+        public void SchemeIsCaseInsensitive()
+        {
+            var transport = (ZmqClientTransport)Transports.ForClient("ZMQ://rig-3", Spec);
+            Assert.AreEqual("tcp://rig-3:6555", transport.RpcAddress);
+        }
+
+        [TestMethod]
+        public void BracketedIpv6WithoutPortUsesDefault()
+        {
+            var bare = (ZmqClientTransport)Transports.ForClient("zmq://[::1]", Spec);
+            Assert.AreEqual("tcp://[::1]:6555", bare.RpcAddress);
+            var explicitPort = (ZmqClientTransport)Transports.ForClient("zmq://[::1]:7000", Spec);
+            Assert.AreEqual("tcp://[::1]:7000", explicitPort.RpcAddress);
+        }
+
+        [TestMethod]
+        public void NullOrEmptyAddressFailsTheSameWay()
+        {
+            var empty = Assert.ThrowsException<ArgumentException>(() => Transports.ForClient("", Spec));
+            var none = Assert.ThrowsException<ArgumentException>(() => Transports.ForClient(null, Spec));
+            Assert.AreEqual(empty.Message, none.Message);
+            var emptyServer = Assert.ThrowsException<ArgumentException>(() => Transports.ForServer("", Spec));
+            var nullServer = Assert.ThrowsException<ArgumentException>(() => Transports.ForServer(null, Spec));
+            Assert.AreEqual(emptyServer.Message, nullServer.Message);
+        }
+
+        [TestMethod]
+        public void EmptyServerEntriesAreSkipped()
+        {
+            Assert.AreEqual(1, Transports.ForServer("zmq://*,", Spec).Length);
+            Assert.ThrowsException<ArgumentException>(() => Transports.ForServer(" , ", Spec));
+        }
+
+        [TestMethod]
+        public void MissingPortErrorNamesThePort()
+        {
+            var rpc = Assert.ThrowsException<ArgumentException>(() => Transports.ForClient("zmq://rig-3", new EndpointDefaults(null, 1, null)));
+            StringAssert.Contains(rpc.Message, "rpc port");
+            var events = Assert.ThrowsException<ArgumentException>(() => Transports.ForServer("zmq://*", new EndpointDefaults(1, null, null)));
+            StringAssert.Contains(events.Message, "events port");
+        }
     }
 }
