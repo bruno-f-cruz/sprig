@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import sys
 import threading
@@ -244,6 +245,63 @@ async def test_server_stopped_answers_a_request_not_yet_read() -> None:
     finally:
         dealer.close(0)
     assert reply["payload"]["code"] == ErrorCode.SERVER_STOPPED
+
+
+async def _until_stopping(sub: zmq.asyncio.Socket) -> None:
+    while True:
+        _, body = await sub.recv_multipart()
+        if json.loads(body)["payload"]["State"] == "stopping":
+            return
+
+
+async def test_request_during_stop_flush_gets_server_stopped() -> None:
+    rpc, events = free_ports()
+    server = Server(BehaviorProtocol, heartbeat_period=0)
+    Behavior(server)
+    await server.start(ZmqServerTransport(f"tcp://*:{rpc}", f"tcp://*:{events}"))
+    ctx = zmq.asyncio.Context.instance()
+    sub = ctx.socket(zmq.SUB)
+    sub.setsockopt(zmq.SUBSCRIBE, b"Lifecycle")
+    sub.connect(f"tcp://localhost:{events}")
+    dealer = ctx.socket(zmq.DEALER)
+    dealer.connect(f"tcp://localhost:{rpc}")
+    stopping = None
+    try:
+        await asyncio.wait_for(sub.recv_multipart(), 5)  # the retained "started": subscribed
+        stopping = asyncio.create_task(server.stop())
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(_until_stopping(sub), 0.1)
+        await asyncio.sleep(0.1)  # past draining the unread requests: inside the flush
+        assert not stopping.done()
+        await dealer.send(json.dumps(dump(Request(name="Start", source="raw", payload={}))).encode())
+        reply = json.loads(await asyncio.wait_for(dealer.recv(), 2))
+    finally:
+        dealer.close(0)
+        sub.close(0)
+        if stopping is not None:
+            await stopping
+    assert reply["kind"] == "error" and reply["payload"]["code"] == ErrorCode.SERVER_STOPPED
+
+
+async def test_http_request_during_stop_gets_503() -> None:
+    pytest.importorskip("fastapi")
+    import httpx
+
+    from sprig.transports import HttpServerTransport
+
+    port = free_port()
+    server = Server(BehaviorProtocol, heartbeat_period=0)
+    Behavior(server)
+    await server.start(HttpServerTransport("127.0.0.1", port))
+    async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}") as http:
+        stopping = asyncio.create_task(server.stop())
+        try:
+            await asyncio.sleep(0.1)
+            assert not stopping.done()
+            r = await asyncio.wait_for(http.post("/rpc/Start", json={}), 2)
+        finally:
+            await stopping
+    assert r.status_code == 503 and r.json()["payload"]["code"] == ErrorCode.SERVER_STOPPED
 
 
 async def test_the_wire_carries_the_spec_names(behavior: tuple[Server, str]) -> None:

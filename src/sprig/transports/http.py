@@ -71,6 +71,8 @@ class HttpServerTransport:
                 source=request.headers.get("x-sprig-source", "http"),
                 payload=json.loads(body or b"{}"),
             )
+            if self._stopping:
+                return JSONResponse(server.stopped_error(message.id, message.name), status_code=503)
             task = asyncio.create_task(server.dispatch(dump(message)))
             self._inflight.add(task)
             try:

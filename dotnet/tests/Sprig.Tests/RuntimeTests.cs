@@ -150,6 +150,31 @@ namespace Sprig.Tests
         }
 
         [TestMethod]
+        public void RequestDuringStopFlushGetsServerStopped()
+        {
+            var (rpc, events) = Ports.Pair();
+            var server = new Fip.FipProtocolServer("fip", new[] { new ZmqServerTransport($"tcp://*:{rpc}", $"tcp://*:{events}") }, TimeSpan.FromSeconds(5), TimeSpan.Zero);
+            using (var dealer = new NetMQ.Sockets.DealerSocket())
+            using (AnswerStart(server))
+            {
+                dealer.Options.Linger = TimeSpan.Zero;
+                dealer.Connect($"tcp://localhost:{rpc}");
+                Thread.Sleep(200);
+                var stopping = System.Threading.Tasks.Task.Run(() => server.Dispose());
+                Thread.Sleep(100);
+                Assert.IsFalse(stopping.IsCompleted);
+                var request = new JObject { ["kind"] = "request", ["name"] = "Start", ["id"] = "r1", ["source"] = "raw", ["payload"] = new JObject() };
+                NetMQ.OutgoingSocketExtensions.SendFrame(dealer, request.ToString());
+                Assert.IsTrue(NetMQ.ReceivingSocketExtensions.TryReceiveFrameString(dealer, TimeSpan.FromSeconds(2), out var json), "no reply");
+                var reply = JObject.Parse(json);
+                Assert.AreEqual("error", (string)reply["kind"]);
+                Assert.AreEqual("r1", (string)reply["id"]);
+                Assert.AreEqual(ErrorCode.ServerStopped, (string)reply["payload"]["code"]);
+                Assert.IsTrue(stopping.Wait(TimeSpan.FromSeconds(5)));
+            }
+        }
+
+        [TestMethod]
         public void ServerKnowsWhichClientsAreAlive()
         {
             var (server, client) = Pair(heartbeatSeconds: 0.2);

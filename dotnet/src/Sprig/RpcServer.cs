@@ -285,6 +285,13 @@ namespace Sprig
             message.Server = this;
             message.Transport = transport;
             message.Peer = peer;
+            if (IsDisposed)
+            {
+                // Arrived during the stop flush: requests still get their one response, notifications are dropped.
+                if (message.Kind == MessageKind.Request)
+                    transport.SendReply(peer, Stopped(message.Id, message.Name));
+                return;
+            }
             if (!string.IsNullOrEmpty(message.Source)) lock (gate) lastSeen[message.Source] = DateTimeOffset.UtcNow;
             if (message.Kind == MessageKind.Notification && message.Name == ManagedChannels.Alive) return; // a sign of life, nothing more
             Tapped("in", message.Body);
@@ -363,6 +370,9 @@ namespace Sprig
             return body.ToString(Formatting.None);
         }
 
+        string Stopped(string id, string name) =>
+            Response(id, name, MessageKind.Error, Error(ErrorCode.ServerStopped, "the server stopped before answering"));
+
         static Tuple<IServerTransport, object, string> Key(RawMessage request) => Tuple.Create(request.Transport, request.Peer, request.Id);
 
         public void Dispose()
@@ -382,7 +392,7 @@ namespace Sprig
             {
                 request.Transport,
                 request.Peer,
-                Json = Response(request.Id, request.Name, MessageKind.Error, Error(ErrorCode.ServerStopped, "the server stopped before answering")),
+                Json = Stopped(request.Id, request.Name),
             }).ToList();
             var stopping = managed ? Event(ManagedChannels.Lifecycle, LifecycleOf(LifecycleState.Stopping)) : null;
             foreach (var transport in transports)

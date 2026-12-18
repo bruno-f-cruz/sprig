@@ -197,7 +197,7 @@ Every protocol includes these members. Implementations MUST provide them without
 
 **Server start.** Bind, pick a new random `Instance`, publish `Lifecycle: started` and the initial heartbeat, then accept requests.
 
-**Server stop.** Answer every running request with `server_stopped`, publish `Lifecycle: stopping`, then stay connected for the stop flush (500 ms) so clients read the farewell, then close with a linger of up to 500 ms. A stop therefore takes up to about 1 s per transport.
+**Server stop.** Answer every running request with `server_stopped`, publish `Lifecycle: stopping`, then stay connected for the stop flush (500 ms) so clients read the farewell, then close with a linger of up to 500 ms. Requests that arrive during the flush also get `server_stopped`. A stop therefore takes up to about 1 s per transport.
 
 **Client liveness view.** A client MUST report `Lifecycle: lost` (with itself as `source`) when it hears no heartbeat for 3 heartbeat periods, unless the server said `stopping`. When heartbeats resume, it MUST emit the server's lifecycle again. An `Instance` different from the last one seen means the server restarted: its sequence numbers and retained values start over.
 

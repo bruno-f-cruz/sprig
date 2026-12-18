@@ -83,18 +83,23 @@ class ZmqServerTransport:
         self._inflight.clear()
         # So do requests that arrived but were not read yet.
         while await self._router.poll(0):
-            frames = await self._router.recv_multipart()
-            with contextlib.suppress(ValueError):
-                msg = json.loads(frames[-1])
-                if isinstance(msg, dict) and msg.get("kind") == "request":
-                    stopped = self._server.stopped_error(str(msg.get("id", "?")), str(msg.get("name", "?")))
-                    await self._router.send_multipart([frames[0], _dumps(stopped)])
+            await self._refuse(await self._router.recv_multipart())
         # Stay connected for the flush window: a client drops replies it has not read yet once the server
         # disconnects (ZeroMQ IMMEDIATE), so closing at once would lose the farewell. Linger alone delivers but
-        # still disconnects.
-        await asyncio.sleep(FLUSH_MS / 1000)
+        # still disconnects. Requests that arrive meanwhile get server_stopped too.
+        deadline = asyncio.get_running_loop().time() + FLUSH_MS / 1000
+        while (left := deadline - asyncio.get_running_loop().time()) > 0:
+            if await self._router.poll(left * 1000):
+                await self._refuse(await self._router.recv_multipart())
         self._router.close(FLUSH_MS)
         self._xpub.close(FLUSH_MS)
+
+    async def _refuse(self, frames: list[bytes]) -> None:
+        with contextlib.suppress(ValueError):
+            msg = json.loads(frames[-1])
+            if isinstance(msg, dict) and msg.get("kind") == "request":
+                stopped = self._server.stopped_error(str(msg.get("id", "?")), str(msg.get("name", "?")))
+                await self._router.send_multipart([frames[0], _dumps(stopped)])
 
     async def send_event(self, event: dict[str, t.Any]) -> None:
         await self._xpub.send_multipart([event["name"].encode(), _dumps(event)])

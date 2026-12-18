@@ -113,7 +113,7 @@ namespace Sprig.ZeroMQ
 
         void OnMessage(NetMQMessage frames)
         {
-            if (Volatile.Read(ref closed) == 1) return; // arrived after the farewell, while the poller stops: nothing can answer it
+            if (Volatile.Read(ref closed) == 1) return; // arrived after the flush, while the poller stops: nothing can answer it
             host.OnRequest(Convert.ToBase64String(frames[0].ToByteArray()), frames.Last.ConvertToString(Encoding.UTF8));
         }
 
@@ -146,33 +146,44 @@ namespace Sprig.ZeroMQ
         void CloseNow(TimeSpan flush, Action farewell)
         {
             // On the poller thread, which owns the sockets: the farewell queues the last messages, then everything goes out.
-            var last = new Task(() =>
+            OnPoller(() =>
             {
                 farewell();
-                Drain(rpcOut, router);
-                Drain(eventsOut, xpub);
-            });
-            try
-            {
-                last.Start(poller);
-                last.Wait(TimeSpan.FromSeconds(1));
-            }
-            catch (Exception e) { Trace.TraceWarning($"sprig server {rpcAddress}: could not send the stop messages: {e.Message}"); }
-
+                DrainAll();
+            }, "could not send the stop messages");
+            // Stay connected for the flush period: a client drops replies it has not read yet once the server
+            // disconnects (DelayAttachOnConnect), so closing at once would lose the farewell. The poller keeps
+            // running, so requests that arrive meanwhile are still read and answered (server_stopped).
+            Thread.Sleep(flush);
             MarkClosed();
+            OnPoller(DrainAll, "could not send the last replies");
             // Stop returns once the poller has finished the handler it is running, so no handler touches the
             // queues or sockets disposed below.
             poller.Stop();
             poller.Dispose();
-            // Stay connected for the flush period: a client drops replies it has not read yet once the server
-            // disconnects (DelayAttachOnConnect), so closing at once would lose the farewell.
-            Thread.Sleep(flush);
             router.Options.Linger = flush; // deliver the farewell, then release the ports
             xpub.Options.Linger = flush;
             router.Dispose();
             xpub.Dispose();
             rpcOut.Dispose();
             eventsOut.Dispose();
+        }
+
+        void DrainAll()
+        {
+            Drain(rpcOut, router);
+            Drain(eventsOut, xpub);
+        }
+
+        void OnPoller(Action action, string failure)
+        {
+            var task = new Task(action);
+            try
+            {
+                task.Start(poller);
+                task.Wait(TimeSpan.FromSeconds(1));
+            }
+            catch (Exception e) { Trace.TraceWarning($"sprig server {rpcAddress}: {failure}: {e.Message}"); }
         }
 
         /// <summary>Releases the sockets without a farewell (a server that failed to start).</summary>
