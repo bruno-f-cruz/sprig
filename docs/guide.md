@@ -121,7 +121,8 @@ answer to `Describe` tells them where its events are. In Bonsai, set `Addresses`
 (servers) or `Address` (clients) and `Name` on each `Create...` operator.
 
 Python servers take `tcp://` endpoints (the ZeroMQ bind addresses), while Bonsai `Create...`
-server operators take `zmq://` addresses. Clients use `zmq://host[:port]` on both sides.
+server operators take `zmq://` addresses. Python's `connect()` and Bonsai clients use
+`zmq://host[:port]`.
 
 A Bonsai server's `Addresses` defaults to `zmq://*` and is a comma-separated list of
 `zmq://<bind>[:<rpc>][?events=<port>]`, such as `zmq://*:6555?events=6556`; a missing port
@@ -164,9 +165,10 @@ exactly as sent, so pandas can read it directly with `pd.read_json(path, lines=T
 `open_recording` gives typed events built from the recording's own `protocol.yml`. When a
 session looks wrong, check `Heartbeat.jsonl` and `Lifecycle.jsonl` first.
 
-In Bonsai, `Record` has a second form that takes a (server or client, folder) tuple, such as a generated
-server node zipped with a string. The string is the root folder, so the folder can be decided at run time (from the session path, for
-example). When a new folder arrives, the previous recording is closed and a new one opens.
+In Bonsai, `Record` has a second form that takes a (server or client, folder) tuple, such
+as a generated server node zipped with a string. The string is the root folder, so the
+folder can be decided at run time (from the session path, for example). When a new folder
+arrives, the previous recording is closed and a new one opens.
 Put `Record` with the workflow's other loggers. If it sits inside a logging gate that opens
 after the start request, the start message itself is not recorded.
 
