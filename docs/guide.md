@@ -120,12 +120,14 @@ address, such as `connect("zmq://localhost:6555", FipProtocol)`, because the ser
 answer to `Describe` tells them where its events are. In Bonsai, set `Addresses`
 (servers) or `Address` (clients) and `Name` on each `Create...` operator.
 
-A server's `Addresses` defaults to `zmq://*` and is a comma-separated list of
+Python servers take `tcp://` endpoints (the ZeroMQ bind addresses), while Bonsai `Create...`
+server operators take `zmq://` addresses. Clients use `zmq://host[:port]` on both sides.
+
+A Bonsai server's `Addresses` defaults to `zmq://*` and is a comma-separated list of
 `zmq://<bind>[:<rpc>][?events=<port>]`, such as `zmq://*:6555?events=6556`; a missing port
 is the spec's. A client's `Address` defaults to `zmq://localhost` and is
 `zmq://<host>[:<rpc>]`; it learns the events port from the server's `Describe`. The scheme
-is case-insensitive, IPv6 hosts go in brackets (`zmq://[::1]:6555`), and any other scheme
-is an error at build time.
+is case-insensitive, and any other scheme is an error at build time.
 
 ## Naming
 
