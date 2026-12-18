@@ -229,3 +229,27 @@ def test_generated_python_passes_any_ruff_config(tmp_path: Path) -> None:
     for cmd in (check, fmt):
         done = subprocess.run(cmd, capture_output=True, text=True, check=False)
         assert done.returncode == 0, done.stdout + done.stderr
+
+
+def _reward_config(tmp_path: Path) -> Path:
+    shutil.copy(ROOT / "examples" / "reward" / "protocol.yml", tmp_path / "protocol.yml")
+    config = tmp_path / "sprig.toml"
+    config.write_text('[[protocol]]\nspec = "protocol.yml"\npython = "reward.py"\n', encoding="utf-8")
+    return config
+
+
+def test_public_generate_writes_and_checks(tmp_path: Path) -> None:
+    config = _reward_config(tmp_path)
+    assert sprig.generate(config) == 0
+    assert (tmp_path / "reward.py").exists()
+    assert sprig.generate(config, check=True) == 0
+    with (tmp_path / "reward.py").open("a", encoding="utf-8") as f:
+        f.write("# edited\n")
+    assert sprig.generate(config, check=True) == 1
+
+
+def test_public_generate_raises_on_bad_spec(tmp_path: Path) -> None:
+    config = _reward_config(tmp_path)
+    (tmp_path / "protocol.yml").write_text("protocol: [\n", encoding="utf-8")
+    with pytest.raises(sprig.SpecError):
+        sprig.generate(config)

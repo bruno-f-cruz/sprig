@@ -149,7 +149,8 @@ mismatched rig fails at the start of a session instead of in the middle of it.
 To evolve a protocol, prefer additive changes: add the new field with a default, or the
 new operation next to the old one, and remove the old one in the next major version.
 Regenerate and commit with the spec, and let CI's `sprig generate --check` catch anyone who
-forgets. The libraries are versioned separately: sprig 0.x implements spec format 1.
+forgets. To regenerate from a script, call `sprig.generate()` (see the reference). The
+libraries are versioned separately: sprig 0.x implements spec format 1.
 
 ## Recording
 

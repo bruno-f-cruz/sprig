@@ -56,6 +56,19 @@ Paths are relative to `sprig.toml`. Bonsai targets need bonsai.sgen 0.9.0, found
 repository's tool manifest or installed globally; without it the Python files are still
 written.
 
+### Generating from Python
+
+`sprig.generate(config="sprig.toml", *, check=False)` does what `sprig generate` does and
+returns its exit status: 0 when the files were written or are up to date, 1 when `check`
+finds a stale file. It raises `SpecError` for an invalid spec. A relative `config` is
+relative to the current directory; the targets are relative to the config's folder.
+
+```python
+import sprig
+
+raise SystemExit(sprig.generate("sprig.toml"))
+```
+
 `sprig check SPEC...` validates specs and prints a summary or `file:line: key: problem`.
 `sprig manifest SPEC` prints the normalized spec, which is what `Describe` returns.
 
