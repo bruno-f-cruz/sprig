@@ -13,6 +13,7 @@ import zmq
 import zmq.asyncio
 from conftest import free_port, free_ports
 
+import sprig
 from examples.behavior.behavior import (
     BehaviorProtocol,
     Choice,
@@ -366,3 +367,16 @@ def test_round_trip_on_proactor_loop_in_thread() -> None:
     assert not thread.is_alive()
     assert "error" not in outcome, outcome.get("error")
     assert outcome["reply"].open_ms == 4
+
+
+NO_ENDPOINTS = "sprig: 1\nprotocol: Bare\nversion: 1.0.0\noperations:\n  Go: {request: Empty, reply: Empty}\n"
+
+
+async def test_address_without_port_or_spec_default_fails() -> None:
+    bare = sprig.load(NO_ENDPOINTS).BareProtocol
+    with pytest.raises(ValueError, match=r"zmq rpc address 'tcp://\*' has no port"):
+        await Server(bare).start(ZmqServerTransport())
+    with pytest.raises(ValueError, match="zmq://localhost"):
+        await connect("zmq://localhost", bare)
+    with pytest.raises(ValueError, match="http://localhost"):
+        await connect("http://localhost", bare)

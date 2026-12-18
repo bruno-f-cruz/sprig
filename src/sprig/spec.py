@@ -54,11 +54,6 @@ class SpecError(ValueError):
 # -- the model ---------------------------------------------------------------------------------------------------
 
 
-DEFAULT_ZMQ_RPC = 5555
-DEFAULT_ZMQ_EVENTS = 5556
-DEFAULT_HTTP_PORT = 8080
-
-
 class ZmqPorts(BaseModel):
     model_config = ConfigDict(extra="forbid")
     rpc: int | None = None
@@ -73,25 +68,13 @@ class HttpPorts(BaseModel):
 class Endpoints(BaseModel):
     """Optional default ports: a deployment hint, not part of the protocol contract.
 
-    An address given to a server or client always wins; then these; then the library defaults (5555, 5556, 8080).
-    Only ports the spec declares are kept, so a normalized spec does not pretend to have chosen the library defaults.
+    An address given to a server or client always wins; then these. An address without a port, with none declared
+    here, is an error. Only ports the spec declares are kept.
     """
 
     model_config = ConfigDict(extra="forbid")
     zmq: ZmqPorts = Field(default_factory=ZmqPorts)
     http: HttpPorts = Field(default_factory=HttpPorts)
-
-    @property
-    def zmq_rpc(self) -> int:
-        return self.zmq.rpc if self.zmq.rpc is not None else DEFAULT_ZMQ_RPC
-
-    @property
-    def zmq_events(self) -> int:
-        return self.zmq.events if self.zmq.events is not None else DEFAULT_ZMQ_EVENTS
-
-    @property
-    def http_port(self) -> int:
-        return self.http.port if self.http.port is not None else DEFAULT_HTTP_PORT
 
 
 class OperationSpec(BaseModel):
@@ -406,7 +389,7 @@ def _check(spec: Spec, lines: _Lines) -> None:
     ):
         if port is not None and not 1 <= port <= 65535:
             raise lines.error(["endpoints", *key.split(".")], f"port {port} is outside 1-65535")
-    if spec.endpoints.zmq_rpc == spec.endpoints.zmq_events:
+    if spec.endpoints.zmq.rpc is not None and spec.endpoints.zmq.rpc == spec.endpoints.zmq.events:
         raise lines.error(["endpoints", "zmq"], "rpc and events need different ports")
 
     for name, s in spec.types.items():

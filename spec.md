@@ -197,7 +197,7 @@ Every protocol includes these members. Implementations MUST provide them without
 
 **Server start.** Bind, pick a new random `Instance`, publish `Lifecycle: started` and the initial heartbeat, then accept requests.
 
-**Server stop.** Answer every running request with `server_stopped`, publish `Lifecycle: stopping`, then flush outgoing messages for a bounded time (500 ms) before closing. The server keeps its connections open for that flush period after the farewell, so clients read it before the disconnect.
+**Server stop.** Answer every running request with `server_stopped`, publish `Lifecycle: stopping`, then stay connected for the stop flush (500 ms) so clients read the farewell, then close with a linger of up to 500 ms. A stop therefore takes up to about 1 s per transport.
 
 **Client liveness view.** A client MUST report `Lifecycle: lost` (with itself as `source`) when it hears no heartbeat for 3 heartbeat periods, unless the server said `stopping`. When heartbeats resume, it MUST emit the server's lifecycle again. An `Instance` different from the last one seen means the server restarted: its sequence numbers and retained values start over.
 
@@ -213,7 +213,7 @@ Application state (running, idle) is not part of the base protocol. Protocols de
 | Client timeout | 10 s | client | local `timeout`; giving up before sending |
 | Heartbeat period | 1 s | server, announced in `Lifecycle` | heartbeat re-send; `_Alive`; liveness |
 | Liveness window | 3 heartbeat periods | fixed | client `lost`; server client table |
-| Stop flush | 500 ms | fixed | delivering `server_stopped` and `stopping` |
+| Stop flush | 500 ms, then up to 500 ms linger | fixed | delivering `server_stopped` and `stopping` |
 
 `timestamp` is the sender's UTC clock when the message was made. Liveness uses each endpoint's own clock (time since it last heard from the other side), so the protocol never compares two machines' clocks.
 
@@ -229,12 +229,12 @@ A transport carries messages unchanged; the semantics above do not depend on it.
 | server XPUB -> client SUB | `endpoints.zmq.events` | events | two frames: `name`, message JSON |
 
 - Servers bind `tcp://*:<port>`; clients connect `tcp://<host>:<port>`.
-- **Addresses.** `endpoints` are deployment defaults, not part of the protocol. Each port is taken from, in order: the address given to the server or client; the spec's `endpoints`; the library defaults 5555 (rpc), 5556 (events) and 8080 (HTTP). Implementations MUST let every address be overridden. A normalized spec carries only the ports its author declared.
+- **Addresses.** `endpoints` are deployment defaults, not part of the protocol. An address without a port uses the spec's `endpoints`; if the spec declares none, the address is an error. Implementations MUST let every address be overridden. A normalized spec carries only the ports its author declared.
 - A client needs only the rpc address: `Describe` returns the addresses the server bound (`bound`), and the client SHOULD take the events address from there.
 - Clients MUST set `ZMQ_IMMEDIATE` (NetMQ `DelayAttachOnConnect`) so nothing is queued for an absent server.
 - Servers MUST set `ZMQ_XPUB_VERBOSE` and re-send a retained channel's value when they see a subscription to it.
 - ZeroMQ subscriptions match topic prefixes, so a receiver MUST check that the message `name` equals the channel it wants.
-- Servers run with zero linger and close with a 500 ms linger on stop (section 8).
+- Servers run with zero linger, and on stop close with a 500 ms linger after the flush (section 8).
 
 ### 10.2 HTTP
 

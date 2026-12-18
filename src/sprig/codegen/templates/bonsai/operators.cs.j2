@@ -18,7 +18,7 @@ namespace {{ namespace }}
     {
         public const string Name = "{{ spec.protocol }}";
         public const string Version = "{{ spec.version }}";
-        public static readonly EndpointDefaults Endpoints = new EndpointDefaults({{ spec.endpoints.zmq_rpc }}, {{ spec.endpoints.zmq_events }}, {{ spec.endpoints.http_port }});
+        public static readonly EndpointDefaults Endpoints = new EndpointDefaults({{ spec.endpoints.zmq.rpc if spec.endpoints.zmq.rpc is not none else "null" }}, {{ spec.endpoints.zmq.events if spec.endpoints.zmq.events is not none else "null" }}, {{ spec.endpoints.http.port if spec.endpoints.http.port is not none else "null" }});
 
         /// <summary>The normalized manifest, as describe returns it.</summary>
         public const string ManifestJson = {{ manifest_json | verbatim }};

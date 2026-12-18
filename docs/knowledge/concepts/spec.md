@@ -15,8 +15,8 @@ timestamp: 2026-11-30T00:00:00Z
 | `protocol` | yes | name: default server name, recording folder, C# prefix (`Fip` -> `FipProtocol`) |
 | `version` | yes | semver; clients refuse another major version |
 | `description` | no | docstrings, Bonsai descriptions |
-| `endpoints.zmq.rpc` / `.events` | no (5555 / 5556) | default ports for servers and clients |
-| `endpoints.http.port` | no (8080) | default HTTP port (Python) |
+| `endpoints.zmq.rpc` / `.events` | no | default ports for servers and clients; without one, an address must carry its port |
+| `endpoints.http.port` | no | default HTTP port (Python); without one, the address must carry its port |
 | `operations.<name>` | | `request`, `reply`, `errors` (type names), `description` |
 | `channels.<name>` | | `payload`, `direction` (`server_to_client` default or `client_to_server`), `retain_last`, `description` |
 | `types.<Name>` | | JSON Schema; `$ref: Name` = `#/$defs/Name`; `properties` implies `type: object`; `{}` = no fields |

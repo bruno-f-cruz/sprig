@@ -109,8 +109,8 @@ is running, is not part of either; declare it yourself.
 ## Addresses and several instances
 
 Where a server runs is a deployment decision, not part of the protocol. Each address is
-the one you pass, else the spec's optional `endpoints`, else the defaults 5555 and 5556
-(8080 for HTTP). Changing `endpoints` needs no version bump, and clients never compare it.
+the one you pass, else the spec's optional `endpoints`; an address with no port and no
+spec port is an error. Changing `endpoints` needs no version bump, and clients never compare it.
 Give each protocol its own ports in its spec so two protocols can share a machine.
 
 To run two copies of one protocol on a machine, start each server with its own ports and

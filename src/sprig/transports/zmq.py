@@ -11,6 +11,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import re
 import typing as t
 import warnings
 from urllib.parse import urlparse
@@ -31,11 +32,22 @@ def _dumps(obj: t.Any) -> bytes:
     return json.dumps(obj, separators=(",", ":")).encode()
 
 
+def _bind_address(address: str, port: int | None, what: str) -> str:
+    """``address`` as given, with the spec's port when it has none, else ``tcp://*:<port>``."""
+    if not address:
+        address = "tcp://*"
+    if re.search(r":\d+$", address):
+        return address
+    if port is None:
+        raise ValueError(f"zmq {what} address '{address}' has no port, and the spec declares no endpoints.zmq.{what}")
+    return f"{address}:{port}"
+
+
 FLUSH_MS = 500  # how long a stopping server stays connected to deliver its farewell (server_stopped, lifecycle)
 
 
 class ZmqServerTransport:
-    """``rpc`` and ``events`` default to ``tcp://*:<port>`` with the ports in the protocol's spec."""
+    """``rpc`` and ``events`` default to ``tcp://*``; an address without a port takes the protocol spec's."""
 
     def __init__(self, rpc: str | None = None, events: str | None = None) -> None:
         self._rpc_addr, self._events_addr = rpc or "", events or ""
@@ -49,8 +61,8 @@ class ZmqServerTransport:
     async def start(self, server: Server) -> None:
         self._server = server
         ports = server.protocol.spec().endpoints
-        self._rpc_addr = self._rpc_addr or f"tcp://*:{ports.zmq_rpc}"
-        self._events_addr = self._events_addr or f"tcp://*:{ports.zmq_events}"
+        self._rpc_addr = _bind_address(self._rpc_addr, ports.zmq.rpc, "rpc")
+        self._events_addr = _bind_address(self._events_addr, ports.zmq.events, "events")
         self._router = self._ctx.socket(zmq.ROUTER)
         self._router.bind(self._rpc_addr)
         self._xpub = self._ctx.socket(zmq.XPUB)
