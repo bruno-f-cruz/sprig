@@ -94,6 +94,7 @@ namespace Sprig.ZeroMQ
 
         void OnMessage(NetMQMessage frames)
         {
+            if (Volatile.Read(ref closed) == 1) return; // arrived after the farewell, while the poller stops: nothing can answer it
             host.OnRequest(Convert.ToBase64String(frames[0].ToByteArray()), frames.Last.ConvertToString(Encoding.UTF8));
         }
 
