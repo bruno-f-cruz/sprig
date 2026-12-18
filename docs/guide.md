@@ -116,10 +116,22 @@ Give each protocol its own ports in its spec so two protocols can share a machin
 To run two copies of one protocol on a machine, start each server with its own ports and
 name, for example `Server(FipProtocol, name="fip-left")` behind
 `ZmqServerTransport(rpc="tcp://*:6555", events="tcp://*:6556")`. Clients only need the rpc
-address, such as `connect("zmq://localhost:6565", FipProtocol)`, because the server's
+address, such as `connect("zmq://localhost:6555", FipProtocol)`, because the server's
 answer to `Describe` tells them where its events are. In Bonsai, set `Addresses`
-(servers, comma-separated, such as `zmq://*:6555?events=6556`) or `Address` (clients, such as
-`zmq://localhost:6555`) and `Name` on each `Create...` operator; a missing port is the spec's.
+(servers) or `Address` (clients) and `Name` on each `Create...` operator.
+
+A server's `Addresses` defaults to `zmq://*` and is a comma-separated list of
+`zmq://<bind>[:<rpc>][?events=<port>]`, such as `zmq://*:6555?events=6556`; a missing port
+is the spec's. A client's `Address` defaults to `zmq://localhost` and is
+`zmq://<host>[:<rpc>]`; it learns the events port from the server's `Describe`. The scheme
+is case-insensitive, IPv6 hosts go in brackets (`zmq://[::1]:6555`), and any other scheme
+is an error at build time.
+
+## Naming
+
+Operations are verbs (`Deliver`, `Start`), and their types are `<Operation>Request` and
+`<Operation>Reply`. Channels are nouns (`Frames`). The generated Python and C#
+classes and the Bonsai operators use these names as written, so pick them once in the spec.
 
 ## Versioning
 
@@ -149,6 +161,12 @@ Each line of a recording is `{"direction": "in" | "out", "message": ...}` with t
 exactly as sent, so pandas can read it directly with `pd.read_json(path, lines=True)`.
 `open_recording` gives typed events built from the recording's own `protocol.yml`. When a
 session looks wrong, check `Heartbeat.jsonl` and `Lifecycle.jsonl` first.
+
+In Bonsai, `Record` has a second form that takes a `Tuple<IEndpoint, string>`: the endpoint
+and the root folder, so the folder can be decided at run time (from the session path, for
+example). When a new folder arrives, the previous recording is closed and a new one opens.
+Put `Record` with the workflow's other loggers. If it sits inside a logging gate that opens
+after the start request, the start message itself is not recorded.
 
 ## HTTP and clients without generated code
 

@@ -107,8 +107,13 @@ first output is the reply; `Raise`, which answers with a declared error inside a
 `RaiseFromError`; and `Record`, a sink with `Path`, `Folder` and `Append`. The endpoint is
 always the last input. Mismatched types and wiring are build errors.
 
-The C# runtime, `BFC.Sprig`, can be used without Bonsai through the generated
-`FipProtocolServer` and `FipProtocolClient` classes.
+`Record` also takes a `Tuple<IEndpoint, string>` (endpoint, root folder); see
+[Recording](guide.md#recording).
+
+The .NET packages are `BFC.Sprig` (the runtime, no ZeroMQ dependency), `BFC.Sprig.ZeroMQ`
+(`ZmqServerTransport` and `ZmqClientTransport`, namespace `Sprig.ZeroMQ`) and
+`BFC.Bonsai.Sprig` (the operators; it references both). Without Bonsai, use the generated
+`FipProtocolServer` and `FipProtocolClient` classes with `BFC.Sprig` and `BFC.Sprig.ZeroMQ`.
 
 ## Wire and recordings
 

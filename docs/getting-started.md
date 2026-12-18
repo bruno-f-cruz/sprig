@@ -9,14 +9,13 @@ from Python and Bonsai, and records a session. The finished files are in
 sprig needs Python 3.11 or newer. Install it with `pip install sprigpy` (or
 `uv add sprigpy`); add the `[http]` extra if you want the HTTP transport. This gives you
 `import sprig` and the `sprig` command. For Bonsai, install **BFC.Bonsai.Sprig** from the
-Bonsai package manager. To generate Bonsai code you also need
+Bonsai package manager; it brings **BFC.Sprig** and **BFC.Sprig.ZeroMQ** with it. To generate Bonsai code you also need
 [bonsai.sgen](https://github.com/bonsai-rx/sgen), installed once per repository with
 `dotnet new tool-manifest` and `dotnet tool install bonsai.sgen --version 0.9.0`.
 
-!!! note
-    On Windows, pyzmq's asyncio support needs the selector event loop. Call
-    `asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())` before
-    `asyncio.run`, as the examples do.
+Run your `main()` with `sprig.run(main())` instead of `asyncio.run`, as the examples do.
+On Windows it uses the selector loop, which is faster; sprig also works on any other loop,
+including one created on another thread, so no event-loop policy is needed.
 
 ## Write a spec
 
