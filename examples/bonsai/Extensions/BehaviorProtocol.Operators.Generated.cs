@@ -241,6 +241,12 @@ types:
     partial class TrialOutcome { }
     [WorkflowElementIcon(typeof(global::Bonsai.Sprig.Reply), "Bonsai.Sprig")]
     partial class TaskState { }
+    // So do sgen's JSON nodes.
+    [WorkflowElementIcon(typeof(global::Bonsai.Sprig.Reply), "Bonsai.Sprig")]
+    partial class SerializeToJson { }
+
+    [WorkflowElementIcon(typeof(global::Bonsai.Sprig.Reply), "Bonsai.Sprig")]
+    partial class DeserializeFromJson { }
 
     [Description("Subscribes to a Behavior server or client: every message, the requests of one operation, or the events of one channel.")]
     public class Subscribe : SubscribeBuilder

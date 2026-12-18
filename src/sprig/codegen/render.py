@@ -100,8 +100,10 @@ def render_bonsai(spec: Spec, namespace: str, source: str) -> str:
         }
         for name, ch in spec.channels.items()
     ]
-    # sgen writes a partial class for each object type; enums are not classes
-    payload_types = [n for n, schema in spec.user_types.items() if schema.get("type") == "object"]
+    # sgen writes a class for each object type that has properties; enums and bare maps are not classes
+    payload_types = [
+        n for n, schema in spec.user_types.items() if schema.get("type") == "object" and "properties" in schema
+    ]
     timeout = {"name": "Timeout", "doc": "How long a request may wait for its reply. Zero waits forever."}
     heartbeat = {
         "name": "HeartbeatPeriod",

@@ -23,6 +23,11 @@ namespace Sprig.Tests
             AssertIconResolves(typeof(Examples.Fip.CreateFipProtocolServer));
             AssertIconResolves(typeof(Examples.Fip.Subscribe));
             AssertIconResolves(typeof(Examples.Fip.StartReply));
+            AssertIconResolves(typeof(Examples.Fip.SerializeToJson));
+            AssertIconResolves(typeof(Examples.Fip.DeserializeFromJson));
+            AssertIconResolves(typeof(Examples.Behavior.TaskState));
+            AssertIconResolves(typeof(Examples.Behavior.Request));
+            AssertIconResolves(typeof(Examples.Behavior.Publish));
         }
 
         /// <summary>Resolves the icon the way Bonsai's ElementIcon does.</summary>
