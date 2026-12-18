@@ -102,10 +102,6 @@ namespace Sprig
             HeartbeatPeriod = heartbeatPeriod;
             Instance = Guid.NewGuid().ToString("N").Substring(0, 12);
             manifest = Wire.Parse(protocol.ManifestJson);
-            var bound = new JObject();
-            foreach (var transport in this.transports)
-                foreach (var entry in transport.Bound) bound[entry.Key] = entry.Value;
-            manifest["bound"] = bound;
             foreach (var op in ((JObject)manifest["operations"]).Properties())
             {
                 operations.Add(op.Name);
@@ -306,7 +302,7 @@ namespace Sprig
 
             if (message.Name == ManagedChannels.Describe)
             {
-                transport.SendReply(peer, Response(message.Id, message.Name, MessageKind.Reply, Describe()));
+                transport.SendReply(peer, Response(message.Id, message.Name, MessageKind.Reply, Describe(transport)));
                 return;
             }
             JObject refusal = null;
@@ -337,9 +333,13 @@ namespace Sprig
             messages.OnNext(message);
         }
 
-        JObject Describe()
+        /// <summary>The manifest, with the "bound" entries of the transport the Describe request came in on.</summary>
+        JObject Describe(IServerTransport transport)
         {
             var copy = (JObject)manifest.DeepClone();
+            var bound = new JObject();
+            foreach (var entry in transport.Bound) bound[entry.Key] = entry.Value;
+            copy["bound"] = bound;
             lock (gate)
             {
                 foreach (var op in ((JObject)copy["operations"]).Properties())

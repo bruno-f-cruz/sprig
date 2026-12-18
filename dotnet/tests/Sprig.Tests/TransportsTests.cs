@@ -1,4 +1,5 @@
 using System;
+using System.Reactive.Linq;
 using Bonsai.Sprig;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Sprig;
@@ -39,6 +40,27 @@ namespace Sprig.Tests
             Assert.AreEqual(2, transports.Length);
             CollectionAssert.AreEqual(new[] { "tcp://*:7000", "tcp://*:6556" }, Bound(transports[0]));
             CollectionAssert.AreEqual(new[] { "tcp://127.0.0.1:7100", "tcp://127.0.0.1:6556" }, Bound(transports[1]));
+        }
+
+        [TestMethod]
+        public void ServerSeveralAddressesTellsEachClientItsOwnEventsAddress()
+        {
+            var (rpcA, eventsA) = Ports.Pair();
+            var (rpcB, eventsB) = Ports.Pair();
+            var transports = Transports.ForServer($"zmq://*:{rpcA}?events={eventsA}, zmq://127.0.0.1:{rpcB}?events={eventsB}", Spec);
+            using (var server = new Examples.Fip.FipProtocolServer("fip", transports, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(0.2)))
+            {
+                foreach (var (rpc, events) in new[] { (rpcA, eventsA), (rpcB, eventsB) })
+                {
+                    var transport = (ZmqClientTransport)Transports.ForClient($"zmq://127.0.0.1:{rpc}", Spec);
+                    using (var client = new Examples.Fip.FipProtocolClient("tests", transport, TimeSpan.FromSeconds(5)))
+                    {
+                        var heartbeat = client.Events(ManagedChannels.Heartbeat).FirstAsync().Timeout(TimeSpan.FromSeconds(5)).Wait();
+                        Assert.AreEqual("fip", heartbeat.Source);
+                        Assert.AreEqual($"tcp://127.0.0.1:{events}", transport.EventsAddress);
+                    }
+                }
+            }
         }
 
         [TestMethod]
