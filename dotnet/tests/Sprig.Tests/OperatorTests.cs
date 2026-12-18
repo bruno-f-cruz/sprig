@@ -228,6 +228,27 @@ namespace Sprig.Tests
             Assert.AreEqual(2, ((Newtonsoft.Json.Linq.JArray)session["runs"]).Count);
             System.IO.Directory.Delete(root, true);
         }
+        [TestMethod]
+        public void RecordTakesAGeneratedServerZippedWithAFolder()
+        {
+            // CreateFipProtocolServer + folder -> Zip -> Record, built the way the Bonsai editor builds it.
+            var root = TempRoot();
+            var (rpc, events) = global::Sprig.Tests.Ports.Pair();
+            var g = new TestGraph();
+            var server = g.Add(new Fip.CreateFipProtocolServer { Addresses = $"zmq://*:{rpc}?events={events}" });
+            var folder = g.Add(new Bonsai.Expressions.StringProperty { Value = root });
+            var zip = g.TwoInputs(server, folder, new Bonsai.Reactive.Zip());
+            g.Chain(zip, new Record());
+            Exception error = null;
+            using (g.Workflow.ToInspectableGraph().BuildObservable().Subscribe(_ => { }, e => error = e))
+            {
+                var session = System.IO.Path.Combine(root, "Fip", "session.json");
+                SpinWait.SpinUntil(() => error != null || System.IO.File.Exists(session), TimeSpan.FromSeconds(5));
+                Assert.IsNull(error, error?.ToString());
+                Assert.IsTrue(System.IO.File.Exists(session));
+            }
+            System.IO.Directory.Delete(root, true);
+        }
     }
 
     /// <summary>Small helper over Bonsai's workflow graph (same as the interop host's).</summary>

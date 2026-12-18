@@ -78,7 +78,15 @@ namespace Sprig
             Timeout = timeout;
             retainLast = new HashSet<string>(protocol.Channels.Where(c => c.RetainLast).Select(c => c.Name));
             this.transport = transport;
-            transport.Start(new Host(this));
+            try
+            {
+                transport.Start(new Host(this));
+            }
+            catch
+            {
+                transport.Dispose();
+                throw;
+            }
             watchdog = new Timer(_ => CheckHeartbeat(), null, TimeSpan.FromMilliseconds(250), TimeSpan.FromMilliseconds(250));
             Verify();
         }

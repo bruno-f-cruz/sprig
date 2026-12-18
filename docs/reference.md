@@ -107,7 +107,7 @@ first output is the reply; `Raise`, which answers with a declared error inside a
 `RaiseFromError`; and `Record`, a sink with `Path`, `Folder` and `Append`. The endpoint is
 always the last input. Mismatched types and wiring are build errors.
 
-`Record` also takes a `Tuple<IEndpoint, string>` (endpoint, root folder); see
+`Record` also takes a (server or client, root folder) tuple, for example from `Zip`; see
 [Recording](guide.md#recording).
 
 The .NET packages are `BFC.Sprig` (the runtime, no ZeroMQ dependency), `BFC.Sprig.ZeroMQ`

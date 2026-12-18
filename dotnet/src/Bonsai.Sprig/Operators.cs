@@ -275,11 +275,11 @@ namespace Bonsai.Sprig
                 recorder => Observable.Return(endpoint).Concat(Observable.Never<IEndpoint>())));
         }
 
-        public IObservable<Tuple<IEndpoint, string>> Process(IObservable<Tuple<IEndpoint, string>> source)
+        public IObservable<Tuple<TEndpoint, string>> Process<TEndpoint>(IObservable<Tuple<TEndpoint, string>> source) where TEndpoint : IEndpoint
         {
             return source.Select(input => Observable.Using(
                 () => Start(input.Item1, input.Item2),
-                recorder => Observable.Return(input).Concat(Observable.Never<Tuple<IEndpoint, string>>()))).Switch();
+                recorder => Observable.Return(input).Concat(Observable.Never<Tuple<TEndpoint, string>>()))).Switch();
         }
 
         Recorder Start(IEndpoint endpoint) => Start(endpoint, string.IsNullOrEmpty(Path) ? "." : Path);

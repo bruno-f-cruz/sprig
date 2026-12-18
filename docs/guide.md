@@ -162,8 +162,8 @@ exactly as sent, so pandas can read it directly with `pd.read_json(path, lines=T
 `open_recording` gives typed events built from the recording's own `protocol.yml`. When a
 session looks wrong, check `Heartbeat.jsonl` and `Lifecycle.jsonl` first.
 
-In Bonsai, `Record` has a second form that takes a `Tuple<IEndpoint, string>`: the endpoint
-and the root folder, so the folder can be decided at run time (from the session path, for
+In Bonsai, `Record` has a second form that takes a (server or client, folder) tuple, such as a generated
+server node zipped with a string. The string is the root folder, so the folder can be decided at run time (from the session path, for
 example). When a new folder arrives, the previous recording is closed and a new one opens.
 Put `Record` with the workflow's other loggers. If it sits inside a logging gate that opens
 after the start request, the start message itself is not recorded.
