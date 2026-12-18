@@ -185,7 +185,18 @@ async def test_lost_when_heartbeats_stop() -> None:
         assert event.source == client.name and client.alive is False
 
 
-async def test_server_stopped_answers_a_running_request() -> None:
+LOOPS = [pytest.param(asyncio.SelectorEventLoop, id="selector")]
+if sys.platform == "win32":
+    LOOPS.append(pytest.param(asyncio.ProactorEventLoop, id="proactor"))
+
+
+@pytest.mark.parametrize("loop_factory", LOOPS)
+def test_server_stopped_answers_a_running_request(loop_factory: t.Callable[[], asyncio.AbstractEventLoop]) -> None:
+    with asyncio.Runner(loop_factory=loop_factory) as runner:
+        runner.run(_server_stopped_answers_a_running_request())
+
+
+async def _server_stopped_answers_a_running_request() -> None:
     rpc, events = free_ports()
     server = Server(FipProtocol, timeout=30)
     running = asyncio.Event()

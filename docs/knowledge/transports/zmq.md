@@ -10,8 +10,8 @@ timestamp: 2026-12-18T00:00:00Z
 - Requests and notifications: client DEALER -> server ROUTER, one JSON frame (the full [message](../concepts/envelopes.md)).
 - Events: server XPUB -> client SUB, frames `[name, json]`. The Python client subscribes per channel at `listen()`; the C# client subscribes to all and keeps the latest retained values for late subscribers.
 - `XPUB_VERBOSE` re-sends the retained value when a client subscribes.
-- Clients set `IMMEDIATE` (NetMQ `DelayAttachOnConnect`): nothing is queued for a server that is not connected.
-- Servers have zero linger while running; stopping sends `server_stopped` and `Lifecycle` stopping, then closes with a 500 ms flush.
+- Clients set `IMMEDIATE` (NetMQ `DelayAttachOnConnect`): nothing is queued for a server that is not connected. The other side of it: when the server disconnects, the client drops replies it received but has not read yet.
+- Servers have zero linger while running. Stopping sends `server_stopped` and `Lifecycle` stopping, then keeps the sockets open for the 500 ms flush window (a grace period, so clients read the farewell before the disconnect), then closes with a 500 ms linger. A client stalled for longer than the window can still lose the reply and see `timeout`.
 - Python servers take `tcp://` endpoints, defaulting to `tcp://*:<rpc>` / `tcp://*:<events>` from the spec's `endpoints`. Clients take `zmq://host[:port]`.
 - A server with several transports answers Describe with the `bound` entries of the transport the request came in on, so each client learns its own events address.
 

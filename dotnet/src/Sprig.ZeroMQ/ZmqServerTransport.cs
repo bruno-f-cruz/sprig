@@ -142,6 +142,9 @@ namespace Sprig.ZeroMQ
             Volatile.Write(ref closed, 1);
             poller.Stop();
             poller.Dispose();
+            // Stay connected for the flush period: a client drops replies it has not read yet once the server
+            // disconnects (DelayAttachOnConnect), so closing at once would lose the farewell.
+            Thread.Sleep(flush);
             router.Options.Linger = flush; // deliver the farewell, then release the ports
             xpub.Options.Linger = flush;
             router.Dispose();

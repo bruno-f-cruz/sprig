@@ -31,7 +31,7 @@ def _dumps(obj: t.Any) -> bytes:
     return json.dumps(obj, separators=(",", ":")).encode()
 
 
-FLUSH_MS = 500  # how long closing sockets may take to deliver the last messages (server_stopped, lifecycle)
+FLUSH_MS = 500  # how long a stopping server stays connected to deliver its farewell (server_stopped, lifecycle)
 
 
 class ZmqServerTransport:
@@ -77,6 +77,10 @@ class ZmqServerTransport:
                 if isinstance(msg, dict) and msg.get("kind") == "request":
                     stopped = self._server.stopped_error(str(msg.get("id", "?")), str(msg.get("name", "?")))
                     await self._router.send_multipart([frames[0], _dumps(stopped)])
+        # Stay connected for the flush window: a client drops replies it has not read yet once the server
+        # disconnects (ZeroMQ IMMEDIATE), so closing at once would lose the farewell. Linger alone delivers but
+        # still disconnects.
+        await asyncio.sleep(FLUSH_MS / 1000)
         self._router.close(FLUSH_MS)
         self._xpub.close(FLUSH_MS)
 
