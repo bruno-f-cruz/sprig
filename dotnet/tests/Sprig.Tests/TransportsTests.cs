@@ -1,5 +1,7 @@
 using System;
 using System.Reactive.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Bonsai.Sprig;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Sprig;
@@ -129,6 +131,78 @@ namespace Sprig.Tests
         {
             Assert.AreEqual(1, Transports.ForServer("zmq://*,", Spec).Length);
             Assert.ThrowsException<ArgumentException>(() => Transports.ForServer(" , ", Spec));
+        }
+
+        /// <summary>Holds each request on the poller thread until released, then replies to it.</summary>
+        sealed class SlowServerHost : IServerHost
+        {
+            public IServerTransport Transport;
+            public readonly ManualResetEventSlim Entered = new ManualResetEventSlim();
+            public readonly ManualResetEventSlim Release = new ManualResetEventSlim();
+            public Exception ReplyError;
+
+            public void OnRequest(object peer, string json)
+            {
+                Entered.Set();
+                Release.Wait();
+                try { Transport.SendReply(peer, json); }
+                catch (Exception e) { ReplyError = e; }
+            }
+
+            public string Retained(string channel) => null;
+        }
+
+        sealed class SilentClientHost : IClientHost
+        {
+            public bool IsPending(string requestId) => true;
+            public TimeSpan Timeout => TimeSpan.Zero;
+            public void OnReply(string json) { }
+            public void OnEvent(string json) { }
+        }
+
+        [TestMethod]
+        public void ReplyFromAHandlerRunningWhileTheServerIsDisposedIsDropped()
+        {
+            var (rpc, events) = Ports.Pair();
+            var host = new SlowServerHost();
+            var server = new ZmqServerTransport($"tcp://127.0.0.1:{rpc}", $"tcp://127.0.0.1:{events}");
+            host.Transport = server;
+            server.Start(host);
+            var client = new ZmqClientTransport($"tcp://127.0.0.1:{rpc}");
+            client.Start(new SilentClientHost());
+            try
+            {
+                client.Send("{}", null);
+                Assert.IsTrue(host.Entered.Wait(TimeSpan.FromSeconds(5)), "the request never reached the server");
+
+                // Dispose marks the transport closed, then waits for the poller to finish the running handler.
+                var disposing = Task.Run(() => server.Dispose());
+                Assert.IsFalse(disposing.Wait(TimeSpan.FromMilliseconds(200)), "Dispose must wait for the running handler");
+                host.Release.Set(); // the handler now replies to a closed transport
+                Assert.IsTrue(disposing.Wait(TimeSpan.FromSeconds(5)), "Dispose did not finish");
+                Assert.IsNull(host.ReplyError, $"a reply after close must be dropped, not fail: {host.ReplyError}");
+            }
+            finally
+            {
+                host.Release.Set();
+                server.Dispose();
+                client.Dispose();
+            }
+        }
+
+        [TestMethod]
+        public void SendsAfterDisposeAreDropped()
+        {
+            var (rpc, events) = Ports.Pair();
+            var server = new ZmqServerTransport($"tcp://127.0.0.1:{rpc}", $"tcp://127.0.0.1:{events}");
+            server.Start(new SlowServerHost { Transport = server });
+            var client = new ZmqClientTransport($"tcp://127.0.0.1:{rpc}");
+            client.Start(new SilentClientHost());
+            server.Dispose();
+            client.Dispose();
+            server.SendReply(Convert.ToBase64String(new byte[] { 1 }), "{}");
+            server.SendEvent("State", "{}");
+            client.Send("{}", null);
         }
 
         [TestMethod]

@@ -26,6 +26,7 @@ namespace Sprig.ZeroMQ
         readonly HashSet<string> channels = new HashSet<string>();
         NetMQPoller poller;
         IServerHost host;
+        readonly object sendGate = new object(); // orders enqueues against closing, so no message reaches a disposed queue
         int closed;
 
         public ZmqServerTransport(string rpcAddress, string eventsAddress)
@@ -86,10 +87,28 @@ namespace Sprig.ZeroMQ
             return message;
         }
 
+        /// <summary>
+        /// Any thread. Once closed, nothing more can be sent, so the message is dropped: a reply raced with the
+        /// stop (a handler already running on the poller, a request timing out) has nobody left to read it.
+        /// </summary>
         void Enqueue(NetMQQueue<NetMQMessage> queue, NetMQMessage message)
         {
-            if (Volatile.Read(ref closed) == 1) throw new ObjectDisposedException(nameof(ZmqServerTransport));
-            queue.Enqueue(message);
+            lock (sendGate)
+            {
+                if (closed == 1) return;
+                queue.Enqueue(message);
+            }
+        }
+
+        /// <summary>Stops accepting messages; true for the first caller only.</summary>
+        bool MarkClosed()
+        {
+            lock (sendGate)
+            {
+                if (closed == 1) return false;
+                Volatile.Write(ref closed, 1);
+                return true;
+            }
         }
 
         void OnMessage(NetMQMessage frames)
@@ -107,7 +126,7 @@ namespace Sprig.ZeroMQ
             foreach (var channel in matching)
             {
                 var json = host.Retained(channel);
-                if (json != null) eventsOut.Enqueue(Event(channel, json));
+                if (json != null) Enqueue(eventsOut, Event(channel, json));
             }
         }
 
@@ -140,7 +159,9 @@ namespace Sprig.ZeroMQ
             }
             catch (Exception e) { Trace.TraceWarning($"sprig server {rpcAddress}: could not send the stop messages: {e.Message}"); }
 
-            Volatile.Write(ref closed, 1);
+            MarkClosed();
+            // Stop returns once the poller has finished the handler it is running, so no handler touches the
+            // queues or sockets disposed below.
             poller.Stop();
             poller.Dispose();
             // Stay connected for the flush period: a client drops replies it has not read yet once the server
@@ -157,7 +178,7 @@ namespace Sprig.ZeroMQ
         /// <summary>Releases the sockets without a farewell (a server that failed to start).</summary>
         public void Dispose()
         {
-            if (Interlocked.Exchange(ref closed, 1) == 1) return;
+            if (!MarkClosed()) return;
             if (poller != null)
             {
                 poller.Stop();

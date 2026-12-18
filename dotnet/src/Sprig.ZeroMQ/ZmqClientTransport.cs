@@ -25,6 +25,7 @@ namespace Sprig.ZeroMQ
         IClientHost host;
         string eventsAddress;
         bool waitingToSend;
+        readonly object sendGate = new object(); // orders enqueues against disposal, so no message reaches a disposed queue
         int disposed;
 
         sealed class Outgoing
@@ -79,12 +80,16 @@ namespace Sprig.ZeroMQ
             poller.RunAsync($"sprig client {rpcAddress}", true); // background: an undisposed client never keeps the process alive
         }
 
+        /// <summary>Any thread. After disposal the message is dropped: nothing is left to send it.</summary>
         public void Send(string json, string requestId)
         {
-            if (Volatile.Read(ref disposed) == 1) throw new ObjectDisposedException(nameof(ZmqClientTransport));
             var message = new NetMQMessage();
             message.Append(json, Encoding.UTF8);
-            outgoing.Enqueue(new Outgoing(message, requestId, DateTime.UtcNow));
+            lock (sendGate)
+            {
+                if (disposed == 1) return;
+                outgoing.Enqueue(new Outgoing(message, requestId, DateTime.UtcNow));
+            }
         }
 
         /// <summary>
@@ -147,7 +152,11 @@ namespace Sprig.ZeroMQ
 
         public void Dispose()
         {
-            if (Interlocked.Exchange(ref disposed, 1) == 1) return;
+            lock (sendGate)
+            {
+                if (disposed == 1) return;
+                disposed = 1;
+            }
             // Disposing from the poller's own thread would wait on itself forever: finish on another thread.
             if (poller != null && poller.CanExecuteTaskInline) Task.Run(() => Close());
             else Close();
@@ -155,6 +164,8 @@ namespace Sprig.ZeroMQ
 
         void Close()
         {
+            // Stop returns once the poller has finished the handler it is running, so no handler touches the
+            // queue or sockets disposed below.
             if (poller != null)
             {
                 poller.Stop();
