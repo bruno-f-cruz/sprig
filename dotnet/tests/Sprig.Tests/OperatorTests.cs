@@ -131,6 +131,105 @@ namespace Sprig.Tests
         }
     }
 
+    /// <summary>Record with the folder arriving as an input.</summary>
+    [TestClass]
+    public class RecordTests
+    {
+        static (Fip.FipProtocolServer server, Fip.FipProtocolClient client) Pair()
+        {
+            var (rpc, events) = global::Sprig.Tests.Ports.Pair();
+            var server = new Fip.FipProtocolServer("fip", new[] { new global::Sprig.ZeroMQ.ZmqServerTransport($"tcp://*:{rpc}", $"tcp://*:{events}") }, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(0.2));
+            var client = new Fip.FipProtocolClient("tests", new global::Sprig.ZeroMQ.ZmqClientTransport($"tcp://localhost:{rpc}", $"tcp://localhost:{events}"), TimeSpan.FromSeconds(5));
+            return (server, client);
+        }
+
+        static string TempRoot() => System.IO.Path.Combine(System.IO.Path.GetTempPath(), "sprig-rec-" + Guid.NewGuid().ToString("N"));
+
+        static Tuple<IEndpoint, string> Input(IEndpoint endpoint, string folder) => Tuple.Create(endpoint, folder);
+
+        static IDisposable AnswerStart(global::Sprig.RpcServer server) =>
+            new System.Reactive.Disposables.CompositeDisposable(
+                server.Messages.OfType<global::Sprig.RawMessage>()
+                    .Where(m => m.Kind == global::Sprig.MessageKind.Request && m.Name == "Start")
+                    .Subscribe(m => new Fip.StartCall(m).Reply(new Fip.StartReply { SessionId = "s1" })),
+                server.Claim("Start"));
+
+        static void Start(Fip.FipProtocolClient client) =>
+            client.Request("Start", new Fip.StartRequest { FrameRateHz = 5 }).Timeout(TimeSpan.FromSeconds(5)).Wait();
+
+        static string RpcLog(string root) => System.IO.Path.Combine(root, "Fip", "rpc.jsonl");
+
+        [TestMethod]
+        public void RecordTakesFolderFromInput()
+        {
+            var root = TempRoot();
+            var (server, client) = Pair();
+            using (server)
+            using (client)
+            using (AnswerStart(server))
+            {
+                var inputs = new System.Reactive.Subjects.Subject<Tuple<IEndpoint, string>>();
+                using (new Record { Path = "ignored" }.Process(inputs).Subscribe(_ => { }))
+                {
+                    inputs.OnNext(Input(server, root));
+                    Start(client);
+                }
+            }
+            var rpc = System.IO.File.ReadAllLines(RpcLog(root));
+            Assert.IsTrue(rpc.Any(l => l.Contains("\"kind\":\"request\"")));
+            Assert.IsTrue(rpc.Any(l => l.Contains("\"kind\":\"reply\"")));
+            System.IO.Directory.Delete(root, true);
+        }
+
+        [TestMethod]
+        public void RecordSwitchesFolder()
+        {
+            var first = TempRoot();
+            var second = TempRoot();
+            var (server, client) = Pair();
+            using (server)
+            using (client)
+            using (AnswerStart(server))
+            {
+                var inputs = new System.Reactive.Subjects.Subject<Tuple<IEndpoint, string>>();
+                using (new Record().Process(inputs).Subscribe(_ => { }))
+                {
+                    inputs.OnNext(Input(server, first));
+                    Start(client);
+                    inputs.OnNext(Input(server, second));
+                    var written = System.IO.File.ReadAllText(RpcLog(first));
+                    Start(client);
+                    Assert.AreEqual(written, System.IO.File.ReadAllText(RpcLog(first)), "the first recorder is closed");
+                }
+            }
+            Assert.IsTrue(System.IO.File.Exists(System.IO.Path.Combine(first, "Fip", "session.json")));
+            Assert.IsTrue(System.IO.File.Exists(System.IO.Path.Combine(second, "Fip", "session.json")));
+            Assert.IsTrue(System.IO.File.ReadAllText(RpcLog(second)).Contains("\"kind\":\"request\""));
+            System.IO.Directory.Delete(first, true);
+            System.IO.Directory.Delete(second, true);
+        }
+
+        [TestMethod]
+        public void RecordSameFolderWithAppend()
+        {
+            var root = TempRoot();
+            var (server, client) = Pair();
+            using (server)
+            using (client)
+            {
+                var inputs = new System.Reactive.Subjects.Subject<Tuple<IEndpoint, string>>();
+                using (new Record { Append = true }.Process(inputs).Subscribe(_ => { }))
+                {
+                    inputs.OnNext(Input(server, root));
+                    inputs.OnNext(Input(server, root));
+                }
+            }
+            var session = Newtonsoft.Json.Linq.JObject.Parse(System.IO.File.ReadAllText(System.IO.Path.Combine(root, "Fip", "session.json")));
+            Assert.AreEqual(2, ((Newtonsoft.Json.Linq.JArray)session["runs"]).Count);
+            System.IO.Directory.Delete(root, true);
+        }
+    }
+
     /// <summary>Small helper over Bonsai's workflow graph (same as the interop host's).</summary>
     sealed class TestGraph
     {

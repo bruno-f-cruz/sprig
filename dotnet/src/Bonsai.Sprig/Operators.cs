@@ -250,6 +250,9 @@ namespace Bonsai.Sprig
     /// <summary>
     /// Records a server or client: everything it sends and receives, with the spec, into <c>Path/Folder</c> (Folder
     /// defaults to the protocol name). The layout is the Python recorder's; read it with <c>sprig.open_recording</c>.
+    /// With an endpoint alone it records into <c>Path/Folder</c>. With a (endpoint, folder) tuple, which a workflow
+    /// can build once it learns the session folder at run time, the tuple's folder replaces <c>Path</c> (which is
+    /// ignored), and each new tuple closes the previous recording before starting the next.
     /// </summary>
     [Description("Records everything a server or client sends and receives, with its spec, as JSON lines.")]
     [WorkflowElementCategory(ElementCategory.Sink)]
@@ -272,9 +275,17 @@ namespace Bonsai.Sprig
                 recorder => Observable.Return(endpoint).Concat(Observable.Never<IEndpoint>())));
         }
 
-        Recorder Start(IEndpoint endpoint)
+        public IObservable<Tuple<IEndpoint, string>> Process(IObservable<Tuple<IEndpoint, string>> source)
         {
-            var root = string.IsNullOrEmpty(Path) ? "." : Path;
+            return source.Select(input => Observable.Using(
+                () => Start(input.Item1, input.Item2),
+                recorder => Observable.Return(input).Concat(Observable.Never<Tuple<IEndpoint, string>>()))).Switch();
+        }
+
+        Recorder Start(IEndpoint endpoint) => Start(endpoint, string.IsNullOrEmpty(Path) ? "." : Path);
+
+        Recorder Start(IEndpoint endpoint, string root)
+        {
             if (endpoint is RpcServer server) return Recorder.Attach(server, root, Folder, Append);
             if (endpoint is RpcClient client) return Recorder.Attach(client, root, Folder, Append);
             throw new InvalidOperationException($"Record takes a server or client, not {endpoint.GetType().Name}.");
