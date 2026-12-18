@@ -120,6 +120,10 @@ namespace Sprig
     public interface IRpcCall : IMessage
     {
         string Id { get; }
+
+        /// <summary>True while the request awaits its one response.</summary>
+        bool IsOpen { get; }
+
         bool Reply(object reply);
         bool Fail(string code, string message, object data);
     }
@@ -133,6 +137,9 @@ namespace Sprig
         protected RpcCall(RawMessage message) : base(message, message.PayloadAs<TRequest>()) { }
 
         public string Id => Raw.Id;
+
+        /// <summary>True while the request awaits its one response: false once replied, failed, timed out or stopped.</summary>
+        public bool IsOpen => Raw.Server.IsPending(Raw);
 
         /// <summary>Sends the reply. Returns false if the request was already answered.</summary>
         public bool Reply(TReply reply) => Raw.Server.Reply(Raw, reply);

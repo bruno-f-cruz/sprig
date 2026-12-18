@@ -77,7 +77,10 @@ raise SystemExit(sprig.generate("sprig.toml"))
 `Server(protocol, name=None, timeout=10.0, heartbeat_period=1.0)` creates a server.
 Register handlers with the `@server.handle(P.operation)` decorator; a handler takes a
 `Request[TReq]` and returns the reply, sync or async, and raises `RpcFault(error)` for a
-declared error. `await server.start(*transports)` and `await server.stop()` control it.
+declared error. Requests run concurrently; `@server.handle(P.operation, sequential=True)`
+runs that operation's requests one at a time in arrival order, with the timeout counting
+from arrival (a request that times out while queued never runs; one that times out while
+running keeps the next one waiting until it finishes). `await server.start(*transports)` and `await server.stop()` control it.
 `await server.publish(P.channel, payload)` sends an event (publishing on `P.heartbeat`
 sets the heartbeat status), `server.receive(P.channel)` iterates over notifications,
 `server.retained(name)` returns a retained value, and `server.clients` lists the clients
@@ -116,7 +119,8 @@ keep it in a `ResourceSubject`. It also writes `Subscribe`, whose `Type` picks a
 (on a server, emitting the calls) or a channel (emitting `Event<T>`); `Request`, which
 emits `Reply<T>` with `Error` set on failure; `Publish`, with a `Channel`; and one operator
 per payload type. The package adds `Reply`, a nested workflow run once per call whose
-first output is the reply; `Raise`, which answers with a declared error inside a `Reply`;
+first output is the reply (concurrently, or one call at a time in arrival order with
+`Sequential`, skipping calls already answered by a timeout); `Raise`, which answers with a declared error inside a `Reply`;
 `RaiseFromError`; and `Record`, a sink with `Path`, `Folder` and `Append`. The endpoint is
 always the last input. Mismatched types and wiring are build errors.
 

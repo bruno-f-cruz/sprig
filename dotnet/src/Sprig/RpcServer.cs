@@ -243,6 +243,11 @@ namespace Sprig
             }
         }
 
+        internal bool IsPending(RawMessage request)
+        {
+            lock (gate) return pending.ContainsKey(Key(request));
+        }
+
         internal bool Reply(RawMessage request, object result) => Respond(request, MessageKind.Reply, result);
 
         internal bool Fail(RawMessage request, string code, string message, object data) =>

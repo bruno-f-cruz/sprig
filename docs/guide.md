@@ -37,7 +37,11 @@ handlers `async` and await slow work (`asyncio.to_thread` for blocking calls); i
 by default, so raise both (`Server(..., timeout=60)`, `connect(..., timeout=60)`, or
 `Timeout` on the Bonsai operators) for long operations, and bound durations in the spec
 (`maximum: 10`) so a request cannot ask for more. When two calls must not overlap, refuse
-the second with a declared error such as `Busy` instead of queueing it silently. For
+the second with a declared error such as `Busy` instead of queueing it silently. For a guard
+like that to work, the handler must see the state the previous call left: set `Sequential`
+on the Bonsai `Reply`, or use `@server.handle(op, sequential=True)` in Python, and that
+operation's requests run one at a time in arrival order. The timeout still counts from
+arrival, and a request that timed out while queued never runs. For
 something that runs indefinitely, like acquisition, use a `Start` and a `Stop` operation
 with a retained `State` channel rather than one call that never returns.
 

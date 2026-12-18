@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Reactive.Linq;
 using System.Threading;
@@ -113,10 +115,12 @@ namespace Sprig.Tests
         [TestMethod]
         public void NestedReplySurvivesBonsaisCopy()
         {
-            // Bonsai copies nested operators keeping only the inner workflow; Reply has no settings to lose.
+            // Bonsai copies nested operators keeping only the inner workflow; Reply keeps its settings with the inner nodes.
             var reply = TestGraph.Nested(new TryStart(), new StartAccepted());
+            reply.Sequential = true;
             var copy = (Reply)Activator.CreateInstance(typeof(Reply), reply.Workflow);
             Assert.AreSame(reply.Workflow, copy.Workflow);
+            Assert.IsTrue(copy.Sequential);
         }
 
         [TestMethod]
@@ -128,6 +132,132 @@ namespace Sprig.Tests
                 g.Answer(s, new Fip.Subscribe { Type = "Start" }, TestGraph.Nested(new TryStart(), new StartAccepted(), new StartRejected()));
                 g.Answer(Server(g), new Fip.Subscribe { Type = "Measure" }, TestGraph.Nested(new Measure()));
             }));
+        }
+    }
+
+    /// <summary>Reply's Sequential: requests handled one at a time, in arrival order, skipping those already answered.</summary>
+    [TestClass]
+    public class ReplySequentialTests
+    {
+        /// <summary>Answers Start after a delay, recording when each run started and ended.</summary>
+        [Bonsai.Combinator]
+        public sealed class SlowStart
+        {
+            readonly TimeSpan delay;
+            readonly Stopwatch clock = Stopwatch.StartNew();
+            readonly List<Tuple<TimeSpan, TimeSpan>> runs = new List<Tuple<TimeSpan, TimeSpan>>();
+
+            public SlowStart(TimeSpan delay) => this.delay = delay;
+
+            int started;
+
+            public List<Tuple<TimeSpan, TimeSpan>> Runs
+            {
+                get { lock (runs) return runs.ToList(); }
+            }
+
+            public int Started => Volatile.Read(ref started);
+
+            public IObservable<Fip.StartReply> Process(IObservable<Fip.StartCall> source)
+            {
+                return source.Select(call =>
+                {
+                    var start = clock.Elapsed;
+                    Interlocked.Increment(ref started);
+                    Thread.Sleep(delay);
+                    lock (runs) runs.Add(Tuple.Create(start, clock.Elapsed));
+                    return new Fip.StartReply { SessionId = "s" };
+                });
+            }
+        }
+
+        static Reply Answering(SlowStart handler, bool sequential)
+        {
+            var reply = new Reply { Sequential = sequential };
+            var w = new TestGraph(reply.Workflow);
+            w.Chain(w.Add(new WorkflowInputBuilder()), handler, new WorkflowOutputBuilder());
+            return reply;
+        }
+
+        /// <summary>
+        /// Runs a Fip server workflow whose Start is answered by <paramref name="handler"/>, sends <paramref name="count"/>
+        /// Starts at once, keeps the workflow running for <paramref name="linger"/> after the answers, and returns the
+        /// error codes (null for a reply).
+        /// </summary>
+        static string[] Run(SlowStart handler, bool sequential, int count, TimeSpan timeout, TimeSpan linger = default)
+        {
+            var (rpc, events) = global::Sprig.Tests.Ports.Pair();
+            var g = new TestGraph();
+            var server = g.Add(new Fip.CreateFipProtocolServer { Addresses = $"zmq://*:{rpc}?events={events}", Timeout = timeout });
+            g.Answer(server, new Fip.Subscribe { Type = "Start" }, Answering(handler, sequential));
+            Exception error = null;
+            using (g.Workflow.ToInspectableGraph().BuildObservable().Subscribe(_ => { }, e => error = e))
+            using (var client = new Fip.FipProtocolClient("tests", new global::Sprig.ZeroMQ.ZmqClientTransport($"tcp://localhost:{rpc}", $"tcp://localhost:{events}"), TimeSpan.FromSeconds(10)))
+            {
+                Assert.IsTrue(SpinWait.SpinUntil(() =>
+                {
+                    var described = client.Send("Describe", new Newtonsoft.Json.Linq.JObject()).Timeout(TimeSpan.FromSeconds(5)).Wait();
+                    return described.Error == null && (bool?)described.Reply.Payload["operations"]?["Start"]?["handled"] == true;
+                }, TimeSpan.FromSeconds(10)), "the workflow claims Start");
+                var codes = Enumerable.Range(0, count)
+                    .Select(_ => client.Send("Start", new Fip.StartRequest { FrameRateHz = 5 }).Select(x => x.Error?.Code))
+                    .Merge().ToArray().Timeout(TimeSpan.FromSeconds(10)).Wait();
+                Thread.Sleep(linger);
+                Assert.IsNull(error, error?.ToString());
+                return codes;
+            }
+        }
+
+        static bool Overlap(List<Tuple<TimeSpan, TimeSpan>> runs)
+        {
+            var ordered = runs.OrderBy(r => r.Item1).ToList();
+            return ordered.Zip(ordered.Skip(1), (a, b) => b.Item1 < a.Item2).Any(x => x);
+        }
+
+        [TestMethod]
+        public void ReplySequentialRunsOneAtATime()
+        {
+            var handler = new SlowStart(TimeSpan.FromMilliseconds(200));
+            var codes = Run(handler, sequential: true, count: 3, timeout: TimeSpan.FromSeconds(5));
+            CollectionAssert.AreEqual(new string[] { null, null, null }, codes);
+            Assert.AreEqual(3, handler.Runs.Count);
+            Assert.IsFalse(Overlap(handler.Runs), "runs overlap");
+        }
+
+        [TestMethod]
+        public void ReplySequentialSkipsTimedOutRequests()
+        {
+            var handler = new SlowStart(TimeSpan.FromMilliseconds(400));
+            var codes = Run(handler, sequential: true, count: 2, timeout: TimeSpan.FromMilliseconds(300), linger: TimeSpan.FromMilliseconds(500));
+            CollectionAssert.AreEqual(new[] { ErrorCode.Timeout, ErrorCode.Timeout }, codes);
+            Assert.AreEqual(1, handler.Started, "the queued request was answered by the timeout, so it never ran");
+        }
+
+        [TestMethod]
+        public void ReplyIsConcurrentByDefault()
+        {
+            var handler = new SlowStart(TimeSpan.FromMilliseconds(200));
+            var codes = Run(handler, sequential: false, count: 3, timeout: TimeSpan.FromSeconds(5));
+            CollectionAssert.AreEqual(new string[] { null, null, null }, codes);
+            Assert.IsTrue(Overlap(handler.Runs), "runs do not overlap");
+        }
+
+        [TestMethod]
+        public void ReplySequentialSurvivesSaveAndLoad()
+        {
+            // The editor's path: load, make inspectable (Bonsai copies nested nodes), edit, strip, save, load again.
+            var g = new TestGraph();
+            g.Add(TestGraph.Nested(new TryStart(), new StartAccepted()));
+            var editing = g.Workflow.ToInspectableGraph();
+            ((Reply)((InspectBuilder)editing.Single().Value).Builder).Sequential = true;
+            var text = new System.IO.StringWriter();
+            using (var writer = System.Xml.XmlWriter.Create(text, new System.Xml.XmlWriterSettings { Indent = true }))
+                Bonsai.WorkflowBuilder.Serializer.Serialize(writer, new Bonsai.WorkflowBuilder(editing.FromInspectableGraph()));
+            Bonsai.WorkflowBuilder loaded;
+            using (var reader = System.Xml.XmlReader.Create(new System.IO.StringReader(text.ToString())))
+                loaded = (Bonsai.WorkflowBuilder)Bonsai.WorkflowBuilder.Serializer.Deserialize(reader);
+            Assert.IsTrue(((Reply)loaded.Workflow.Single().Value).Sequential);
+            Assert.IsTrue(((Reply)((InspectBuilder)loaded.Workflow.ToInspectableGraph().Single().Value).Builder).Sequential);
         }
     }
 

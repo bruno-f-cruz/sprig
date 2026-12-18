@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import itertools
 import json
 import sys
 import threading
@@ -112,6 +113,49 @@ async def test_timeout_is_an_error_value() -> None:
             assert reply.source == fip.name, "the client reported it"
     finally:
         await server.stop()
+
+
+async def _start_slowly(
+    server_timeout: float, handler_s: float, calls: int
+) -> tuple[list[str | None], list[list[float]]]:
+    """Serves FIP with a sequential start that sleeps ``handler_s``; sends ``calls`` starts at once. Returns the error
+    codes (None for a reply) and each run's [start, end]."""
+    rpc, events = free_ports()
+    server = Server(FipProtocol, timeout=server_timeout)
+    runs: list[list[float]] = []
+    loop = asyncio.get_running_loop()
+
+    @server.handle(FipProtocol.start, sequential=True)
+    async def start(request: Request[StartRequest]) -> StartReply:
+        run = [loop.time()]
+        runs.append(run)
+        await asyncio.sleep(handler_s)
+        run.append(loop.time())
+        return StartReply(session_id="s")
+
+    await server.start(ZmqServerTransport(f"tcp://*:{rpc}", f"tcp://*:{events}"))
+    try:
+        async with await connect(f"zmq://localhost:{rpc}", FipProtocol, timeout=10) as fip:
+            replies = await asyncio.gather(
+                *(fip.invoke(FipProtocol.start, StartRequest(frame_rate_hz=5)) for _ in range(calls))
+            )
+            await asyncio.sleep(handler_s)
+    finally:
+        await server.stop()
+    return [r.error.code if r.error else None for r in replies], runs
+
+
+async def test_sequential_handler_runs_one_at_a_time() -> None:
+    codes, runs = await _start_slowly(server_timeout=5, handler_s=0.2, calls=3)
+    assert codes == [None, None, None]
+    assert len(runs) == 3
+    assert all(later[0] >= earlier[1] for earlier, later in itertools.pairwise(runs)), runs
+
+
+async def test_sequential_queue_wait_counts_toward_timeout() -> None:
+    codes, runs = await _start_slowly(server_timeout=0.3, handler_s=0.4, calls=2)
+    assert codes == [ErrorCode.TIMEOUT, ErrorCode.TIMEOUT]
+    assert len(runs) == 1, "the queued call was answered by the timeout, so it never ran"
 
 
 async def test_values_are_checked_before_sending() -> None:

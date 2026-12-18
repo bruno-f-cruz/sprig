@@ -22,14 +22,14 @@ SubscribeSubject (Fip) ---------------------------------------^
 | `Create<P>Server` | addresses (spec ports), `Name`, `Timeout`, `HeartbeatPeriod` | Emits one `<P>Server` and completes; keep it in a `ResourceSubject`, which disposes it when the workflow stops. Lifecycle, heartbeat, schema checks, expiry, client table built in. |
 | `Create<P>Client` | addresses, `Name`, `Timeout` | Emits one `<P>Client`; checks protocol and major version on connect; reports `lost`; counts dropped events. |
 | `Subscribe` | `Type` (dropdown; empty = every message) | Input: server or client. Operation (server only): claims it, emits `<Op>Call`. Channel: `Event<T>`. |
-| `Reply` | none | Runtime, nested. Inputs: requests, then the server. Runs the inside per request, concurrently; first output is the reply. |
+| `Reply` | `Sequential` | Runtime, nested. Inputs: requests, then the server. Runs the inside per request, concurrently, or with `Sequential` one at a time in arrival order (`Concat`), skipping requests the server already answered (`IRpcCall.IsOpen` false: timeout, server_stopped); first output is the reply. |
 | `Raise` | | Inside a `Reply`: sends the input as a declared error. |
 | `Request` | `Operation` (only when ambiguous) | Inputs: requests, then the client. Emits `Reply<TReply>` as replies arrive; errors are values (`Reply.Error`). |
 | `RaiseFromError` | | After `Request`: emits the payload, or throws `RpcException` on an error reply. |
 | `Publish` | `Channel` | Inputs: values, then the server or client. |
 | `Record` | `Path`, `Folder`, `Append` | Sink after a server or client: writes a [recording](../concepts/recording.md). |
 
-The server or client is always the last input. `Subscribe`, `Reply`, `Request` and `Publish` bind to the first endpoint they receive; a different one later is an error. `Reply` has no properties because Bonsai copies nested operators keeping only the inner workflow.
+The server or client is always the last input. `Subscribe`, `Reply`, `Request` and `Publish` bind to the first endpoint they receive; a different one later is an error. Bonsai copies nested operators keeping only the inner workflow (`ToInspectableGraph`/`FromInspectableGraph` copy only `Name` and `Description`), so `Reply`'s copy constructor takes `Sequential` from the live `Reply` that shares its inner nodes and was created or changed last.
 
 ## Guarantees
 

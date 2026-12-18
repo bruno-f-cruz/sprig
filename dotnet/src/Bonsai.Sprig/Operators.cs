@@ -9,6 +9,7 @@ using System.Reactive.Concurrency;
 using System.Reactive.Disposables;
 using System.Reactive.Linq;
 using System.Reflection;
+using System.Threading;
 using Bonsai;
 using Bonsai.Expressions;
 using Sprig;
@@ -119,20 +120,75 @@ namespace Bonsai.Sprig
     /// Answers requests from <c>Subscribe</c>. Two inputs: the requests, then (last) the server they came from.
     /// The workflow inside runs once per request, with the request as its first input (the server is the second),
     /// and its first output is the reply. Requests are handled concurrently: a new one starts while earlier ones
-    /// are still running. The operation comes from the request type; the inside must output its reply type.
+    /// are still running. With <see cref="Sequential"/>, they run one at a time in arrival order instead; the server
+    /// timeout still counts from arrival, and a queued request already answered (timeout, server_stopped) is skipped.
+    /// The operation comes from the request type; the inside must output its reply type.
     /// Exceptions become error replies (declared errors via <see cref="Raise"/>) and do not stop the Reply.
     /// </summary>
     [WorkflowElementCategory(ElementCategory.Combinator)]
-    [Description("Answers parsed requests (two inputs: requests, server) with the workflow inside, concurrently.")]
+    [Description("Answers parsed requests (two inputs: requests, server) with the workflow inside, concurrently unless Sequential.")]
     public class Reply : WorkflowExpressionBuilder
     {
         static readonly MethodInfo ReturnMethod = typeof(Observable).GetMethods()
             .First(m => m.Name == nameof(Observable.Return) && m.GetParameters().Length == 1);
 
-        public Reply() : base(new ExpressionBuilderGraph()) { }
+        /// <summary>
+        /// Every live Reply, for the copy constructor. Bonsai copies a nested node keeping only its inner workflow (when
+        /// it runs, edits or saves one); the copy finds its source by the inner nodes they share and takes its settings.
+        /// </summary>
+        static readonly List<WeakReference<Reply>> Live = new List<WeakReference<Reply>>();
+        static long clock;
 
-        /// <summary>Used by Bonsai when it copies the workflow. Reply has no settings, so nothing is lost.</summary>
-        public Reply(ExpressionBuilderGraph workflow) : base(workflow) { }
+        long stamp;
+        bool sequential;
+
+        public Reply() : base(new ExpressionBuilderGraph())
+        {
+            Track();
+        }
+
+        /// <summary>
+        /// Used by Bonsai when it copies the node. The settings come from the Reply with the same inner nodes that was
+        /// created or changed last; with none (another nested node turned into a Reply), they are the defaults.
+        /// </summary>
+        public Reply(ExpressionBuilderGraph workflow) : base(workflow)
+        {
+            sequential = Source(workflow)?.sequential ?? false;
+            Track();
+        }
+
+        [Description("Run one request at a time: the next request's workflow starts only after the previous one replied.")]
+        public bool Sequential
+        {
+            get => sequential;
+            set
+            {
+                sequential = value;
+                stamp = Interlocked.Increment(ref clock);
+            }
+        }
+
+        void Track()
+        {
+            stamp = Interlocked.Increment(ref clock);
+            lock (Live)
+            {
+                Live.RemoveAll(r => !r.TryGetTarget(out _));
+                Live.Add(new WeakReference<Reply>(this));
+            }
+        }
+
+        static Reply Source(ExpressionBuilderGraph workflow)
+        {
+            var inner = new HashSet<ExpressionBuilder>(workflow.Select(n => Unwrap(n.Value)));
+            lock (Live)
+            {
+                return Live.Select(r => r.TryGetTarget(out var reply) ? reply : null)
+                    .Where(r => r != null && r.Workflow.Any(n => inner.Contains(Unwrap(n.Value))))
+                    .OrderByDescending(r => r.stamp)
+                    .FirstOrDefault();
+            }
+        }
 
         public override Bonsai.Range<int> ArgumentRange => Bonsai.Range.Create(2, 2);
 
@@ -158,7 +214,7 @@ namespace Bonsai.Sprig
                     throw new InvalidOperationException($"The workflow inside Reply for '{operation.Name}' must output {reply.Name}, but it outputs {output.Name}.");
                 var handler = Expression.Lambda(body, parameter);
                 return Expression.Call(Generic.Method(typeof(ReplyOps), nameof(ReplyOps.Process)).MakeGenericMethod(Generic.ElementType(server), input, reply),
-                                       server, source, handler, Expression.Constant(operation));
+                                       server, source, handler, Expression.Constant(operation), Expression.Constant(Sequential));
             });
         }
     }
@@ -356,19 +412,21 @@ namespace Bonsai.Sprig
 
     static class ReplyOps
     {
-        internal static IObservable<TReply> Process<TServer, TCall, TReply>(IObservable<TServer> servers, IObservable<TCall> source, Func<TCall, IObservable<TReply>> handler, RpcOperationAttribute operation)
+        internal static IObservable<TReply> Process<TServer, TCall, TReply>(IObservable<TServer> servers, IObservable<TCall> source, Func<TCall, IObservable<TReply>> handler, RpcOperationAttribute operation, bool sequential)
             where TServer : RpcServer
             where TCall : IRpcCall
         {
-            // Each request gets its own run of the inside, started as soon as it arrives (SelectMany inside WithEndpoint).
+            // Each request gets its own run of the inside, started as soon as it arrives, or once the previous one
+            // completed if sequential; Handle completes after its one response.
             return EndpointOps.WithEndpoint(servers, source, (server, call) =>
             {
                 var from = ((IRawMessage)call).Raw.Server;
-                if (ReferenceEquals(from, server)) return Handle(call, handler, operation);
+                if (ReferenceEquals(from, server))
+                    return sequential && !call.IsOpen ? Observable.Empty<TReply>() : Handle(call, handler, operation);
                 var message = $"Reply got a '{operation.Name}' request from server '{from.Name}', but its server input is '{server.Name}'. Wire the Reply to the server its Subscribe reads from.";
                 call.Fail(ErrorCode.InternalError, message, null);
                 return Observable.Throw<TReply>(new InvalidOperationException(message));
-            });
+            }, sequential);
         }
 
         static IObservable<TReply> Handle<TCall, TReply>(TCall call, Func<TCall, IObservable<TReply>> handler, RpcOperationAttribute operation)
@@ -466,15 +524,17 @@ namespace Bonsai.Sprig
         /// Subscribes to the endpoint and the values at once, and runs <paramref name="send"/> for each value with
         /// the bound endpoint, waiting for it if needed. Subscribing to both at once matters: Bonsai connects a
         /// shared node only after all its branches subscribe, and both inputs often come from one node.
+        /// With <paramref name="sequential"/>, each value's <paramref name="send"/> runs only after the previous one completed.
         /// </summary>
-        internal static IObservable<TResult> WithEndpoint<TEndpoint, T, TResult>(IObservable<TEndpoint> endpoints, IObservable<T> values, Func<TEndpoint, T, IObservable<TResult>> send)
+        internal static IObservable<TResult> WithEndpoint<TEndpoint, T, TResult>(IObservable<TEndpoint> endpoints, IObservable<T> values, Func<TEndpoint, T, IObservable<TResult>> send, bool sequential = false)
             where TEndpoint : class, IEndpoint
         {
             return Observable.Create<TResult>(observer =>
             {
                 observer = Observer.Synchronize(observer);
                 var bound = new System.Reactive.Subjects.AsyncSubject<TEndpoint>();
-                var results = values.SelectMany(x => bound.SelectMany(endpoint => send(endpoint, x))).Subscribe(observer);
+                var each = values.Select(x => bound.SelectMany(endpoint => send(endpoint, x)));
+                var results = (sequential ? each.Concat() : each.Merge()).Subscribe(observer);
                 var endpoint = Once(endpoints).Subscribe(e => { bound.OnNext(e); bound.OnCompleted(); }, observer.OnError);
                 return new CompositeDisposable(endpoint, results); // the AsyncSubject holds no resources
             });
