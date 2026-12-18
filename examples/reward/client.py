@@ -5,8 +5,7 @@ uv run python -m examples.reward.client      # with the server running
 
 import asyncio
 
-import sprig
-from sprig import connect
+from sprig import connect, run
 
 from .reward import DeliverRequest, RewardProtocol, Side, ValveBusy
 
@@ -45,4 +44,4 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    sprig.run(main())
+    run(main())

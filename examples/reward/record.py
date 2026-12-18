@@ -5,8 +5,7 @@ uv run python -m examples.reward.record      # with the server running
 
 import asyncio
 
-import sprig
-from sprig import Recorder, connect, open_recording
+from sprig import Recorder, connect, open_recording, run
 
 from .reward import DeliverRequest, RewardProtocol
 
@@ -31,4 +30,4 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    sprig.run(main())
+    run(main())

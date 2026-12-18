@@ -13,8 +13,7 @@ import contextlib
 import itertools
 import random
 
-import sprig
-from sprig import Empty, Heartbeat, Request, RpcFault, Server
+from sprig import Empty, Heartbeat, Request, RpcFault, Server, run
 from sprig.transports import ZmqServerTransport
 
 from .behavior import BehaviorProtocol, Choice, StartTaskReply, StopTaskReply, TaskNotRunning, TaskState, TrialOutcome
@@ -85,4 +84,4 @@ async def main() -> None:
 
 if __name__ == "__main__":
     with contextlib.suppress(KeyboardInterrupt):
-        sprig.run(main())
+        run(main())

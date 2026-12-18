@@ -6,8 +6,7 @@ uv run python -m examples.reward.server
 import asyncio
 import random
 
-import sprig
-from sprig import Request, RpcFault, Server
+from sprig import Request, RpcFault, Server, run
 from sprig.transports import ZmqServerTransport
 
 from .reward import (
@@ -68,4 +67,4 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    sprig.run(main())
+    run(main())

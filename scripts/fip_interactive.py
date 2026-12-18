@@ -12,9 +12,8 @@ import typing as t
 
 from pydantic import ValidationError
 
-import sprig
 from examples.fip.fip import FipProtocol, LedPower, MeasureRequest, StartRequest
-from sprig import Client, Empty, Reply, connect
+from sprig import Client, Empty, Reply, connect, run
 
 URL = "zmq://localhost:6555"
 MENU = """
@@ -102,7 +101,9 @@ async def report(label: str, request: t.Awaitable[Reply[t.Any]]) -> None:
         show(f"{label} -> error {reply.error.code}: {reply.error.message}")
 
 
-async def run(fip: Client, choice: str, lines: asyncio.Queue[str | None], background: set[asyncio.Task[None]]) -> None:
+async def dispatch(
+    fip: Client, choice: str, lines: asyncio.Queue[str | None], background: set[asyncio.Task[None]]
+) -> None:
     def send(label: str, request: t.Awaitable[Reply[t.Any]]) -> None:
         task = asyncio.create_task(report(label, request))
         background.add(task)
@@ -153,7 +154,7 @@ async def main() -> None:
                     sys.stdout.flush()
                     continue
                 try:
-                    await run(fip, choice, lines, background)
+                    await dispatch(fip, choice, lines, background)
                 except ValidationError as e:
                     show("invalid input: " + "; ".join(f"{err['loc'][0]}: {err['msg']}" for err in e.errors()))
                 except ValueError as e:
@@ -168,6 +169,6 @@ async def main() -> None:
 
 if __name__ == "__main__":
     try:
-        sprig.run(main())
+        run(main())
     except KeyboardInterrupt:
         pass

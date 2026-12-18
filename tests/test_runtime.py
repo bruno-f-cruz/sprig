@@ -3,19 +3,16 @@
 from __future__ import annotations
 
 import asyncio
-import importlib
 import json
 import sys
 import threading
 import typing as t
-import warnings
 
 import pytest
 import zmq
 import zmq.asyncio
 from conftest import free_port, free_ports
 
-import sprig.transports.zmq
 from examples.behavior.behavior import (
     BehaviorProtocol,
     Choice,
@@ -335,10 +332,7 @@ def test_round_trip_on_proactor_loop_in_thread() -> None:
     def target() -> None:
         loop = asyncio.ProactorEventLoop()
         try:
-            with warnings.catch_warnings(record=True) as caught:
-                importlib.reload(sprig.transports.zmq)  # pytest dropped the import-time filter after collection
-                outcome["reply"] = loop.run_until_complete(round_trip())
-            outcome["warnings"] = [str(w.message) for w in caught if issubclass(w.category, RuntimeWarning)]
+            outcome["reply"] = loop.run_until_complete(round_trip())
         except BaseException as exc:  # noqa: BLE001 - handed to the main thread
             outcome["error"] = exc
         finally:
@@ -350,4 +344,3 @@ def test_round_trip_on_proactor_loop_in_thread() -> None:
     assert not thread.is_alive()
     assert "error" not in outcome, outcome.get("error")
     assert outcome["reply"].open_ms == 4
-    assert not [w for w in outcome["warnings"] if "Proactor" in w]

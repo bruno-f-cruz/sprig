@@ -23,7 +23,7 @@ if t.TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# On a Proactor loop pyzmq falls back to a selector thread (via tornado) and says so once; that is expected here.
+# pyzmq warns when it adds tornado's selector thread on a Proactor loop; there is no public hook to avoid it.
 warnings.filterwarnings("ignore", message="Proactor event loop does not implement add_reader", category=RuntimeWarning)
 
 
