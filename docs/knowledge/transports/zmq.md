@@ -1,10 +1,10 @@
 ---
 type: Component
 title: ZeroMQ transport
-description: ROUTER/DEALER for requests and notifications, XPUB/SUB for events with retained-value replay, IMMEDIATE clients, flush on stop, default ports from the spec; Windows event-loop caveat.
+description: ROUTER/DEALER for requests and notifications, XPUB/SUB for events with retained-value replay, IMMEDIATE clients, flush on stop, default ports from the spec, any asyncio event loop, Bonsai addresses.
 resource: src/sprig/transports/zmq.py
 tags: [zmq, transport]
-timestamp: 2026-11-30T00:00:00Z
+timestamp: 2026-12-18T00:00:00Z
 ---
 
 - Requests and notifications: client DEALER -> server ROUTER, one JSON frame (the full [message](../concepts/envelopes.md)).
@@ -12,10 +12,15 @@ timestamp: 2026-11-30T00:00:00Z
 - `XPUB_VERBOSE` re-sends the retained value when a client subscribes.
 - Clients set `IMMEDIATE` (NetMQ `DelayAttachOnConnect`): nothing is queued for a server that is not connected.
 - Servers have zero linger while running; stopping sends `server_stopped` and `Lifecycle` stopping, then closes with a 500 ms flush.
-- Addresses default to `tcp://*:<rpc>` / `tcp://*:<events>` from the spec's `endpoints`.
+- Python servers take `tcp://` endpoints, defaulting to `tcp://*:<rpc>` / `tcp://*:<events>` from the spec's `endpoints`. Clients take `zmq://host[:port]`.
+- A server with several transports answers Describe with the `bound` entries of the transport the request came in on, so each client learns its own events address.
 
-## Windows
+## Event loops
 
-pyzmq's asyncio needs the selector event loop (`examples/behavior/task.py`, `tests/conftest.py`). That loop cannot spawn subprocesses, so the interop host is started with Popen and a reader thread.
+The sockets work on any asyncio loop. On Windows' default Proactor loop, pyzmq falls back to tornado's selector thread (`tornado` is a dependency); `sprig.run(main)` uses a selector loop on Windows, which pyzmq uses natively. Tests run on the default loop.
 
-C# counterpart: [runtime](../codegen/csharp-runtime.md) over NetMQ.
+## Bonsai addresses
+
+Generated Create nodes take addresses, parsed by `Bonsai.Sprig.Transports`: servers a comma-separated list of `zmq://bind[:rpc][?events=port]`, clients `zmq://host[:rpc]`. Missing ports come from the spec; a client takes the events address from the server's Describe reply.
+
+C# counterpart: [runtime](../codegen/csharp-runtime.md), with NetMQ in `Sprig.ZeroMQ`.

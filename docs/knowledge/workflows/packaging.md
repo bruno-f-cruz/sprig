@@ -1,18 +1,19 @@
 ---
 type: Playbook
 title: Packaging, CI and releases
-description: What is published (sprigpy on PyPI, BFC.Sprig and BFC.Bonsai.Sprig on NuGet), versions from release tags (vX.Y.Z, vX.Y.Z-devW), the ci.yml jobs, and trusted publishing to both registries.
+description: What is published (sprigpy on PyPI, BFC.Sprig, BFC.Sprig.ZeroMQ and BFC.Bonsai.Sprig on NuGet), versions from release tags (vX.Y.Z, vX.Y.Z-devW), the ci.yml jobs, and trusted publishing to both registries.
 resource: .github/workflows/
 tags: [packaging, pypi, nuget, ci, release]
-timestamp: 2026-11-30T00:00:00Z
+timestamp: 2026-12-18T00:00:00Z
 ---
 
 | Package | Registry | Import / namespace | Contains |
 |---|---|---|---|
 | `sprigpy` | PyPI | `import sprig`, command `sprig` | spec loader, generator and CLI, templates, runtime, ZeroMQ, recording; `py.typed` |
 | `sprigpy[http]` | PyPI extra | `sprig.transports` | HTTP transport (fastapi, uvicorn, httpx) |
-| `BFC.Sprig` | NuGet (net472; net8.0) | `Sprig` (assembly `Sprig`) | C# runtime, no Bonsai dependency |
-| `BFC.Bonsai.Sprig` | NuGet (net472; net8.0), tag `Bonsai Rx` | `Bonsai.Sprig` (assembly `Bonsai.Sprig`) | operators; depends on BFC.Sprig and Bonsai.Core |
+| `BFC.Sprig` | NuGet (net472; net8.0) | `Sprig` (assembly `Sprig`) | C# runtime and transport interfaces; no Bonsai or socket dependency |
+| `BFC.Sprig.ZeroMQ` | NuGet (net472; net8.0) | `Sprig.ZeroMQ` (assembly `Sprig.ZeroMQ`) | ZeroMQ transports over NetMQ; depends on BFC.Sprig |
+| `BFC.Bonsai.Sprig` | NuGet (net472; net8.0), tag `Bonsai Rx` | `Bonsai.Sprig` (assembly `Bonsai.Sprig`) | operators and the address factory; depends on BFC.Sprig, BFC.Sprig.ZeroMQ and Bonsai.Core |
 
 The operators' namespace is `Bonsai.Sprig` (the Bonsai convention), not the package id `BFC.Bonsai.Sprig`.
 
@@ -20,7 +21,7 @@ Generated per-protocol C# is not a package: it goes in the rig's `Extensions` fo
 
 ## Versions
 
-One version for all three packages, from the release tag:
+One version for all four packages, from the release tag:
 
 | Tag | PyPI | NuGet |
 |---|---|---|
@@ -36,7 +37,7 @@ Python takes it from git (hatch-vcs); .NET from `-p:Version` (default in `dotnet
 
 ## Release (`.github/workflows/release.yml`)
 
-On a published GitHub release: check the tag, run generate --check, the C# tests and every pytest test, pack with the tag's versions, check the wheel and both nupkg names carry them, then publish. Both registries use trusted publishing (GitHub OIDC), so no API key is stored.
+On a published GitHub release: check the tag, run generate --check, the C# tests and every pytest test, pack with the tag's versions, check the wheel and the three nupkg names carry them, then publish. Both registries use trusted publishing (GitHub OIDC), so no API key is stored.
 
 | Job | Environment | How |
 |---|---|---|

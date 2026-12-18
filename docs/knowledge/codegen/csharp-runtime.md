@@ -1,22 +1,25 @@
 ---
 type: Component
 title: C# runtime
-description: The Sprig package (messages, RpcServer, RpcClient, SchemaValidator, Recorder; no Bonsai dependency) and Bonsai.Sprig (operators), their behaviors, and the Bonsai specifics behind them.
+description: BFC.Sprig (messages, RpcServer, RpcClient, transport interfaces, SchemaValidator, Recorder), BFC.Sprig.ZeroMQ (NetMQ transports) and Bonsai.Sprig (operators, address factory), their behaviors, and the Bonsai specifics behind them.
 resource: dotnet/src/
 tags: [csharp, netmq, bonsai, nuget]
-timestamp: 2026-11-30T00:00:00Z
+timestamp: 2026-12-18T00:00:00Z
 ---
 
-`dotnet/src/Sprig` and `dotnet/src/Bonsai.Sprig` target net472 and net8.0. Sprig uses NetMQ 4.0.1.12, Newtonsoft.Json and the Rx Bonsai.Core 2.9 uses (Rx-Linq 2.2.5 on net472, System.Reactive 6.0.1 on net8.0).
+`dotnet/src/Sprig` (package BFC.Sprig), `dotnet/src/Sprig.ZeroMQ` (BFC.Sprig.ZeroMQ) and `dotnet/src/Bonsai.Sprig` (BFC.Bonsai.Sprig) target net472 and net8.0. Sprig uses Newtonsoft.Json and the Rx Bonsai.Core 2.9 uses (Rx-Linq 2.2.5 on net472, System.Reactive 6.0.1 on net8.0); it knows no socket library. Sprig.ZeroMQ adds NetMQ 4.0.1.12. Bonsai.Sprig depends on both.
 
 | File | Contents |
 |---|---|
 | `Sprig/Messages.cs` | `IMessage`, `RawMessage`, `Message<T>`, `Event<T>`, `RpcCall<TReq, TRep>`, `Reply<T>`, `ErrorInfo`, `Exchange`, `RpcFault`, `RpcException`, `Empty`, `Heartbeat`, `Lifecycle`, `ClientInfo`, `ManagedChannels` |
 | `Sprig/Protocol.cs` | `ProtocolInfo` (manifest JSON, spec YAML, endpoint types, operation/channel table) |
-| `Sprig/RpcServer.cs` | ROUTER + XPUB; `Claim`, pending table, schema checks, expiry, lifecycle, heartbeat status, `Clients`, farewell on dispose (`server_stopped`, stopping, flush) |
-| `Sprig/RpcClient.cs` | DEALER + SUB; `Send` (exactly one `Exchange`, errors as values), `Request`, `Publish`, `Events`; backlog that never sends a request whose caller gave up; describe check (`Fault`); `lost`; `Dropped(channel)`; `ClockOffset`; `_alive` keepalive |
+| `Sprig/Transport.cs` | `IServerTransport`, `IServerHost`, `IClientTransport`, `IClientHost`: the server and client own the protocol, transports move strings |
+| `Sprig/RpcServer.cs` | over one or more server transports; replies and Describe go back on the transport the request came in on; `Claim`, pending table, schema checks, expiry, lifecycle, heartbeat status, `Clients`, farewell on dispose (`server_stopped`, stopping, flush) |
+| `Sprig/RpcClient.cs` | over one client transport; `Send` (exactly one `Exchange`, errors as values), `Request`, `Publish`, `Events`; backlog that never sends a request whose caller gave up; describe check (`Fault`); `lost`; `Dropped(channel)`; `ClockOffset`; `_alive` keepalive |
 | `Sprig/SchemaValidator.cs` | validation for the spec's JSON Schema subset |
 | `Sprig/Recorder.cs` | the recording layout |
+| `Sprig.ZeroMQ/ZmqServerTransport.cs`, `ZmqClientTransport.cs` | ROUTER + XPUB, DEALER + SUB over NetMQ |
+| `Bonsai.Sprig/Transports.cs` | `Transports.ForServer` / `ForClient`: Create-node addresses (`zmq://...`) to transports, missing ports from the spec |
 | `Bonsai.Sprig/Operators.cs` | `ParseBuilder`, `Reply`, `RequestBuilder`, `PublishBuilder`, `Raise`, `RaiseFromError`, `Record`, `MessageNameConverter` |
 
 JSON is read with date parsing off; `byte[]` is base64.
@@ -32,4 +35,4 @@ JSON is read with date parsing off; `byte[]` is base64.
 
 ## Interop host
 
-`dotnet/tests/Sprig.Interop` builds the example workflows from code and runs them as the editor does (`ToInspectableGraph().BuildObservable()`). Modes: `serve [rpc events [record dir]]`, `call-behavior`, `watch-behavior <s>`, `export <dir>`.
+`dotnet/tests/Sprig.Interop` builds the example workflows from code and runs them as the editor does (`ToInspectableGraph().BuildObservable()`). Modes: `serve [addresses [record dir]]` (addresses as on a Create node, e.g. `zmq://*:6555?events=6556`), `call-behavior [address]`, `watch-behavior <s> [address]`, `export <dir>`.
