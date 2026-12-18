@@ -4,8 +4,8 @@ uv run python -m examples.reward.client      # with the server running
 """
 
 import asyncio
-import sys
 
+import sprig
 from sprig import connect
 
 from .reward import DeliverRequest, RewardProtocol, Side, ValveBusy
@@ -45,6 +45,4 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    if sys.platform == "win32":
-        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
-    asyncio.run(main())
+    sprig.run(main())

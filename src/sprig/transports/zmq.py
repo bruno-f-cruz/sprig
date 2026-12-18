@@ -12,6 +12,7 @@ import contextlib
 import json
 import logging
 import typing as t
+import warnings
 from urllib.parse import urlparse
 
 import zmq
@@ -21,6 +22,9 @@ if t.TYPE_CHECKING:
     from ..server import Server
 
 logger = logging.getLogger(__name__)
+
+# On a Proactor loop pyzmq falls back to a selector thread (via tornado) and says so once; that is expected here.
+warnings.filterwarnings("ignore", message="Proactor event loop does not implement add_reader", category=RuntimeWarning)
 
 
 def _dumps(obj: t.Any) -> bytes:

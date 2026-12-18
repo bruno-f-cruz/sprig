@@ -12,11 +12,9 @@ import typing as t
 
 from pydantic import ValidationError
 
+import sprig
 from examples.fip.fip import FipProtocol, LedPower, MeasureRequest, StartRequest
 from sprig import Client, Empty, Reply, connect
-
-if sys.platform == "win32":
-    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())  # pyzmq asyncio needs a selector loop
 
 URL = "zmq://localhost:6555"
 MENU = """
@@ -170,6 +168,6 @@ async def main() -> None:
 
 if __name__ == "__main__":
     try:
-        asyncio.run(main())
+        sprig.run(main())
     except KeyboardInterrupt:
         pass

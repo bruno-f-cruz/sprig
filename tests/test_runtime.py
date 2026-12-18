@@ -3,14 +3,19 @@
 from __future__ import annotations
 
 import asyncio
+import importlib
 import json
+import sys
+import threading
 import typing as t
+import warnings
 
 import pytest
 import zmq
 import zmq.asyncio
 from conftest import free_port, free_ports
 
+import sprig.transports.zmq
 from examples.behavior.behavior import (
     BehaviorProtocol,
     Choice,
@@ -21,6 +26,7 @@ from examples.behavior.behavior import (
     TrialOutcome,
 )
 from examples.fip.fip import FipProtocol, Led, MeasureReply, MeasureRequest, StartReply, StartRequest
+from examples.reward.reward import DeliverReply, DeliverRequest, RewardProtocol
 from sprig import Empty, ErrorCode, ParamsError, RemoteError, Request, RpcFault, Server, connect
 from sprig.envelope import dump
 from sprig.transports import ZmqServerTransport
@@ -304,3 +310,44 @@ async def test_http_transport() -> None:
             assert again.error is not None and again.error.code == "TaskNotRunning"
     finally:
         await server.stop()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the Proactor loop is the Windows default")
+def test_round_trip_on_proactor_loop_in_thread() -> None:
+    rpc, events = free_ports()
+    outcome: dict[str, t.Any] = {}
+
+    async def round_trip() -> DeliverReply:
+        server = Server(RewardProtocol)
+
+        @server.handle(RewardProtocol.deliver)
+        async def deliver(request: Request[DeliverRequest]) -> DeliverReply:
+            return DeliverReply(open_ms=request.payload.volume_ul)
+
+        await server.start(ZmqServerTransport(f"tcp://*:{rpc}", f"tcp://*:{events}"))
+        try:
+            async with await connect(f"zmq://localhost:{rpc}", RewardProtocol) as client:
+                reply = await client.invoke(RewardProtocol.deliver, DeliverRequest(volume_ul=4))
+                return reply.raise_from_error()
+        finally:
+            await server.stop()
+
+    def target() -> None:
+        loop = asyncio.ProactorEventLoop()
+        try:
+            with warnings.catch_warnings(record=True) as caught:
+                importlib.reload(sprig.transports.zmq)  # pytest dropped the import-time filter after collection
+                outcome["reply"] = loop.run_until_complete(round_trip())
+            outcome["warnings"] = [str(w.message) for w in caught if issubclass(w.category, RuntimeWarning)]
+        except BaseException as exc:  # noqa: BLE001 - handed to the main thread
+            outcome["error"] = exc
+        finally:
+            loop.close()
+
+    thread = threading.Thread(target=target)
+    thread.start()
+    thread.join(30)
+    assert not thread.is_alive()
+    assert "error" not in outcome, outcome.get("error")
+    assert outcome["reply"].open_ms == 4
+    assert not [w for w in outcome["warnings"] if "Proactor" in w]

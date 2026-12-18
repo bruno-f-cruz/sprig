@@ -6,13 +6,11 @@ and tests are parametrized over those frameworks. Interop tests are marked ``int
 
 from __future__ import annotations
 
-import asyncio
 import json
 import shlex
 import shutil
 import socket
 import subprocess
-import sys
 import threading
 import typing as t
 from dataclasses import dataclass, field
@@ -35,11 +33,6 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 @pytest.fixture
 def update_golden(request: pytest.FixtureRequest) -> bool:
     return bool(request.config.getoption("--update-golden"))
-
-
-if sys.platform == "win32":
-    # pyzmq's asyncio sockets need a selector loop; set it for every loop pytest-asyncio creates.
-    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
 
 def free_port() -> int:

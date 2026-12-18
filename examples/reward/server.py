@@ -5,8 +5,8 @@ uv run python -m examples.reward.server
 
 import asyncio
 import random
-import sys
 
+import sprig
 from sprig import Request, RpcFault, Server
 from sprig.transports import ZmqServerTransport
 
@@ -68,6 +68,4 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    if sys.platform == "win32":
-        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
-    asyncio.run(main())
+    sprig.run(main())

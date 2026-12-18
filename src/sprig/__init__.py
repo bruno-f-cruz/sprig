@@ -1,5 +1,6 @@
 """sprig: request/reply and pub/sub protocols written as YAML specs, for Python and Bonsai."""
 
+from ._run import run
 from .base import BaseProtocol, Heartbeat, HeartbeatCode, Lifecycle, LifecycleState
 from .client import Client, ParamsError, RemoteError, Subscription, connect
 from .envelope import ErrorCode, ErrorInfo, ErrorReply, Event, Message, MessageKind, Notification, Reply, Request
@@ -49,4 +50,5 @@ __all__ = [
     "load_spec",
     "open_recording",
     "rpc",
+    "run",
 ]

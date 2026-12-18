@@ -4,8 +4,8 @@ uv run python -m examples.reward.record      # with the server running
 """
 
 import asyncio
-import sys
 
+import sprig
 from sprig import Recorder, connect, open_recording
 
 from .reward import DeliverRequest, RewardProtocol
@@ -31,6 +31,4 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    if sys.platform == "win32":
-        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
-    asyncio.run(main())
+    sprig.run(main())
