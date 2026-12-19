@@ -87,6 +87,9 @@ namespace Sprig
             }.ToString(Formatting.None);
             lock (gate)
             {
+                // Checked again under the lock: a message tapped while Dispose runs (it can be past the check above)
+                // must not reopen a file Dispose closed, or the handle leaks and blocks the next recorder on the folder.
+                if (disposed == 1) return;
                 if (!files.TryGetValue(file, out var writer))
                 {
                     var stream = new FileStream(System.IO.Path.Combine(Path, file + ".jsonl"), FileMode.Append, FileAccess.Write, FileShare.Read);
@@ -104,6 +107,7 @@ namespace Sprig
 
         void WriteSession() => File.WriteAllText(System.IO.Path.Combine(Path, "session.json"), session.ToString(Formatting.Indented) + "\n", Utf8);
 
+        /// <summary>Stops recording. Every file is closed when this returns; nothing tapped afterwards is written.</summary>
         public void Dispose()
         {
             if (Interlocked.Exchange(ref disposed, 1) == 1) return;

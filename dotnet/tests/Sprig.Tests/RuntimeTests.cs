@@ -285,6 +285,39 @@ namespace Sprig.Tests
         }
 
         [TestMethod]
+        public void RecorderClosesItsFilesBeforeDisposeReturns()
+        {
+            // An event tapped while the recorder disposes must not reopen a file after Dispose closed them:
+            // the next recorder on the same folder could not open it, and the line would be lost.
+            var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "sprig-rec-" + Guid.NewGuid().ToString("N"));
+            var (server, client) = Pair();
+            var stop = false;
+            using (client)
+            using (server)
+            {
+                var publisher = new Thread(() =>
+                {
+                    var running = false;
+                    while (!Volatile.Read(ref stop)) server.Publish("State", new Fip.AcquisitionState { Running = running = !running });
+                });
+                publisher.Start();
+                try
+                {
+                    for (var i = 0; i < 200; i++)
+                        Recorder.Attach(server, root, append: true).Dispose();
+                }
+                finally
+                {
+                    Volatile.Write(ref stop, true);
+                    publisher.Join();
+                }
+            }
+            var session = JObject.Parse(System.IO.File.ReadAllText(System.IO.Path.Combine(root, "Fip", "session.json")));
+            Assert.AreEqual(200, ((JArray)session["runs"]).Count);
+            System.IO.Directory.Delete(root, true); // fails while a file is still open
+        }
+
+        [TestMethod]
         public void LifecycleCannotBePublishedByUsers()
         {
             var (server, client) = Pair();
