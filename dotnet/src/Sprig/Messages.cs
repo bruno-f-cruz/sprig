@@ -43,7 +43,8 @@ namespace Sprig
 
         /// <summary>
         /// Every message sent or received: direction <c>in</c>/<c>out</c>, the message as on the wire. Raised on
-        /// transport threads, so handlers must return quickly; <c>_alive</c> is not tapped.
+        /// transport threads, so handlers must return quickly and must not send through the endpoint;
+        /// <c>_alive</c> is not tapped.
         /// </summary>
         event Action<string, JObject> Tap;
     }

@@ -35,7 +35,8 @@ namespace Sprig
 
         /// <summary>
         /// Every message sent or received: direction <c>in</c>/<c>out</c>, the message as on the wire. Raised on
-        /// transport threads, so handlers must return quickly; <c>_alive</c> is not tapped. Events are tapped once,
+        /// transport threads, so handlers must return quickly and must not send through the client; <c>_alive</c> is
+        /// not tapped. Events are tapped once,
         /// after re-sent duplicates are dropped, so the tap sees what subscribers get. Messages the client makes up
         /// itself (a timeout error, <c>lost</c>) and the <c>_describe</c> check are not on the wire and not tapped.
         /// A handler that throws is logged and skipped.
@@ -243,15 +244,15 @@ namespace Sprig
         public void Publish(string channel, object payload)
         {
             if (IsDisposed) throw Disposed();
-            long n;
+            JObject body;
             lock (gate)
             {
-                seq.TryGetValue(channel, out n);
+                seq.TryGetValue(channel, out var n);
                 seq[channel] = ++n;
+                body = Wire.Envelope(MessageKind.Notification, channel, Name, payload);
+                body["seq"] = n;
+                Tapped("out", body); // in seq order, like the server's events
             }
-            var body = Wire.Envelope(MessageKind.Notification, channel, Name, payload);
-            body["seq"] = n;
-            Tapped("out", body);
             Send(body, null);
         }
 

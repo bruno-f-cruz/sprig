@@ -31,10 +31,13 @@ namespace Bonsai.Sprig
             Json = message.ToString(Formatting.None);
         }
 
+        /// <summary>In: the endpoint received the message; Out: it sent it.</summary>
         public MessageDirection Direction { get; }
 
+        /// <summary>Request, reply, error, event or notification.</summary>
         public MessageKind Kind { get; }
 
+        /// <summary>The operation or channel.</summary>
         public string Name { get; }
 
         /// <summary>The request id, on requests, replies and errors; otherwise null.</summary>
@@ -43,7 +46,10 @@ namespace Bonsai.Sprig
         /// <summary>The sequence number, on events and notifications; otherwise null.</summary>
         public long? Seq { get; }
 
-        /// <summary>The local clock when the message was tapped.</summary>
+        /// <summary>
+        /// The local clock when the message was tapped. Messages tapped on different threads at nearly the same time
+        /// may come out slightly out of ArrivedAt order.
+        /// </summary>
         public DateTimeOffset ArrivedAt { get; }
 
         /// <summary>The message as on the wire.</summary>
@@ -55,7 +61,9 @@ namespace Bonsai.Sprig
     /// <summary>
     /// Emits one entry per message a server or client sends or receives, from its <c>Tap</c>. Entries are emitted
     /// in tap order on the monitor's own thread, so a slow subscriber delays only the monitor, never the server or
-    /// client. A subscriber that throws stops the monitor (the error is traced); the endpoint goes on.
+    /// client; entries queue meanwhile, as with ObserveOn. A subscriber that throws stops the monitor (the error is
+    /// traced); the endpoint goes on. The output does not complete when the endpoint stops: it ends with the
+    /// subscription.
     /// </summary>
     [Combinator]
     [Description("Emits one entry per message a server or client sends or receives.")]
@@ -84,7 +92,7 @@ namespace Bonsai.Sprig
                             catch (Exception e)
                             {
                                 failed = true;
-                                Trace.TraceError($"{endpoint.Name}: Monitor stopped, its subscriber failed: {e.Message}");
+                                Trace.TraceError($"{endpoint.Name}: Monitor stopped, its subscriber failed: {e}");
                             }
                         });
                     }

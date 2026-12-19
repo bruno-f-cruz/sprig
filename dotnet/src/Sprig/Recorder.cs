@@ -28,7 +28,7 @@ namespace Sprig
         readonly IEndpoint endpoint;
         int disposed;
 
-        Recorder(IEndpoint endpoint, string root, string folder, bool append, string side, IEnumerable<JObject> current)
+        Recorder(IEndpoint endpoint, string root, string folder, bool append, string side, Action<Action<string, JObject>> attach)
         {
             var protocol = endpoint.Protocol;
             Path = System.IO.Path.Combine(root, string.IsNullOrEmpty(folder) ? protocol.Name : folder);
@@ -55,9 +55,8 @@ namespace Sprig
             };
             WriteSession();
             flush = new Timer(_ => Flush(), null, FlushPeriod, FlushPeriod);
-            foreach (var evt in current) Write("out", evt);
             this.endpoint = endpoint;
-            endpoint.Tap += Write;
+            attach(Write); // once the files are ready, so nothing is tapped while they are written
         }
 
         /// <summary>The recording folder.</summary>
@@ -65,11 +64,14 @@ namespace Sprig
 
         /// <summary>Records <paramref name="server"/> into <c>root/folder</c> (folder: the protocol name when empty).</summary>
         public static Recorder Attach(RpcServer server, string root, string folder = null, bool append = false) =>
-            new Recorder(server, root, folder, append, "server", server.RetainedEvents()); // start from the current state
+            new Recorder(server, root, folder, append, "server", write => server.TapFromRetained(current =>
+            {
+                foreach (var evt in current) write("out", evt); // start from the current state
+            }, write));
 
         /// <summary>Records <paramref name="client"/> into <c>root/folder</c> (folder: the protocol name when empty).</summary>
         public static Recorder Attach(RpcClient client, string root, string folder = null, bool append = false) =>
-            new Recorder(client, root, folder, append, "client", Enumerable.Empty<JObject>());
+            new Recorder(client, root, folder, append, "client", write => client.Tap += write);
 
         static string Now() => DateTimeOffset.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fffffff'+00:00'");
 

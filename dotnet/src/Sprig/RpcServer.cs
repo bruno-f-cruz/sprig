@@ -49,16 +49,25 @@ namespace Sprig
 
         /// <summary>
         /// Every message sent or received: direction <c>in</c>/<c>out</c>, the message as on the wire. Raised on
-        /// transport threads, so handlers must return quickly; <c>_alive</c> is not tapped. An incoming message is
+        /// transport threads, so handlers must return quickly and must not send through the server (an event is
+        /// tapped under the server's lock); <c>_alive</c> is not tapped. An incoming message is
         /// tapped before it waits for delivery to subscribers, never while it holds that lock; a reply is tapped on
         /// the thread that sends it, which may be a subscriber's. A handler that throws is logged and skipped.
         /// </summary>
         public event Action<string, JObject> Tap;
 
-        /// <summary>The latest event of each retained channel, as on the wire (a recorder starts from them).</summary>
-        internal List<JObject> RetainedEvents()
+        /// <summary>
+        /// Hands <paramref name="start"/> the latest event of each retained channel, as on the wire, then adds
+        /// <paramref name="handler"/> to <see cref="Tap"/>. Events are published under the same lock, so the handler
+        /// gets every event after the snapshot, none twice, and none before <paramref name="start"/> returns.
+        /// </summary>
+        internal void TapFromRetained(Action<IEnumerable<JObject>> start, Action<string, JObject> handler)
         {
-            lock (gate) return retained.Values.Select(Wire.Parse).ToList();
+            lock (gate)
+            {
+                start(retained.Values.Select(Wire.Parse).ToList());
+                Tap += handler;
+            }
         }
 
         void Tapped(string direction, JObject message)

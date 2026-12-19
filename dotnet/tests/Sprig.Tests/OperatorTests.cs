@@ -388,6 +388,36 @@ namespace Sprig.Tests
             System.IO.Directory.Delete(root, true);
         }
         [TestMethod]
+        public void RecordingStartsWithoutAGap()
+        {
+            // Events published while the recorder writes its files are neither lost nor recorded twice.
+            var root = TempRoot();
+            var (server, client) = Pair();
+            var stop = false;
+            using (client)
+            using (server)
+            {
+                var publisher = new Thread(() =>
+                {
+                    var running = false;
+                    while (!Volatile.Read(ref stop)) server.Publish("State", new Fip.AcquisitionState { Running = running = !running });
+                });
+                publisher.Start();
+                Thread.Sleep(100);
+                using (global::Sprig.Recorder.Attach(server, root))
+                    Thread.Sleep(300);
+                Volatile.Write(ref stop, true);
+                publisher.Join();
+            }
+            var seqs = System.IO.File.ReadAllLines(System.IO.Path.Combine(root, "Fip", "State.jsonl"))
+                .Select(line => (long)Newtonsoft.Json.Linq.JObject.Parse(line)["message"]["seq"]).ToList();
+            System.IO.Directory.Delete(root, true);
+            Assert.IsTrue(seqs.Count > 2, $"recorded {seqs.Count} State events");
+            for (var i = 1; i < seqs.Count; i++)
+                Assert.AreEqual(seqs[i - 1] + 1, seqs[i], $"line {i + 1}: seq {seqs[i]} after {seqs[i - 1]}");
+        }
+
+        [TestMethod]
         public void RecordTakesAGeneratedServerZippedWithAFolder()
         {
             // CreateFipProtocolServer + folder -> Zip -> Record, built the way the Bonsai editor builds it.
@@ -473,6 +503,7 @@ namespace Sprig.Tests
             using (AnswerStart(server))
             using (Watch(server, entries))
             {
+                var before = DateTimeOffset.Now;
                 var id = Start(client);
                 var start = entries.WaitFor(e => e.Name == "Start", 2);
                 Assert.AreEqual(MessageDirection.In, start[0].Direction);
@@ -486,7 +517,7 @@ namespace Sprig.Tests
                 Assert.AreEqual("reply", (string)wire["kind"]);
                 Assert.AreEqual(id, (string)wire["id"]);
                 Assert.AreEqual("s1", (string)wire["payload"]["SessionId"]);
-                Assert.IsTrue(DateTimeOffset.Now - start[1].ArrivedAt < TimeSpan.FromSeconds(10));
+                Assert.IsTrue(start[0].ArrivedAt >= before && start[1].ArrivedAt <= DateTimeOffset.Now);
             }
         }
 
@@ -572,16 +603,59 @@ namespace Sprig.Tests
         }
 
         [TestMethod]
+        public void MonitorEmitsNotificationsAndErrors()
+        {
+            var (server, client) = Pair();
+            var entries = new Entries();
+            using (server)
+            using (client)
+            using (Watch(server, entries))
+            {
+                client.Events(ManagedChannels.Heartbeat).FirstAsync().Timeout(TimeSpan.FromSeconds(5)).Wait();
+                client.Publish("LedPower", new Fip.LedPower { Led = Fip.Led.Green, PowerPercent = 40 });
+                var power = entries.WaitFor(e => e.Name == "LedPower", 1)[0];
+                Assert.AreEqual(MessageDirection.In, power.Direction);
+                Assert.AreEqual(MessageKind.Notification, power.Kind);
+                Assert.AreEqual(1L, power.Seq);
+                Assert.IsNull(power.Id);
+                var failed = client.Send("Stop", new Empty()).Timeout(TimeSpan.FromSeconds(5)).Wait();
+                var error = entries.WaitFor(e => e.Name == "Stop" && e.Kind == MessageKind.Error, 1)[0];
+                Assert.AreEqual(MessageDirection.Out, error.Direction);
+                Assert.AreEqual(failed.Request.Id, error.Id);
+                Assert.IsNull(error.Seq);
+            }
+        }
+
+        [TestMethod]
+        public void SlowMonitorSubscriberDoesNotDelayReplies()
+        {
+            var (server, client) = Pair();
+            var release = new ManualResetEventSlim();
+            using (server)
+            using (client)
+            using (AnswerStart(server))
+            using (new Bonsai.Sprig.Monitor().Process(Observable.Return(server)).Subscribe(_ => release.Wait(TimeSpan.FromSeconds(10))))
+            {
+                Start(client);
+                var watch = Stopwatch.StartNew();
+                Start(client);
+                watch.Stop();
+                release.Set();
+                Assert.IsTrue(watch.Elapsed < TimeSpan.FromSeconds(1), $"the reply took {watch.Elapsed}");
+            }
+        }
+
+        [TestMethod]
         public void MonitorTakesAGeneratedServer()
         {
             var (rpc, events) = global::Sprig.Tests.Ports.Pair();
             var g = new TestGraph();
             g.Chain(g.Add(new Fip.CreateFipProtocolServer { Addresses = $"zmq://*:{rpc}?events={events}" }), new Bonsai.Sprig.Monitor());
-            Exception error = null;
-            using (g.Workflow.ToInspectableGraph().BuildObservable().Subscribe(_ => { }, e => error = e))
+            var inspectable = g.Workflow.ToInspectableGraph();
+            using (inspectable.BuildObservable().Subscribe(_ => { }))
             {
-                SpinWait.SpinUntil(() => error != null, TimeSpan.FromSeconds(1));
-                Assert.IsNull(error, error?.ToString());
+                var monitor = (InspectBuilder)inspectable.Single(n => ((InspectBuilder)n.Value).Builder is CombinatorBuilder c && c.Combinator is Bonsai.Sprig.Monitor).Value;
+                Assert.AreEqual(typeof(MonitorEntry), monitor.ObservableType);
             }
         }
     }
