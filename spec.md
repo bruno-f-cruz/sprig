@@ -4,7 +4,7 @@
 
 sprig is a request/reply and publish/subscribe protocol between the parts of a rig. One YAML document per protocol (the spec) declares its operations, channels and types; servers and clients in any language are generated from it and speak one JSON wire format over ZeroMQ or HTTP. Every conforming implementation provides lifecycle, heartbeat, timeouts, schema checks, timestamps and recording, so applications never re-implement them.
 
-**Status:** spec format `sprig: 1`, implemented by sprig 0.1 (Python `sprig`, C# `Sprig` and `Bonsai.Sprig`).
+**Status:** spec format `sprig: 1`, implemented by sprig 0.x (Python `sprig`, C# `Sprig` and `Bonsai.Sprig`). While sprig is pre-1.0, wire fixes such as string heartbeat codes stay within format 1.
 
 **Conventions:** MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as in RFC 2119. JSON examples are illustrative; field order is not significant. Times are UTC ISO 8601 unless stated.
 
