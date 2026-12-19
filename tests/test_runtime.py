@@ -95,6 +95,21 @@ async def test_error_replies_are_values(behavior: tuple[Server, str]) -> None:
         assert ok.raise_from_error() == StartTaskReply(session_id="s1"), "raise_from_error returns the payload"
 
 
+async def test_heartbeat_code_is_a_string_on_the_wire(behavior: tuple[Server, str]) -> None:
+    server, url = behavior
+    assert sprig.Heartbeat(code=sprig.HeartbeatCode.WARNING).model_dump(mode="json", by_alias=True)["Code"] == "warning"
+    sent: list[dict[str, t.Any]] = []
+    server._taps.append(lambda direction, message: sent.append(message))
+    async with await connect(url, BehaviorProtocol) as client:
+        heartbeats = client.listen(BehaviorProtocol.heartbeat)
+        await server.publish(BehaviorProtocol.heartbeat, sprig.Heartbeat(code=sprig.HeartbeatCode.CRITICAL, message="x"))
+        hb = await heartbeats.first(lambda h: h.payload.message == "x", timeout=5)
+        assert hb.payload.code is sprig.HeartbeatCode.CRITICAL
+    wire = [m["payload"]["Code"] for m in sent if m.get("name") == "Heartbeat"]
+    assert wire and all(isinstance(code, str) for code in wire), wire
+    assert "critical" in wire
+
+
 async def test_timeout_is_an_error_value() -> None:
     rpc, events = free_ports()
     server = Server(FipProtocol, timeout=30)

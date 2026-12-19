@@ -163,13 +163,17 @@ namespace Sprig.Tests
             using (server)
             using (client)
             {
-                var messages = client.Events(ManagedChannels.Heartbeat).Select(m => (string)((JObject)m.Payload)["Message"]).Replay();
-                using (messages.Connect())
+                var payloads = client.Events(ManagedChannels.Heartbeat).Select(m => (JObject)m.Payload).Replay();
+                using (payloads.Connect())
                 {
-                    messages.Take(1).Timeout(TimeSpan.FromSeconds(5)).Wait();
+                    var first = payloads.Take(1).Timeout(TimeSpan.FromSeconds(5)).Wait();
+                    Assert.AreEqual(JTokenType.String, first["Code"].Type, "the code is sent as a string");
+                    Assert.AreEqual("ok", (string)first["Code"]);
                     server.Publish(ManagedChannels.Heartbeat, new Heartbeat { Code = HeartbeatCode.Warning, Message = "hot" });
-                    var repeats = messages.Where(m => m == "hot").Take(3).ToList().Timeout(TimeSpan.FromSeconds(5)).Wait();
+                    var repeats = payloads.Where(p => (string)p["Message"] == "hot").Take(3).ToList().Timeout(TimeSpan.FromSeconds(5)).Wait();
                     Assert.AreEqual(3, repeats.Count, "the status is re-sent every period");
+                    Assert.IsTrue(repeats.All(p => (string)p["Code"] == "warning"), repeats[0].ToString());
+                    Assert.AreEqual(HeartbeatCode.Warning, repeats[0].ToObject<Heartbeat>().Code);
                 }
             }
         }

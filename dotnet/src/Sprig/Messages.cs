@@ -319,12 +319,14 @@ namespace Sprig
         public override string ToString() => $"{Name} ({(Alive ? "alive" : "gone")}, last seen {LastSeen:O})";
     }
 
+    /// <summary>The server's health, sent as a string: "ok", "warning", "error" or "critical".</summary>
+    [JsonConverter(typeof(Newtonsoft.Json.Converters.StringEnumConverter))]
     public enum HeartbeatCode
     {
-        Ok = 0,
-        Warning = 1,
-        Error = 2,
-        Critical = 3,
+        [System.Runtime.Serialization.EnumMember(Value = "ok")] Ok,
+        [System.Runtime.Serialization.EnumMember(Value = "warning")] Warning,
+        [System.Runtime.Serialization.EnumMember(Value = "error")] Error,
+        [System.Runtime.Serialization.EnumMember(Value = "critical")] Critical,
     }
 
     /// <summary>No parameters or no result. Built into every protocol.</summary>

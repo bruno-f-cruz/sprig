@@ -110,7 +110,8 @@ heartbeats resume; a new `Instance` means the server restarted and its state is 
 `Heartbeat` says whether the program is working well. The server re-sends its current
 status every period, and you set it by publishing, for example
 `Heartbeat(code=HeartbeatCode.WARNING, message="frames dropped")`, then `Heartbeat()` when
-it clears. Clients listen to it like any channel. Application state, such as whether a task
+it clears. The code travels as a string: `ok`, `warning`, `error` or `critical`
+(`HeartbeatCode.Warning` and so on in C#). Clients listen to it like any channel. Application state, such as whether a task
 is running, is not part of either; declare it yourself.
 
 ## Addresses and several instances

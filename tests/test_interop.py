@@ -20,7 +20,7 @@ from conftest import FipHost, free_port, free_ports, start_host
 from examples.behavior.behavior import BehaviorProtocol, TaskState
 from examples.behavior.task import BehaviorTask
 from examples.fip.fip import AlreadyRunning, FipProtocol, Led, LedPower, MeasureRequest, StartRequest
-from sprig import Empty, ErrorCode, RemoteError, Request, Server, connect, open_recording
+from sprig import Empty, ErrorCode, HeartbeatCode, RemoteError, Request, Server, connect, open_recording
 from sprig.envelope import dump
 from sprig.transports import ZmqServerTransport
 
@@ -83,6 +83,7 @@ async def test_retained_state_events_and_notifications(bonsai_fip: FipHost) -> N
         await fip.send(FipProtocol.led_power, LedPower(led=Led.GREEN, power_percent=40))
         hb = await heartbeats.first(lambda h: "LED" in h.payload.message, timeout=5)
         assert hb.payload.message == "green LED set to 40%"
+        assert hb.payload.code is HeartbeatCode.OK, "the C# server sends the code as a string"
         await fip.invoke(FipProtocol.start, StartRequest(frame_rate_hz=20))
         frame = await fip.listen(FipProtocol.frames).first(timeout=5)
         assert frame.payload.fps == 20

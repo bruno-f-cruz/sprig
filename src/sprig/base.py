@@ -10,11 +10,11 @@ from .protocol import Channel, Model, Protocol, channel
 from .spec import LIFECYCLE
 
 
-class HeartbeatCode(enum.IntEnum):
-    OK = 0
-    WARNING = 1
-    ERROR = 2
-    CRITICAL = 3
+class HeartbeatCode(enum.StrEnum):
+    OK = "ok"
+    WARNING = "warning"
+    ERROR = "error"
+    CRITICAL = "critical"
 
 
 class Heartbeat(Model):

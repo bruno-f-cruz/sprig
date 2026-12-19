@@ -191,7 +191,7 @@ Every protocol includes these members. Implementations MUST provide them without
 | Member | Type | Behavior |
 | --- | --- | --- |
 | `Describe` operation | `Empty` -> manifest | Returns the normalized spec plus `handled` per operation and the `bound` addresses. Always handled. |
-| `Heartbeat` channel | `Heartbeat{Code, Message}` | Retained. The server re-sends its current status every heartbeat period (default 1 s). `Code` is OK 0, WARNING 1, ERROR 2 or CRITICAL 3. |
+| `Heartbeat` channel | `Heartbeat{Code, Message}` | Retained. The server re-sends its current status every heartbeat period (default 1 s). `Code` is the string `ok`, `warning`, `error` or `critical`. |
 | `Lifecycle` channel | `Lifecycle{State, Instance, HeartbeatPeriodS}` | Retained. The server publishes `started` when it starts and `stopping` before it stops. Clients add `lost` locally. |
 | `_Alive` notification | none | Internal. Each client sends it every heartbeat period so the server knows which clients are live. Not declared in specs or recorded. |
 

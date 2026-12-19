@@ -14,7 +14,7 @@ timestamp: 2026-11-30T00:00:00Z
 | `Heartbeat` | `Heartbeat{Code: HeartbeatCode, Message: str}` | Retained. The server re-sends the latest status every heartbeat period. |
 | `Lifecycle` | `Lifecycle{State: started \| stopping \| lost, Instance: str, HeartbeatPeriodS: float}` | Retained. Published by the server itself; user code cannot publish it. |
 
-`HeartbeatCode`: OK 0, WARNING 1, ERROR 2, CRITICAL 3. `Instance` is unique per server run: a new value means the server restarted.
+`HeartbeatCode` is a string enum: `ok`, `warning`, `error`, `critical` (Python `HeartbeatCode.OK`..., C# `HeartbeatCode.Ok`...). `Instance` is unique per server run: a new value means the server restarted.
 
 ## Done for the user
 

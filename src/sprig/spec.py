@@ -152,15 +152,11 @@ class Spec(BaseModel):
 
 BUILTIN_TYPES: dict[str, dict[str, t.Any]] = {
     "Empty": {"type": "object", "description": "No parameters or no result.", "properties": {}},
-    "HeartbeatCode": {
-        "type": "integer",
-        "enum": [0, 1, 2, 3],
-        "x-enumNames": ["Ok", "Warning", "Error", "Critical"],
-    },
+    "HeartbeatCode": {"type": "string", "enum": ["ok", "warning", "error", "critical"]},
     "Heartbeat": {
         "type": "object",
         "properties": {
-            "Code": {"$ref": "#/$defs/HeartbeatCode", "default": 0},
+            "Code": {"$ref": "#/$defs/HeartbeatCode", "default": "ok"},
             "Message": {"type": "string", "default": ""},
         },
     },
