@@ -178,7 +178,7 @@ A channel carries a stream of values of one type in one direction, with no reply
 
 **Delivery.** Channels are at-most-once and unacknowledged. Messages from one sender on one channel arrive in order. A slow subscriber MAY lose events; it MUST NOT slow the publisher.
 
-**Sequence numbers.** The sender numbers each channel's messages from 1. A client MUST drop an event whose `seq` it has already seen, and SHOULD count gaps as dropped messages and expose the count. A new server instance (section 8) restarts numbering.
+**Sequence numbers.** The sender numbers each channel's messages from 1. A client MUST drop a re-sent retained value: an event with the same `seq` and `timestamp` as the last one it delivered on that channel. It SHOULD count gaps as dropped messages and expose the count. A new server instance (section 8) restarts numbering, so a lower `seq`, or the same `seq` with another `timestamp`, is a new event: the client delivers it and counts from there.
 
 **Retained values.** On a channel with `retain_last: true`, the server keeps the last value and MUST deliver it to each client when that client subscribes, so a client that joins late still learns the current state. `Heartbeat` and `Lifecycle` are retained.
 
@@ -199,7 +199,7 @@ Every protocol includes these members. Implementations MUST provide them without
 
 **Server stop.** Answer every running request with `server_stopped`, publish `Lifecycle: stopping`, then stay connected for the stop flush (500 ms) so clients read the farewell, then close with a linger of up to 500 ms. Requests that arrive during the flush also get `server_stopped`. A stop therefore takes up to about 1 s per transport.
 
-**Client liveness view.** A client MUST report `Lifecycle: lost` (with itself as `source`) when it hears no heartbeat for 3 heartbeat periods, unless the server said `stopping`. When heartbeats resume, it MUST emit the server's lifecycle again. An `Instance` different from the last one seen means the server restarted: its sequence numbers and retained values start over.
+**Client liveness view.** A client MUST report `Lifecycle: lost` (with itself as `source`) when it hears no heartbeat for 3 heartbeat periods, unless the server said `stopping`. It SHOULD then replace connections that a vanished peer can leave open without data (the HTTP event streams). When heartbeats resume, it MUST emit the server's lifecycle again. An `Instance` different from the last one seen means the server restarted: its sequence numbers and retained values start over.
 
 **Server liveness view.** A server keeps a table of clients by `source`, marking a client alive when heard within 3 heartbeat periods. The table is internal and not published.
 
@@ -306,7 +306,7 @@ An implementation conforms when every item below holds without application code.
 1. Checks protocol and major version through `Describe` before use.
 2. Presents replies and errors as values holding the original request; produces `timeout` locally.
 3. Never queues for an absent server; never sends a request whose caller gave up.
-4. Drops duplicate `seq`, counts gaps.
+4. Drops re-sent retained values (same `seq` and `timestamp`), counts gaps, and accepts a restarted server's new numbering.
 5. Reports `lost` after 3 silent heartbeat periods and the server's lifecycle on recovery.
 6. Sends `_Alive` every heartbeat period.
 

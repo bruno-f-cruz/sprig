@@ -36,6 +36,8 @@ logger = logging.getLogger(__name__)
 RECONNECT_DELAY = 1.0
 """Seconds before a client reopens an event stream that ended or failed."""
 
+_SILENT = "silent"  # the reason a reader is cancelled when the server goes silent
+
 _STATUS = {
     ErrorCode.METHOD_NOT_FOUND: 404,
     ErrorCode.INVALID_PARAMS: 422,
@@ -168,6 +170,12 @@ class HttpServerTransport:
 class HttpClientTransport:
     def __init__(self, url: str) -> None:
         self._base = url.rstrip("/")
+        self._closed = False
+        self._readers: set[asyncio.Task[None]] = set()
+        self._dropped: set[asyncio.Task[None]] = set()  # closing the clients replaced by reconnect()
+        self._streams = 0  # event streams wanted
+        self._open = 0  # event streams open
+        self._outage = False  # a warning went out, and not every stream is open again yet
 
     async def open(self) -> None:
         self._http = httpx.AsyncClient(base_url=self._base, timeout=None)
@@ -175,7 +183,21 @@ class HttpClientTransport:
     def bind_endpoints(self, endpoints: dict[str, str]) -> None:
         pass
 
+    def reconnect(self) -> None:
+        """The server went silent: drop every connection, pooled ones included, and reopen the event streams."""
+        if self._closed:
+            return
+        silent, self._http = self._http, httpx.AsyncClient(base_url=self._base, timeout=None)
+        for reader in list(self._readers):
+            reader.cancel(_SILENT)
+        task = asyncio.get_running_loop().create_task(silent.aclose())
+        self._dropped.add(task)
+        task.add_done_callback(self._dropped.discard)
+
     async def close(self) -> None:
+        self._closed = True
+        for reader in list(self._readers):
+            reader.cancel()
         await self._http.aclose()
 
     async def request(self, envelope: dict[str, t.Any], timeout: float) -> dict[str, t.Any]:
@@ -206,19 +228,56 @@ class HttpClientTransport:
 
     async def events(self, channel: str) -> t.AsyncIterator[dict[str, t.Any]]:
         """Reopens the stream ``RECONNECT_DELAY`` after it ends or fails, until the transport closes."""
-        failing = False
-        while not self._http.is_closed:
-            try:
-                async with self._http.stream("GET", f"/events/{channel}") as r:
-                    r.raise_for_status()
-                    failing = False
-                    async for line in r.aiter_lines():
-                        if line.startswith("data:"):
-                            yield json.loads(line[5:])
-            except httpx.HTTPError as e:
-                if self._http.is_closed:
-                    return
-                if not failing:
-                    logger.warning("%s/events/%s: %s; retrying every %g s", self._base, channel, e, RECONNECT_DELAY)
-                failing = True
-            await asyncio.sleep(RECONNECT_DELAY)
+        self._streams += 1
+        try:
+            while not self._closed:
+                queue: asyncio.Queue[dict[str, t.Any] | None] = asyncio.Queue()
+                reader = asyncio.create_task(self._read(channel, queue))
+                self._readers.add(reader)
+                try:
+                    while (event := await queue.get()) is not None:
+                        yield event
+                finally:
+                    reader.cancel()
+                    self._readers.discard(reader)
+                await asyncio.sleep(RECONNECT_DELAY)
+        finally:
+            self._streams -= 1
+
+    async def _read(self, channel: str, out: asyncio.Queue[dict[str, t.Any] | None]) -> None:
+        """Puts each event of one stream on ``out``, then None when the stream ends, fails or is dropped."""
+        opened = False
+        try:
+            async with self._http.stream("GET", f"/events/{channel}") as r:
+                r.raise_for_status()
+                opened = True
+                self._open += 1
+                if self._open == self._streams:
+                    self._outage = False
+                data: list[str] = []
+                async for line in r.aiter_lines():
+                    if line.startswith("data:"):
+                        data.append(line[6:] if line.startswith("data: ") else line[5:])
+                    elif not line and data:
+                        with contextlib.suppress(json.JSONDecodeError):
+                            out.put_nowait(json.loads("\n".join(data)))
+                        data = []
+        except asyncio.CancelledError as e:
+            if e.args == (_SILENT,):
+                self._failed(channel, "the server's heartbeat stopped")
+            raise
+        except (httpx.HTTPError, RuntimeError) as e:  # RuntimeError: the client was replaced or closed
+            self._failed(channel, str(e) or type(e).__name__)
+        finally:
+            if opened:
+                self._open -= 1
+            out.put_nowait(None)
+
+    def _failed(self, channel: str, reason: str) -> None:
+        """Warns once per outage, however many streams it ends: the outage lasts until every stream is open again."""
+        if self._closed or self._outage:
+            return
+        self._outage = True
+        logger.warning(
+            "%s: lost the event streams (%s: %s); retrying every %g s", self._base, channel, reason, RECONNECT_DELAY
+        )

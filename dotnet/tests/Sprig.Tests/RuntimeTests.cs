@@ -93,6 +93,50 @@ namespace Sprig.Tests
             }
         }
 
+        /// <summary>A restarted server numbers from 1 again; its events are not the old server's re-sent ones.</summary>
+        [TestMethod]
+        public void RestartedServerEventsAreNotDroppedAsDuplicates()
+        {
+            var (rpc, events) = Ports.Pair();
+            Fip.FipProtocolServer Serve()
+            {
+                // NetMQ releases a closed socket's port in the background, so the second server may wait for it.
+                for (var attempt = 0; ; attempt++)
+                {
+                    try { return new Fip.FipProtocolServer("fip", new[] { new ZmqServerTransport($"tcp://*:{rpc}", $"tcp://*:{events}") }, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(0.2)); }
+                    catch (InvalidOperationException) when (attempt < 40) { Thread.Sleep(50); }
+                }
+            }
+            var server = Serve();
+            try
+            {
+                using (var client = new Fip.FipProtocolClient("tests", new ZmqClientTransport($"tcp://localhost:{rpc}"), TimeSpan.FromSeconds(5)))
+                {
+                    var states = new System.Collections.Generic.List<(long seq, bool running)>();
+                    var lifecycle = client.Events(ManagedChannels.Lifecycle).Replay();
+                    using (lifecycle.Connect())
+                    using (client.Events("State").Subscribe(m => { lock (states) states.Add((m.Seq, (bool)((JObject)m.Payload)["Running"])); }))
+                    {
+                        var first = lifecycle.Where(m => (string)((JObject)m.Payload)["State"] == "started").FirstAsync().Timeout(TimeSpan.FromSeconds(5)).Wait();
+                        Thread.Sleep(200);
+                        server.Publish("State", new Fip.AcquisitionState { Running = false });
+                        Thread.Sleep(200);
+                        server.Dispose();
+                        server = Serve();
+                        server.Publish("State", new Fip.AcquisitionState { Running = true });
+                        lifecycle.Where(m => (string)((JObject)m.Payload)["Instance"] != (string)((JObject)first.Payload)["Instance"]).FirstAsync().Timeout(TimeSpan.FromSeconds(5)).Wait();
+                        var clock = System.Diagnostics.Stopwatch.StartNew();
+                        while (clock.Elapsed < TimeSpan.FromSeconds(5)) { lock (states) if (states.Count == 2) break; Thread.Sleep(20); }
+                        lock (states) CollectionAssert.AreEqual(new[] { (1L, false), (1L, true) }, states);
+                    }
+                }
+            }
+            finally
+            {
+                server.Dispose();
+            }
+        }
+
         [TestMethod]
         public void LifecycleStartedThenStopping()
         {

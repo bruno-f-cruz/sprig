@@ -15,8 +15,9 @@ namespace Sprig.Http
 {
     /// <summary>
     /// Speaks spec.md 10.2 to a server with HttpClient: requests as <c>POST /rpc/{operation}</c>, notifications as
-    /// <c>POST /events/{channel}</c>, and one server-sent event stream per channel, reopened whenever it drops.
-    /// A request that cannot reach the server is not retried: the client reports <c>timeout</c> at its deadline.
+    /// <c>POST /events/{channel}</c>, and one server-sent event stream per channel, reopened whenever it drops
+    /// or the server's heartbeat goes silent. A request that cannot reach the server is not retried: the client
+    /// reports <c>timeout</c> at its deadline.
     /// </summary>
     public sealed class HttpClientTransport : IClientTransport
     {
@@ -26,24 +27,45 @@ namespace Sprig.Http
         static readonly Encoding Utf8 = new UTF8Encoding(false);
         static readonly JsonSerializerSettings ReadSettings = new JsonSerializerSettings { DateParseHandling = DateParseHandling.None };
 
-        readonly HttpClient http;
         readonly CancellationTokenSource closing = new CancellationTokenSource();
         readonly object notifyGate = new object();
+        readonly object streamsGate = new object();
+        readonly HashSet<string> open = new HashSet<string>(); // under streamsGate
+        bool outage; // under streamsGate: a warning went out, and not every stream is open again yet
+        HttpClient http; // under streamsGate, with streams: both are replaced when the server goes silent
+        CancellationTokenSource streams;
         Task notifying = Task.FromResult(true);
         IClientHost host;
         int streaming;
+#if NETFRAMEWORK
+        // Held so the settings below stay: an idle ServicePoint can be collected and recreated with the defaults.
+        readonly ServicePoint servicePoint;
+#endif
 
         public HttpClientTransport(string baseUrl)
         {
             BaseUrl = baseUrl.TrimEnd('/');
+            http = NewClient();
+            streams = CancellationTokenSource.CreateLinkedTokenSource(closing.Token);
+#if NETFRAMEWORK
+            // net472 sends headers and body in separate packets; with Nagle on, each small POST waits for an ACK.
+            servicePoint = ServicePointManager.FindServicePoint(new Uri(BaseUrl));
+            servicePoint.UseNagleAlgorithm = false;
+#endif
+        }
+
+        HttpClient NewClient()
+        {
             // net472 allows two connections per host by default, which the event streams alone would use up.
             var handler = new HttpClientHandler { MaxConnectionsPerServer = int.MaxValue };
-            http = new HttpClient(handler) { BaseAddress = new Uri(BaseUrl + "/"), Timeout = System.Threading.Timeout.InfiniteTimeSpan };
-#if NETFRAMEWORK
-            var servicePoint = ServicePointManager.FindServicePoint(http.BaseAddress);
-            servicePoint.UseNagleAlgorithm = false;
-            servicePoint.Expect100Continue = false;
-#endif
+            var client = new HttpClient(handler) { BaseAddress = new Uri(BaseUrl + "/"), Timeout = System.Threading.Timeout.InfiniteTimeSpan };
+            client.DefaultRequestHeaders.ExpectContinue = false;
+            return client;
+        }
+
+        HttpClient Http
+        {
+            get { lock (streamsGate) return http; }
         }
 
         /// <summary>The server's address, e.g. <c>http://rig-3:6557</c>.</summary>
@@ -72,8 +94,10 @@ namespace Sprig.Http
         {
             var name = (string)message["name"];
             var describe = name == ManagedChannels.Describe;
+            var warned = false;
             while (!IsClosed && host.IsPending(id))
             {
+                string failure;
                 using (var request = describe
                     ? new HttpRequestMessage(HttpMethod.Get, "describe")
                     : new HttpRequestMessage(HttpMethod.Post, "rpc/" + Uri.EscapeDataString(name)) { Content = Json(message["payload"]) })
@@ -83,20 +107,32 @@ namespace Sprig.Http
                     request.Headers.Add("x-sprig-source", (string)message["source"]);
                     try
                     {
-                        using (var response = await http.SendAsync(request, cancel.Token).ConfigureAwait(false))
+                        using (var response = await Http.SendAsync(request, cancel.Token).ConfigureAwait(false))
                         {
                             var body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
                             if (IsClosed) return;
-                            host.OnReply(describe && response.IsSuccessStatusCode ? DescribeReply(id, body) : body);
-                            return;
+                            if (!describe)
+                            {
+                                host.OnReply(body);
+                                return;
+                            }
+                            if (response.IsSuccessStatusCode)
+                            {
+                                host.OnReply(DescribeReply(id, body));
+                                return;
+                            }
+                            failure = $"the server answered {(int)response.StatusCode} {response.ReasonPhrase}";
                         }
                     }
                     catch (Exception e) when (e is HttpRequestException || e is OperationCanceledException || e is IOException || e is ObjectDisposedException || e is JsonException)
                     {
                         if (!describe) return;
+                        failure = e.Message;
                     }
                 }
                 // The client's own Describe has no deadline: keep asking until a server answers, as ZeroMQ waits to connect.
+                if (!warned && !IsClosed) Trace.TraceWarning($"sprig client {BaseUrl}/describe: {failure}; retrying every {ReconnectDelay.TotalSeconds:0.###} s");
+                warned = true;
                 try { await Task.Delay(ReconnectDelay, closing.Token).ConfigureAwait(false); }
                 catch (OperationCanceledException) { return; }
             }
@@ -122,7 +158,7 @@ namespace Sprig.Http
                 request.Headers.Add("x-sprig-seq", ((long?)message["seq"] ?? 0).ToString(CultureInfo.InvariantCulture));
                 try
                 {
-                    using (await http.SendAsync(request, cancel.Token).ConfigureAwait(false)) { }
+                    using (await Http.SendAsync(request, cancel.Token).ConfigureAwait(false)) { }
                 }
                 catch (Exception e) when (e is HttpRequestException || e is OperationCanceledException || e is IOException || e is ObjectDisposedException) { }
             }
@@ -146,45 +182,92 @@ namespace Sprig.Http
             foreach (var channel in host.EventChannels) _ = Task.Run(() => Stream(channel));
         }
 
+        /// <summary>
+        /// A connection whose peer vanished (power loss, a pulled cable) never ends on its own, so a silent heartbeat
+        /// drops every connection, pooled ones included, and the streams reopen on new ones.
+        /// </summary>
+        public void OnLost()
+        {
+            CancellationTokenSource silent;
+            HttpClient old;
+            lock (streamsGate)
+            {
+                if (IsClosed) return;
+                silent = streams;
+                old = http;
+                streams = CancellationTokenSource.CreateLinkedTokenSource(closing.Token);
+                http = NewClient();
+            }
+            silent.Cancel();
+            old.Dispose();
+        }
+
         async Task Stream(string channel)
         {
-            var failing = false;
             while (!IsClosed)
             {
-                try
+                HttpClient client;
+                CancellationToken token;
+                lock (streamsGate)
                 {
-                    await Read(channel).ConfigureAwait(false);
-                    failing = false;
+                    client = http;
+                    token = streams.Token;
                 }
+                try { await Read(client, channel, token).ConfigureAwait(false); }
                 catch (Exception e)
                 {
                     if (IsClosed) return;
-                    if (!failing) Trace.TraceWarning($"sprig client {BaseUrl}/events/{channel}: {e.Message}; retrying every {ReconnectDelay.TotalSeconds:0.###} s");
-                    failing = true;
+                    Failed(channel, token.IsCancellationRequested ? "the server's heartbeat stopped" : e.Message);
+                }
+                finally
+                {
+                    lock (streamsGate) open.Remove(channel);
                 }
                 try { await Task.Delay(ReconnectDelay, closing.Token).ConfigureAwait(false); }
                 catch (OperationCanceledException) { return; }
             }
         }
 
+        /// <summary>Warns once per outage, however many streams it ends: the outage lasts until every stream is open again.</summary>
+        void Failed(string channel, string reason)
+        {
+            bool first;
+            lock (streamsGate)
+            {
+                first = !outage;
+                outage = true;
+            }
+            if (first) Trace.TraceWarning($"sprig client {BaseUrl}: lost the event streams ({channel}: {reason}); retrying every {ReconnectDelay.TotalSeconds:0.###} s");
+        }
+
         /// <summary>Reads one stream until the server ends it, passing each event's data to the host.</summary>
-        async Task Read(string channel)
+        async Task Read(HttpClient client, string channel, CancellationToken token)
         {
             using (var request = new HttpRequestMessage(HttpMethod.Get, "events/" + Uri.EscapeDataString(channel)))
-            using (var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, closing.Token).ConfigureAwait(false))
+            using (var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false))
             {
                 if (response.StatusCode != HttpStatusCode.OK)
                     throw new HttpRequestException($"the server answered {(int)response.StatusCode} {response.ReasonPhrase}");
-                using (closing.Token.Register(response.Dispose))
+                lock (streamsGate)
+                {
+                    open.Add(channel);
+                    if (open.Count == host.EventChannels.Count) outage = false;
+                }
+                using (token.Register(response.Dispose))
                 using (var reader = new StreamReader(await response.Content.ReadAsStreamAsync().ConfigureAwait(false), Utf8))
                 {
                     var data = new StringBuilder();
                     string line;
+#if NETFRAMEWORK
                     while ((line = await reader.ReadLineAsync().ConfigureAwait(false)) != null)
+#else
+                    // Disposing an unfinished response first drains it for up to 2 s, so cancel the read itself.
+                    while ((line = await reader.ReadLineAsync(token).ConfigureAwait(false)) != null)
+#endif
                     {
                         if (line.Length == 0)
                         {
-                            if (data.Length > 0 && !IsClosed) host.OnEvent(data.ToString());
+                            if (data.Length > 0) Deliver(channel, data.ToString());
                             data.Clear();
                         }
                         else if (line.StartsWith("data:", StringComparison.Ordinal))
@@ -198,11 +281,19 @@ namespace Sprig.Http
             }
         }
 
+        /// <summary>A subscriber that throws must not end the stream.</summary>
+        void Deliver(string channel, string json)
+        {
+            if (IsClosed) return;
+            try { host.OnEvent(json); }
+            catch (Exception e) { Trace.TraceError($"sprig client {BaseUrl}/events/{channel}: a subscriber failed: {e}"); }
+        }
+
         public void Dispose()
         {
             if (IsClosed) return;
             closing.Cancel();
-            http.Dispose();
+            Http.Dispose();
         }
     }
 }

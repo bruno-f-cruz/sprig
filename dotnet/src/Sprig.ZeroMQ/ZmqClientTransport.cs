@@ -113,6 +113,9 @@ namespace Sprig.ZeroMQ
             }
         }
 
+        /// <summary>Nothing to do: NetMQ reconnects its sockets itself.</summary>
+        public void OnLost() { }
+
         /// <summary>A server binds tcp://*:p or tcp://0.0.0.0:p; a client reaches it on the host of its rpc address.</summary>
         internal static string ResolveHost(string bound, string rpcAddress)
         {

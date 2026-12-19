@@ -275,6 +275,7 @@ namespace Sprig
 
         void OnReply(string text)
         {
+            if (IsDisposed) return;
             RawMessage reply;
             try { reply = new RawMessage(Wire.Parse(text)); }
             catch (JsonException) { return; }
@@ -285,6 +286,7 @@ namespace Sprig
 
         void OnEvent(string text)
         {
+            if (IsDisposed) return;
             RawMessage message;
             try { message = new RawMessage(Wire.Parse(text)); }
             catch (JsonException) { return; }
@@ -292,8 +294,7 @@ namespace Sprig
             {
                 if (message.Name == ManagedChannels.Lifecycle)
                 {
-                    // The server re-sends retained values to each new subscriber; skip the ones already seen.
-                    if (serverLifecycle != null && serverLifecycle.Seq == message.Seq && serverLifecycle.Source == message.Source) return;
+                    if (serverLifecycle != null && IsResent(serverLifecycle, message)) return;
                     var restarted = serverLifecycle != null && (string)((JObject)serverLifecycle.Payload)["Instance"] != (string)((JObject)message.Payload)["Instance"];
                     serverLifecycle = message;
                     if (restarted) Verify(); // a restarted server may run another version
@@ -311,13 +312,20 @@ namespace Sprig
                 }
                 if (retainLast.Contains(message.Name))
                 {
-                    if (latest.TryGetValue(message.Name, out var last) && last.Seq == message.Seq && last.Source == message.Source) return;
+                    if (latest.TryGetValue(message.Name, out var last) && IsResent(last, message)) return;
                 }
                 CountGap(message);
                 Tapped("in", message.Body);
                 Emit(message);
             }
         }
+
+        /// <summary>
+        /// The server re-sends a retained value, unchanged, to each new subscriber. A restarted server numbers from 1
+        /// again, so the same seq alone does not make a duplicate: its timestamp differs.
+        /// </summary>
+        static bool IsResent(RawMessage seen, RawMessage message) =>
+            seen.Seq == message.Seq && seen.Source == message.Source && seen.Timestamp == message.Timestamp;
 
         /// <summary>Under eventsGate. A gap in sequence numbers means missed events; a lower number, a restarted server.</summary>
         void CountGap(RawMessage message)
@@ -356,18 +364,25 @@ namespace Sprig
         void CheckHeartbeat()
         {
             KeepAlive();
+            if (ReportLost()) transport.OnLost();
+        }
+
+        /// <summary>True when the server just became lost.</summary>
+        bool ReportLost()
+        {
             lock (eventsGate)
             {
-                if (lost || serverLifecycle == null || IsDisposed) return;
+                if (lost || serverLifecycle == null || IsDisposed) return false;
                 var payload = (JObject)serverLifecycle.Payload;
                 var period = (double?)payload["HeartbeatPeriodS"] ?? 0;
-                if ((string)payload["State"] != "started" || period <= 0) return; // stopping on purpose is not lost
-                if (DateTime.UtcNow - lastBeat <= TimeSpan.FromSeconds(MissedHeartbeats * period)) return;
+                if ((string)payload["State"] != "started" || period <= 0) return false; // stopping on purpose is not lost
+                if (DateTime.UtcNow - lastBeat <= TimeSpan.FromSeconds(MissedHeartbeats * period)) return false;
                 lost = true;
                 var body = Wire.Envelope(MessageKind.Event, ManagedChannels.Lifecycle, Name,
                     new Lifecycle { State = LifecycleState.Lost, Instance = (string)payload["Instance"] ?? "", HeartbeatPeriodS = period });
                 body["seq"] = serverLifecycle.Seq;
                 Emit(new RawMessage(body));
+                return true;
             }
         }
 

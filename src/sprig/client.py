@@ -69,6 +69,11 @@ class _Validator:
             raise ParamsError(f"{label}({type_name}): " + "; ".join(problems))
 
 
+def _identity(event: dict[str, t.Any]) -> tuple[int, str | None]:
+    """A re-sent retained value is the same message; a restarted server reuses seqs but not timestamps."""
+    return event["seq"], event.get("timestamp")
+
+
 class Subscription(t.Generic[T]):
     """Async iterator over a channel. Drops duplicate seqs and counts gaps."""
 
@@ -83,6 +88,7 @@ class Subscription(t.Generic[T]):
         self._dedupe = dedupe
         self.last_seq = 0
         self.dropped = 0
+        self._last: tuple[int, str | None] | None = None
 
     def __aiter__(self) -> Subscription[T]:
         return self
@@ -93,12 +99,12 @@ class Subscription(t.Generic[T]):
             if not self._dedupe:
                 return self._convert(event)
             seq = event["seq"]
-            if seq <= self.last_seq:
-                continue  # replayed retained value we already have
+            if _identity(event) == self._last:
+                continue  # a retained value re-sent on reconnect
             if self.last_seq and seq > self.last_seq + 1:
                 self.dropped += seq - self.last_seq - 1
                 logger.warning("%s: missed %d event(s)", event["name"], seq - self.last_seq - 1)
-            self.last_seq = seq
+            self.last_seq, self._last = seq, _identity(event)  # a lower seq is a restarted server numbering again
             return self._convert(event)
 
     async def first(self, predicate: t.Callable[[T], bool] = lambda _: True, timeout: float | None = None) -> T:
@@ -182,7 +188,7 @@ class _Monitor:
     async def _watch_lifecycle(self) -> None:
         async for event in self._client._transport.events(LIFECYCLE):
             last = self._server_latest
-            if last is not None and (last["source"], last["seq"]) == (event["source"], event["seq"]):
+            if last is not None and last["source"] == event["source"] and _identity(last) == _identity(event):
                 continue  # retained value re-sent on reconnect
             self._server_latest = event
             self._last_beat = self._now()
@@ -232,6 +238,7 @@ class _Monitor:
                         )
                     )
                 )
+                self._client._transport.reconnect()  # a silently dead connection never fails on its own
 
 
 class Client:

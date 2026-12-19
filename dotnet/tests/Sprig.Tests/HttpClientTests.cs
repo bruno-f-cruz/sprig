@@ -21,8 +21,8 @@ namespace Sprig.Tests
         static Fip.FipProtocolServer Serve(int port) =>
             new Fip.FipProtocolServer("fip", new[] { new HttpServerTransport("localhost", port) }, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(0.2));
 
-        static Fip.FipProtocolClient Connect(int port, double timeoutSeconds = 5) =>
-            new Fip.FipProtocolClient("tests", new HttpClientTransport($"http://localhost:{port}"), TimeSpan.FromSeconds(timeoutSeconds));
+        static Fip.FipProtocolClient Connect(int port, double timeoutSeconds = 5, string host = "localhost") =>
+            new Fip.FipProtocolClient("tests", new HttpClientTransport($"http://{host}:{port}"), TimeSpan.FromSeconds(timeoutSeconds));
 
         static IDisposable AnswerStart(RpcServer server)
         {
@@ -108,36 +108,234 @@ namespace Sprig.Tests
             }
         }
 
+        /// <summary>Collects this process's trace warnings that mention one server address.</summary>
+        sealed class Warnings : TraceListener
+        {
+            readonly string address;
+            readonly List<string> lines = new List<string>();
+
+            public Warnings(string address)
+            {
+                this.address = address;
+                Trace.Listeners.Add(this);
+            }
+
+            public string[] Lines
+            {
+                get { lock (lines) return lines.ToArray(); }
+            }
+
+            public override void TraceEvent(TraceEventCache eventCache, string source, TraceEventType eventType, int id, string message)
+            {
+                if (eventType != TraceEventType.Warning || message == null || !message.Contains(address)) return;
+                lock (lines) lines.Add(message);
+            }
+
+            public override void TraceEvent(TraceEventCache eventCache, string source, TraceEventType eventType, int id, string format, params object[] args) =>
+                TraceEvent(eventCache, source, eventType, id, args == null || args.Length == 0 ? format : string.Format(format, args));
+
+            public override void Write(string message) { }
+
+            public override void WriteLine(string message) { }
+
+            protected override void Dispose(bool disposing)
+            {
+                Trace.Listeners.Remove(this);
+                base.Dispose(disposing);
+            }
+        }
+
+        static void Publish(RpcServer server, params bool[] running)
+        {
+            foreach (var value in running) server.Publish("State", new Fip.AcquisitionState { Running = value });
+        }
+
+        static void WaitFor(Func<bool> condition, string message)
+        {
+            var clock = Stopwatch.StartNew();
+            while (!condition())
+            {
+                if (clock.Elapsed > Wait) Assert.Fail(message);
+                System.Threading.Thread.Sleep(20);
+            }
+        }
+
+        /// <summary>
+        /// The old server numbered State 1..3; the new one numbers from 1 again. A State subscription open across
+        /// the restart sees the new server's retained value and its live events.
+        /// </summary>
         [TestMethod]
         public void ReconnectsAfterServerRestart()
         {
             var port = Ports.Free();
             var server = Serve(port);
+            Publish(server, false);
             try
             {
+                using (var warnings = new Warnings($"http://localhost:{port}"))
                 using (var client = Connect(port))
                 {
                     var lifecycle = client.Events(ManagedChannels.Lifecycle).Replay();
+                    var states = new List<(long seq, bool running)>();
                     using (lifecycle.Connect())
+                    using (client.Events("State").Subscribe(m => { lock (states) states.Add((m.Seq, (bool)((JObject)m.Payload)["Running"])); }))
                     {
                         var first = lifecycle.Where(m => State(m) == "started").FirstAsync().Timeout(Wait).Wait();
+                        WaitFor(() => { lock (states) return states.Count == 1; }, "the first server's retained State");
+                        Publish(server, false, false);
+                        WaitFor(() => { lock (states) return states.Count == 3; }, "the first server's State events");
                         server.Dispose();
                         lifecycle.Where(m => State(m) == "stopping").FirstAsync().Timeout(Wait).Wait();
+                        System.Threading.Thread.Sleep(2000); // the streams end after the flush and reconnect meanwhile
                         server = Serve(port);
-                        server.Publish("State", new Fip.AcquisitionState { Running = true });
+                        Publish(server, true);
                         var second = lifecycle.Where(m => State(m) == "started" && Instance(m) != Instance(first)).FirstAsync().Timeout(Wait).Wait();
                         Assert.AreNotEqual(Instance(first), Instance(second));
                         var seen = new List<string>();
                         using (lifecycle.Subscribe(m => seen.Add(State(m)))) { }
                         CollectionAssert.DoesNotContain(seen, "lost", "a stopped server is stopping, not lost: " + string.Join(", ", seen));
-                        var state = client.Events("State").FirstAsync().Timeout(Wait).Wait();
-                        Assert.IsTrue((bool)((JObject)state.Payload)["Running"], "the new server's retained value arrives");
+                        WaitFor(() => { lock (states) return states.Count == 4; }, "the new server's retained State (seq 1) never arrived");
+                        Publish(server, false);
+                        WaitFor(() => { lock (states) return states.Count == 5; }, "the new server's live State (seq 2) never arrived");
+                        lock (states) CollectionAssert.AreEqual(new[] { (1L, false), (2L, false), (3L, false), (1L, true), (2L, false) }, states);
+                        // HTTP.sys holds a reconnect to the stopped port until a listener registers again, so the outage may log nothing.
+                        Assert.IsTrue(warnings.Lines.Length <= 1, "at most one warning per outage: " + string.Join(" | ", warnings.Lines));
                     }
                 }
             }
             finally
             {
                 server.Dispose();
+            }
+        }
+
+        /// <summary>A server that dies without saying stopping: the client reports lost, then the new instance and its values.</summary>
+        [TestMethod]
+        public void ReportsTheNewInstanceAfterACrash()
+        {
+            var port = Ports.Free();
+            var crashing = new HttpServerTransport("localhost", port);
+            var first = new Fip.FipProtocolServer("fip", new[] { crashing }, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(0.2));
+            Fip.FipProtocolServer second = null;
+            try
+            {
+                Publish(first, false);
+                using (var client = Connect(port))
+                {
+                    var lifecycle = client.Events(ManagedChannels.Lifecycle).Replay();
+                    using (lifecycle.Connect())
+                    {
+                        var before = lifecycle.Where(m => State(m) == "started").FirstAsync().Timeout(Wait).Wait();
+                        Assert.IsFalse((bool)((JObject)client.Events("State").FirstAsync().Timeout(Wait).Wait().Payload)["Running"]);
+                        crashing.Dispose();
+                        lifecycle.Where(m => State(m) == "lost").FirstAsync().Timeout(Wait).Wait();
+                        second = Serve(port);
+                        Publish(second, true);
+                        var after = lifecycle.Where(m => State(m) == "started" && Instance(m) != Instance(before)).FirstAsync().Timeout(Wait).Wait();
+                        Assert.AreEqual(second.Instance, Instance(after));
+                        var state = client.Events("State").Where(m => (bool)((JObject)m.Payload)["Running"]).FirstAsync().Timeout(Wait).Wait();
+                        Assert.AreEqual(1, state.Seq, "the new server's State seq 1 is not the old server's seq 1");
+                    }
+                }
+            }
+            finally
+            {
+                second?.Dispose();
+                first.Dispose();
+            }
+        }
+
+        /// <summary>Forwards TCP to the server; can freeze the connections it has, which then neither carry data nor close.</summary>
+        sealed class StallingProxy : IDisposable
+        {
+            readonly System.Net.Sockets.TcpListener listener;
+            readonly int target;
+            readonly List<Pipe> pipes = new List<Pipe>();
+
+            sealed class Pipe
+            {
+                public volatile bool Stalled;
+                public System.Net.Sockets.TcpClient A, B;
+            }
+
+            public StallingProxy(int target)
+            {
+                this.target = target;
+                listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+                listener.Start();
+                Port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+                Task.Run(Accept);
+            }
+
+            public int Port { get; }
+
+            public void StallExisting()
+            {
+                lock (pipes) foreach (var pipe in pipes) pipe.Stalled = true;
+            }
+
+            async Task Accept()
+            {
+                while (true)
+                {
+                    System.Net.Sockets.TcpClient a;
+                    try { a = await listener.AcceptTcpClientAsync(); }
+                    catch (Exception) { return; }
+                    var b = new System.Net.Sockets.TcpClient();
+                    await b.ConnectAsync(System.Net.IPAddress.Loopback, target);
+                    var pipe = new Pipe { A = a, B = b };
+                    lock (pipes) pipes.Add(pipe);
+                    _ = Pump(pipe, a.GetStream(), b.GetStream());
+                    _ = Pump(pipe, b.GetStream(), a.GetStream());
+                }
+            }
+
+            static async Task Pump(Pipe pipe, System.IO.Stream from, System.IO.Stream to)
+            {
+                var buffer = new byte[8192];
+                try
+                {
+                    int n;
+                    while ((n = await from.ReadAsync(buffer, 0, buffer.Length)) > 0)
+                        if (!pipe.Stalled) await to.WriteAsync(buffer, 0, n);
+                }
+                catch (Exception) { }
+                if (pipe.Stalled) return;
+                pipe.A.Close();
+                pipe.B.Close();
+            }
+
+            public void Dispose()
+            {
+                listener.Stop();
+                lock (pipes) foreach (var pipe in pipes) { pipe.A.Close(); pipe.B.Close(); }
+            }
+        }
+
+        /// <summary>Connections that stop carrying data without closing are replaced once the heartbeat goes silent.</summary>
+        [TestMethod]
+        public void ReopensStreamsThatGoSilent()
+        {
+            var port = Ports.Free();
+            using (var server = Serve(port))
+            using (var proxy = new StallingProxy(port))
+            using (AnswerStart(server))
+            using (var warnings = new Warnings($"http://127.0.0.1:{proxy.Port}"))
+            using (var client = Connect(proxy.Port, host: "127.0.0.1"))
+            {
+                var lifecycle = client.Events(ManagedChannels.Lifecycle).Replay();
+                using (lifecycle.Connect())
+                {
+                    var started = lifecycle.Where(m => State(m) == "started").FirstAsync().Timeout(Wait).Wait();
+                    client.Events(ManagedChannels.Heartbeat).Skip(1).FirstAsync().Timeout(Wait).Wait();
+                    System.Threading.Thread.Sleep(300); // every stream's connection is open
+                    proxy.StallExisting();
+                    lifecycle.Where(m => State(m) == "lost").FirstAsync().Timeout(Wait).Wait();
+                    var back = lifecycle.SkipWhile(m => State(m) != "lost").Where(m => State(m) == "started").FirstAsync().Timeout(Wait).Wait();
+                    Assert.AreEqual(Instance(started), Instance(back), "the same server, heard again");
+                    Assert.AreEqual(1, warnings.Lines.Length, "one warning for the outage, not one per stream: " + string.Join(" | ", warnings.Lines));
+                    Assert.AreEqual("s1", (string)((JObject)client.Request("Start", new Fip.StartRequest()).Timeout(Wait).Wait().Payload)["SessionId"]);
+                }
             }
         }
 

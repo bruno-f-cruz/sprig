@@ -161,6 +161,9 @@ class ZmqClientTransport:
         if events:
             self._events_addr = events.replace("*", self.host).replace("0.0.0.0", self.host)
 
+    def reconnect(self) -> None:
+        """Nothing to do: ZeroMQ reconnects a socket whose connection fails."""
+
     async def close(self) -> None:
         self._reader.cancel()
         with contextlib.suppress(asyncio.CancelledError):

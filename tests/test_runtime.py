@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import itertools
 import json
+import logging
 import sys
 import threading
 import typing as t
@@ -568,45 +569,173 @@ async def test_http_transport() -> None:
         await server.stop()
 
 
-async def test_http_client_reconnects_after_server_restart() -> None:
-    pytest.importorskip("fastapi")
-    from sprig.transports import HttpServerTransport
+async def _collect(subscription: t.AsyncIterator[t.Any], into: list[t.Any]) -> None:
+    async for item in subscription:
+        into.append(item)
 
-    port = free_port()
+
+async def _until(condition: t.Callable[[], bool], message: str, timeout: float = 5) -> None:
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout
+    while not condition():
+        assert loop.time() < deadline, message
+        await asyncio.sleep(0.02)
+
+
+def _serving(transport: str) -> tuple[str, t.Callable[[], t.Any]]:
+    """The client URL and a factory of server transports on fixed ports, so a second server takes the first's place."""
+    if transport == "http":
+        pytest.importorskip("fastapi")
+        from sprig.transports import HttpServerTransport
+
+        port = free_port()
+        return f"http://127.0.0.1:{port}", lambda: HttpServerTransport("127.0.0.1", port)
+    rpc, events = free_ports()
+    return f"zmq://localhost:{rpc}", lambda: ZmqServerTransport(f"tcp://*:{rpc}", f"tcp://*:{events}")
+
+
+def _stream_warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [
+        r.getMessage() for r in caplog.records if r.name == "sprig.transports.http" and r.levelno == logging.WARNING
+    ]
+
+
+@pytest.mark.parametrize("transport", ["zmq", "http"])
+async def test_client_follows_a_server_restart(transport: str, caplog: pytest.LogCaptureFixture) -> None:
+    """The old server numbered State 1..3, the new one numbers from 1 again: a subscription open across the restart
+    gets the new server's retained value and live events, and the lifecycle says stopping, never lost."""
+    caplog.set_level(logging.WARNING, logger="sprig.transports.http")
+    url, serve = _serving(transport)
     first = Server(BehaviorProtocol, heartbeat_period=0.2)
-    Behavior(first)
-    await first.start(HttpServerTransport("127.0.0.1", port))
     second = Server(BehaviorProtocol, heartbeat_period=0.2)
-    Behavior(second)
+    await first.start(serve())
+    await first.publish(BehaviorProtocol.state, TaskState(running=False))
+    lifecycle: list[t.Any] = []
+    states: list[t.Any] = []
+    tasks: list[asyncio.Task[None]] = []
+    try:
+        async with await connect(url, BehaviorProtocol) as client:
+            tasks += [
+                asyncio.create_task(_collect(client.listen(BehaviorProtocol.lifecycle), lifecycle)),
+                asyncio.create_task(_collect(client.listen(BehaviorProtocol.state), states)),
+            ]
+            await _until(lambda: bool(lifecycle) and len(states) == 1, "the first server's lifecycle and State")
+            for _ in range(2):
+                await first.publish(BehaviorProtocol.state, TaskState(running=False))
+            await _until(lambda: len(states) == 3, "the first server's State events")
+            await first.stop()
+            await _until(lambda: lifecycle[-1].payload.state == "stopping", "no stopping")
+            # Over HTTP, long enough for reconnects to fail (a refused connect takes about 2 s on Windows).
+            await asyncio.sleep(4 if transport == "http" else 0.5)
+            await second.start(serve())
+            await second.publish(BehaviorProtocol.state, TaskState(running=True))
+            await _until(lambda: lifecycle[-1].payload.instance == second.instance, "the new instance never arrived")
+            await _until(lambda: len(states) == 4, "the new server's retained State (seq 1) never arrived")
+            await second.publish(BehaviorProtocol.state, TaskState(running=False))
+            await _until(lambda: len(states) == 5, "the new server's live State (seq 2) never arrived")
+    finally:
+        for task in tasks:
+            task.cancel()
+        await second.stop()
+    assert [(e.seq, e.payload.running) for e in states] == [(1, False), (2, False), (3, False), (1, True), (2, False)]
+    assert [e.payload.state for e in lifecycle] == ["started", "stopping", "started"]
+    if transport == "http":
+        assert len(_stream_warnings(caplog)) == 1, _stream_warnings(caplog)
+
+
+@pytest.mark.parametrize("transport", ["zmq", "http"])
+async def test_client_reports_the_new_instance_after_a_crash(transport: str) -> None:
+    url, serve = _serving(transport)
+    first = Server(BehaviorProtocol, heartbeat_period=0.2)
+    second = Server(BehaviorProtocol, heartbeat_period=0.2)
+    crashing = serve()
+    await first.start(crashing)
+    await first.publish(BehaviorProtocol.state, TaskState(running=False))
+    lifecycle: list[t.Any] = []
+    states: list[t.Any] = []
+    tasks: list[asyncio.Task[None]] = []
+    try:
+        async with await connect(url, BehaviorProtocol) as client:
+            tasks += [
+                asyncio.create_task(_collect(client.listen(BehaviorProtocol.lifecycle), lifecycle)),
+                asyncio.create_task(_collect(client.listen(BehaviorProtocol.state), states)),
+            ]
+            await _until(lambda: bool(lifecycle) and len(states) == 1, "the first server's lifecycle and State")
+            assert first._heartbeat_task is not None
+            first._heartbeat_task.cancel()  # a crash: the heartbeat stops and nothing says goodbye
+            await crashing.stop()
+            await _until(lambda: lifecycle[-1].payload.state == "lost", "no lost")
+            await second.start(serve())
+            await second.publish(BehaviorProtocol.state, TaskState(running=True))
+            await _until(lambda: lifecycle[-1].payload.instance == second.instance, "the new instance never arrived")
+            await _until(lambda: len(states) == 2, "the new server's State (seq 1, like the old one's) never arrived")
+    finally:
+        for task in tasks:
+            task.cancel()
+        await second.stop()
+    assert lifecycle[-1].payload.state == "started"
+    assert [(e.seq, e.payload.running) for e in states] == [(1, False), (1, True)]
+
+
+class StallingProxy:
+    """Forwards TCP to a server; can freeze the connections it has, which then neither carry data nor close."""
+
+    def __init__(self, target: int) -> None:
+        self.target = target
+        self.stalled: list[bool] = []
+
+    async def start(self) -> int:
+        self._server = await asyncio.start_server(self._pipe, "127.0.0.1", 0)
+        return int(self._server.sockets[0].getsockname()[1])
+
+    def stall_existing(self) -> None:
+        self.stalled[:] = [True] * len(self.stalled)
+
+    async def _pipe(self, client_r: asyncio.StreamReader, client_w: asyncio.StreamWriter) -> None:
+        server_r, server_w = await asyncio.open_connection("127.0.0.1", self.target)
+        index = len(self.stalled)
+        self.stalled.append(False)
+
+        async def pump(r: asyncio.StreamReader, w: asyncio.StreamWriter) -> None:
+            with contextlib.suppress(OSError):
+                while data := await r.read(65536):
+                    if not self.stalled[index]:
+                        w.write(data)
+                        await w.drain()
+            if not self.stalled[index]:
+                w.close()
+
+        await asyncio.gather(pump(client_r, server_w), pump(server_r, client_w))
+
+    async def stop(self) -> None:
+        self._server.close()
+
+
+async def test_http_client_reopens_streams_that_go_silent(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.WARNING, logger="sprig.transports.http")
+    url, serve = _serving("http")
+    server = Server(BehaviorProtocol, heartbeat_period=0.2)
+    Behavior(server)
+    await server.start(serve())
+    proxy = StallingProxy(int(url.rsplit(":", 1)[1]))
+    port = await proxy.start()
+    lifecycle: list[t.Any] = []
     try:
         async with await connect(f"http://127.0.0.1:{port}", BehaviorProtocol) as client:
-            assert (await client.listen(BehaviorProtocol.lifecycle).first(timeout=3)).payload.instance == first.instance
-            back = asyncio.create_task(
-                client.listen(BehaviorProtocol.lifecycle).first(
-                    lambda e: e.payload.instance == second.instance, timeout=8
-                )
-            )
-            seen: list[str] = []
-
-            async def record() -> None:
-                async for event in client.listen(BehaviorProtocol.lifecycle):
-                    seen.append(event.payload.state)
-
-            recording = asyncio.create_task(record())
-            await asyncio.sleep(0.1)
-            await first.stop()
-            await asyncio.sleep(0.5)
-            await second.start(HttpServerTransport("127.0.0.1", port))
-            await second.publish(BehaviorProtocol.state, TaskState(running=True))
-            loop = asyncio.get_running_loop()
-            t0 = loop.time()
-            assert (await back).payload.state == "started"
-            assert loop.time() - t0 < 5, "the new instance arrived too late"
-            assert (await client.listen(BehaviorProtocol.state).first(timeout=5)).payload.running is True
-            recording.cancel()
-            assert seen == ["started", "stopping", "started"], seen
+            task = asyncio.create_task(_collect(client.listen(BehaviorProtocol.lifecycle), lifecycle))
+            await _until(lambda: bool(lifecycle), "no lifecycle")
+            await client.listen(BehaviorProtocol.heartbeat).first(timeout=5)
+            await asyncio.sleep(0.3)  # every stream's connection is open
+            proxy.stall_existing()
+            await _until(lambda: lifecycle[-1].payload.state == "lost", "no lost")
+            await _until(lambda: lifecycle[-1].payload.state == "started", "the streams never reopened")
+            assert lifecycle[-1].payload.instance == server.instance
+            assert (await client.invoke(BehaviorProtocol.start, Empty())).payload.session_id == "s1"
+            task.cancel()
     finally:
-        await second.stop()
+        await proxy.stop()
+        await server.stop()
+    assert len(_stream_warnings(caplog)) == 1, _stream_warnings(caplog)
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="the Proactor loop is the Windows default")

@@ -40,6 +40,9 @@ namespace Sprig
 
         /// <summary>The "bound" entries of the server's Describe reply.</summary>
         void OnDescribed(IReadOnlyDictionary<string, string> bound);
+
+        /// <summary>The server's heartbeat stopped: replace any connection that may be silently dead.</summary>
+        void OnLost();
     }
 
     public interface IClientHost
