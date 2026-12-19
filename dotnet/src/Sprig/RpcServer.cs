@@ -437,7 +437,9 @@ namespace Sprig
             }).ToList();
             var stopping = managed ? Event(ManagedChannels.Lifecycle, LifecycleOf(LifecycleState.Stopping)) : null;
             // Every transport says farewell and flushes at the same time, so a stop takes one flush, not one per transport.
-            var closed = Task.WhenAll(transports.Select(transport => Task.Run(() =>
+            // Each close blocks for the flush, so it gets its own thread: on the thread pool the farewell waited for the
+            // pool to grow (seconds on a busy 2-core machine) and the flush held a worker that late requests need.
+            var closed = Task.WhenAll(transports.Select(transport => Task.Factory.StartNew(() =>
             {
                 try
                 {
@@ -448,7 +450,7 @@ namespace Sprig
                     });
                 }
                 catch (Exception e) { Trace.TraceError($"{Name}: closing a transport failed: {e}"); }
-            }))).ContinueWith(_ => { lock (delivery) messages.OnCompleted(); }, TaskScheduler.Default);
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default))).ContinueWith(_ => { lock (delivery) messages.OnCompleted(); }, TaskScheduler.Default);
             // Disposed by a subscriber (a workflow error while handling a message), possibly on a transport's I/O
             // thread that the close needs: finish in the background instead of waiting on itself.
             if (Monitor.IsEntered(delivery)) return;

@@ -62,6 +62,15 @@ namespace Sprig.Tests
         }
 
         /// <summary>Reads one SSE frame (up to the blank line) from a stream.</summary>
+        /// <summary>
+        /// Runs blocking test work on its own thread. On a 2-core net472 runner the pool starts with 2 workers and adds
+        /// about one every half second, so test threads parked on the pool starve the server and net472's HttpClient,
+        /// which starts every request on a pool thread.
+        /// </summary>
+        static Task<T> Background<T>(Func<T> work) => Task.Factory.StartNew(work, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+        static Task Background(Action work) => Task.Factory.StartNew(work, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
         static string ReadFrame(StreamReader reader)
         {
             var frame = new StringBuilder();
@@ -72,7 +81,7 @@ namespace Sprig.Tests
 
         static string NextFrame(StreamReader reader)
         {
-            var frame = Task.Run(() => ReadFrame(reader));
+            var frame = Background(() => ReadFrame(reader));
             Assert.IsTrue(frame.Wait(Wait), "no SSE frame");
             return frame.Result;
         }
@@ -193,8 +202,7 @@ namespace Sprig.Tests
                 using (subscription)
                 using (s.Server.Claim("Start"))
                 {
-                    // Sent without a blocked thread each: on a 2-core net472 runner the pool starts with 2 workers and adds
-                    // about two a second, so 20 threads parked on .Result could not even send the requests within the deadline.
+                    // Sent without a blocked thread each (see Background).
                     var calls = Enumerable.Range(0, 20).Select(_ => PostAsync(s.Http, "/rpc/Start", "{}")).ToArray();
                     Assert.IsTrue(Task.WaitAll(calls, TimeSpan.FromSeconds(10)), "not every request was answered");
                     Assert.IsTrue(calls.All(c => c.Result.StatusCode == HttpStatusCode.OK));
@@ -224,12 +232,12 @@ namespace Sprig.Tests
                 using (server.Messages.Where(m => m.Name == "Measure").Subscribe(_ => { if (Interlocked.Increment(ref arrivals) == 2) bothArrived.Set(); }))
                 {
                     var watch = new Stopwatch();
-                    var overHttp = Task.Run(() => { var r = Post(http, "/rpc/Measure", "{}"); return (r, at: watch.Elapsed); });
-                    var overZmq = Task.Run(() => { var r = client.Send("Measure", new Fip.MeasureRequest()).Wait(); return (r, at: watch.Elapsed); });
+                    var overHttp = Background(() => { var r = Post(http, "/rpc/Measure", "{}"); return (r, at: watch.Elapsed); });
+                    var overZmq = Background(() => { var r = client.Send("Measure", new Fip.MeasureRequest()).Wait(); return (r, at: watch.Elapsed); });
                     Assert.IsTrue(bothArrived.Wait(Wait), "the requests did not reach the server");
 
                     watch.Start();
-                    var disposing = Task.Run(() => server.Dispose());
+                    var disposing = Background(() => server.Dispose());
                     Assert.IsTrue(Task.WaitAll(new Task[] { overHttp, overZmq }, Wait), "a pending request was not answered");
                     Assert.AreEqual(HttpStatusCode.ServiceUnavailable, overHttp.Result.r.StatusCode);
                     Assert.AreEqual(ErrorCode.ServerStopped, (string)Body(overHttp.Result.r)["payload"]["code"]);
@@ -274,7 +282,7 @@ namespace Sprig.Tests
                 Assert.AreEqual(1L, (long)data["seq"]);
 
                 s.Server.Publish(ManagedChannels.Heartbeat, new Heartbeat { Code = HeartbeatCode.Warning, Message = "live" });
-                var live = Task.Run(() => ReadFrame(reader));
+                var live = Background(() => ReadFrame(reader));
                 Assert.IsTrue(live.Wait(Wait), "no live event");
                 StringAssert.StartsWith(live.Result, "id: 2\nevent: Heartbeat\ndata: {");
                 StringAssert.Contains(live.Result, "\"live\"");
@@ -286,11 +294,11 @@ namespace Sprig.Tests
         {
             using (var s = new Served())
             {
-                var opened = Task.Run(() => OpenEvents(s.Http, "Frames"));
+                var opened = Background(() => OpenEvents(s.Http, "Frames"));
                 Assert.IsTrue(opened.Wait(Wait), "no response headers before the first event");
                 Assert.AreEqual(":\n", NextFrame(opened.Result), "an SSE comment opens the stream");
                 s.Server.Publish("Frames", new Fip.FrameStats { Fps = 20, FramesAcquired = 3 });
-                var frame = Task.Run(() => ReadFrame(opened.Result));
+                var frame = Background(() => ReadFrame(opened.Result));
                 Assert.IsTrue(frame.Wait(Wait), "no event");
                 StringAssert.StartsWith(frame.Result, "id: 1\nevent: Frames\ndata: {");
             }
@@ -345,16 +353,16 @@ namespace Sprig.Tests
                 var arrived = s.Server.Messages.FirstAsync(m => m.Name == "Measure").Timeout(Wait).ToTask();
                 var lifecycle = OpenEvents(s.Http, "Lifecycle");
                 StringAssert.Contains(NextFrame(lifecycle), "\"started\"");
-                var running = Task.Run(() => Post(s.Http, "/rpc/Measure", "{}"));
+                var running = Background(() => Post(s.Http, "/rpc/Measure", "{}"));
                 arrived.Wait();
 
                 var watch = Stopwatch.StartNew();
-                var disposing = Task.Run(() => s.Server.Dispose());
+                var disposing = Background(() => s.Server.Dispose());
                 Assert.IsTrue(running.Wait(Wait), "the running request was not answered");
                 Assert.AreEqual(HttpStatusCode.ServiceUnavailable, running.Result.StatusCode);
                 Assert.AreEqual(ErrorCode.ServerStopped, (string)Body(running.Result)["payload"]["code"]);
                 StringAssert.Contains(NextFrame(lifecycle), "\"stopping\"");
-                var end = Task.Run(() => (frame: ReadFrame(lifecycle), at: watch.Elapsed));
+                var end = Background(() => (frame: ReadFrame(lifecycle), at: watch.Elapsed));
 
                 Thread.Sleep(200);
                 Assert.IsFalse(disposing.IsCompleted, "the server stays up for the flush");
