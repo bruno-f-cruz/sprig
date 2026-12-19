@@ -7,9 +7,9 @@ tags: [client, python, typing]
 timestamp: 2026-12-19T00:00:00Z
 ---
 
-`connect("zmq://host[:port]" | "http://host[:port]", protocol=None, timeout=10.0, name=None)` fetches `describe` and refuses another protocol or major version. Without a port, the protocol's spec gives it; with none there, `connect` raises (no default ports).
+`connect("zmq://host[:port]" | "http://host[:port]", protocol=None, timeout=10.0, name=None)` fetches `describe` and refuses another protocol or major version. Without a port, the protocol's spec gives it; with none there, `connect` raises (no default ports). A server that does not answer `describe` within the timeout makes `connect` raise `TimeoutError`, on both transports.
 
-- `invoke(FipProtocol.start, StartRequest(...))` -> `Reply[StartReply]`; error replies and timeouts come back with `reply.error` set; `reply.raise_from_error()` raises `RemoteError` (`.error` = typed declared error) or returns the payload. Only misuse raises (`ParamsError` before sending, unknown operation, closed client).
+- `invoke(FipProtocol.start, StartRequest(...))` -> `Reply[StartReply]`; error replies and timeouts come back with `reply.error` set (over HTTP too: a server that does not answer in time, or cannot be reached, gives `timeout` at the deadline, as over ZeroMQ and in the C# client); `reply.raise_from_error()` raises `RemoteError` (`.error` = typed declared error) or returns the payload. Only misuse raises (`ParamsError` before sending, unknown operation, closed client).
 - `listen(FipProtocol.frames)` -> `Subscription[Event[FrameStats]]`, subscribed at the call; drops re-sent retained values (same `seq` and `timestamp`), delivers an event with a lower `seq` as new (a restarted server), counts gaps; `.first(predicate, timeout)`.
 - `send(FipProtocol.led_power, LedPower(...))`.
 - `client.module`: the protocol module built from the manifest (`sprig.load`), for servers whose code you do not have.

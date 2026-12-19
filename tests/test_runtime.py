@@ -569,6 +569,56 @@ async def test_http_transport() -> None:
         await server.stop()
 
 
+async def test_http_timeout_is_an_error_value() -> None:
+    pytest.importorskip("fastapi")
+    from sprig.transports import HttpServerTransport
+
+    port = free_port()
+    server = Server(FipProtocol, timeout=30)
+
+    async def never(request: Request[MeasureRequest]) -> MeasureReply:
+        await asyncio.sleep(30)
+        raise AssertionError("not reached")
+
+    server.handle(FipProtocol.start)(lambda r: StartReply(session_id="x"))
+    server.handle(FipProtocol.stop)(lambda r: None)
+    server.handle(FipProtocol.measure)(never)
+    await server.start(HttpServerTransport("127.0.0.1", port))
+    try:
+        async with await connect(f"http://127.0.0.1:{port}", FipProtocol, timeout=0.5) as fip:
+            reply = await fip.invoke(FipProtocol.measure, MeasureRequest())
+            assert reply.error is not None and reply.error.code == ErrorCode.TIMEOUT
+            assert reply.source == fip.name, "the client reported it"
+    finally:
+        await server.stop()
+
+
+async def test_http_unreachable_server_is_an_error_value() -> None:
+    pytest.importorskip("fastapi")
+    from sprig.transports import HttpServerTransport
+
+    port = free_port()
+    server = Server(BehaviorProtocol)
+    Behavior(server)
+    await server.start(HttpServerTransport("127.0.0.1", port))
+    stopped = False
+    try:
+        async with await connect(f"http://127.0.0.1:{port}", BehaviorProtocol, timeout=0.5) as client:
+            await server.stop()
+            stopped = True
+            reply = await client.invoke(BehaviorProtocol.start, Empty())
+            assert reply.error is not None and reply.error.code == ErrorCode.TIMEOUT, reply.error
+    finally:
+        if not stopped:
+            await server.stop()
+
+
+async def test_http_connect_to_nothing_times_out() -> None:
+    pytest.importorskip("fastapi")
+    with pytest.raises(TimeoutError):
+        await connect(f"http://127.0.0.1:{free_port()}", BehaviorProtocol, timeout=0.3)
+
+
 async def _collect(subscription: t.AsyncIterator[t.Any], into: list[t.Any]) -> None:
     async for item in subscription:
         into.append(item)

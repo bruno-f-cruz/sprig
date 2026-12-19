@@ -232,6 +232,19 @@ class HttpClientTransport:
         await asyncio.gather(*self._closing, return_exceptions=True)
 
     async def request(self, envelope: dict[str, t.Any], timeout: float) -> dict[str, t.Any]:
+        """Raises ``TimeoutError`` when no answer arrives within ``timeout``, like the ZeroMQ transport. A server
+        that cannot be reached is not retried and is reported the same way at the deadline, as the C# client does."""
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + timeout
+        try:
+            return await self._request(envelope, timeout)
+        except httpx.TimeoutException as e:
+            raise TimeoutError(f"no answer within {timeout} s") from e
+        except httpx.TransportError as e:
+            await asyncio.sleep(max(0.0, deadline - loop.time()))
+            raise TimeoutError(f"{self._base}: {e!r}") from e
+
+    async def _request(self, envelope: dict[str, t.Any], timeout: float) -> dict[str, t.Any]:
         headers = {"x-sprig-id": envelope["id"], "x-sprig-source": envelope["source"]}
         async with self._client() as http:
             if envelope["name"] == DESCRIBE:
