@@ -32,8 +32,8 @@ namespace Sprig.Http
         readonly object streamsGate = new object();
         readonly HashSet<string> open = new HashSet<string>(); // under streamsGate
         bool outage; // under streamsGate: a warning went out, and not every stream is open again yet
-        HttpClient http; // under streamsGate, with streams: both are replaced when the server goes silent
-        CancellationTokenSource streams;
+        Connection connection; // under streamsGate, with streams: both are replaced when the server goes silent
+        CancellationTokenSource streams; // a replaced one stays undisposed: streams may still register on its token
         Task notifying = Task.FromResult(true);
         IClientHost host;
         int streaming;
@@ -45,7 +45,7 @@ namespace Sprig.Http
         public HttpClientTransport(string baseUrl)
         {
             BaseUrl = baseUrl.TrimEnd('/');
-            http = NewClient();
+            connection = new Connection(NewClient());
             streams = CancellationTokenSource.CreateLinkedTokenSource(closing.Token);
 #if NETFRAMEWORK
             // net472 sends headers and body in separate packets; with Nagle on, each small POST waits for an ACK.
@@ -63,9 +63,44 @@ namespace Sprig.Http
             return client;
         }
 
-        HttpClient Http
+        /// <summary>
+        /// An HttpClient and the requests in flight on it. One replaced when the server went silent is disposed once
+        /// its last request ends (with a reply, an error or its deadline), so a slow but live server's replies still arrive.
+        /// </summary>
+        sealed class Connection
         {
-            get { lock (streamsGate) return http; }
+            int requests;
+            int retired;
+
+            public Connection(HttpClient client)
+            {
+                Client = client;
+            }
+
+            public HttpClient Client { get; }
+
+            public void Begin() => Interlocked.Increment(ref requests);
+
+            public void End()
+            {
+                if (Interlocked.Decrement(ref requests) == 0 && Volatile.Read(ref retired) == 1) Client.Dispose();
+            }
+
+            public void Retire()
+            {
+                Volatile.Write(ref retired, 1);
+                if (Volatile.Read(ref requests) == 0) Client.Dispose();
+            }
+        }
+
+        /// <summary>The current connection, counted as in use until <see cref="Connection.End"/>.</summary>
+        Connection Acquire()
+        {
+            lock (streamsGate)
+            {
+                connection.Begin();
+                return connection;
+            }
         }
 
         /// <summary>The server's address, e.g. <c>http://rig-3:6557</c>.</summary>
@@ -105,9 +140,10 @@ namespace Sprig.Http
                 {
                     request.Headers.Add("x-sprig-id", id);
                     request.Headers.Add("x-sprig-source", (string)message["source"]);
+                    var used = Acquire();
                     try
                     {
-                        using (var response = await Http.SendAsync(request, cancel.Token).ConfigureAwait(false))
+                        using (var response = await used.Client.SendAsync(request, cancel.Token).ConfigureAwait(false))
                         {
                             var body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
                             if (IsClosed) return;
@@ -128,6 +164,10 @@ namespace Sprig.Http
                     {
                         if (!describe) return;
                         failure = e.Message;
+                    }
+                    finally
+                    {
+                        used.End();
                     }
                 }
                 // The client's own Describe has no deadline: keep asking until a server answers, as ZeroMQ waits to connect.
@@ -156,11 +196,16 @@ namespace Sprig.Http
             {
                 request.Headers.Add("x-sprig-source", (string)message["source"]);
                 request.Headers.Add("x-sprig-seq", ((long?)message["seq"] ?? 0).ToString(CultureInfo.InvariantCulture));
+                var used = Acquire();
                 try
                 {
-                    using (await Http.SendAsync(request, cancel.Token).ConfigureAwait(false)) { }
+                    using (await used.Client.SendAsync(request, cancel.Token).ConfigureAwait(false)) { }
                 }
                 catch (Exception e) when (e is HttpRequestException || e is OperationCanceledException || e is IOException || e is ObjectDisposedException) { }
+                finally
+                {
+                    used.End();
+                }
             }
         }
 
@@ -184,22 +229,23 @@ namespace Sprig.Http
 
         /// <summary>
         /// A connection whose peer vanished (power loss, a pulled cable) never ends on its own, so a silent heartbeat
-        /// drops every connection, pooled ones included, and the streams reopen on new ones.
+        /// ends every stream at once and they reopen on a new client. New requests use it too, avoiding pooled
+        /// connections that may be dead; requests in flight finish on the old one, which goes once they have.
         /// </summary>
         public void OnLost()
         {
             CancellationTokenSource silent;
-            HttpClient old;
+            Connection old;
             lock (streamsGate)
             {
                 if (IsClosed) return;
                 silent = streams;
-                old = http;
+                old = connection;
                 streams = CancellationTokenSource.CreateLinkedTokenSource(closing.Token);
-                http = NewClient();
+                connection = new Connection(NewClient());
+                old.Retire();
             }
             silent.Cancel();
-            old.Dispose();
         }
 
         async Task Stream(string channel)
@@ -210,7 +256,7 @@ namespace Sprig.Http
                 CancellationToken token;
                 lock (streamsGate)
                 {
-                    client = http;
+                    client = connection.Client;
                     token = streams.Token;
                 }
                 try { await Read(client, channel, token).ConfigureAwait(false); }
@@ -293,7 +339,7 @@ namespace Sprig.Http
         {
             if (IsClosed) return;
             closing.Cancel();
-            Http.Dispose();
+            lock (streamsGate) connection.Client.Dispose();
         }
     }
 }

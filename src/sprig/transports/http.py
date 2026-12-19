@@ -36,8 +36,6 @@ logger = logging.getLogger(__name__)
 RECONNECT_DELAY = 1.0
 """Seconds before a client reopens an event stream that ended or failed."""
 
-_SILENT = "silent"  # the reason a reader is cancelled when the server goes silent
-
 _STATUS = {
     ErrorCode.METHOD_NOT_FOUND: 404,
     ErrorCode.INVALID_PARAMS: 422,
@@ -172,7 +170,10 @@ class HttpClientTransport:
         self._base = url.rstrip("/")
         self._closed = False
         self._readers: set[asyncio.Task[None]] = set()
-        self._dropped: set[asyncio.Task[None]] = set()  # closing the clients replaced by reconnect()
+        self._requests: dict[httpx.AsyncClient, int] = {}  # requests in flight per client
+        self._retired: set[httpx.AsyncClient] = set()  # replaced by reconnect(), closed once their requests end
+        self._closing: set[asyncio.Task[None]] = set()
+        self._silenced = 0  # reconnect() calls so far; a reader started before one was dropped, not failed
         self._streams = 0  # event streams wanted
         self._open = 0  # event streams open
         self._outage = False  # a warning went out, and not every stream is open again yet
@@ -184,46 +185,70 @@ class HttpClientTransport:
         pass
 
     def reconnect(self) -> None:
-        """The server went silent: drop every connection, pooled ones included, and reopen the event streams."""
+        """The server went silent: reopen the event streams at once on a new client, which new requests use too.
+
+        Pooled connections may be dead, so nothing new goes through the old client; requests already in flight
+        finish on it (a slow server may still answer), and it closes once the last one ends.
+        """
         if self._closed:
             return
         silent, self._http = self._http, httpx.AsyncClient(base_url=self._base, timeout=None)
+        self._silenced += 1
         for reader in list(self._readers):
-            reader.cancel(_SILENT)
-        task = asyncio.get_running_loop().create_task(silent.aclose())
-        self._dropped.add(task)
-        task.add_done_callback(self._dropped.discard)
+            reader.cancel()
+        if self._requests.get(silent):
+            self._retired.add(silent)
+        else:
+            self._close_later(silent)
+
+    def _close_later(self, client: httpx.AsyncClient) -> None:
+        task = asyncio.get_running_loop().create_task(client.aclose())
+        self._closing.add(task)
+        task.add_done_callback(self._closing.discard)
+
+    @contextlib.asynccontextmanager
+    async def _client(self) -> t.AsyncIterator[httpx.AsyncClient]:
+        """The current client, counted as in use while a request runs on it."""
+        client = self._http
+        self._requests[client] = self._requests.get(client, 0) + 1
+        try:
+            yield client
+        finally:
+            self._requests[client] -= 1
+            if not self._requests[client]:
+                del self._requests[client]
+                if client in self._retired:
+                    self._retired.discard(client)
+                    self._close_later(client)
 
     async def close(self) -> None:
         self._closed = True
         for reader in list(self._readers):
             reader.cancel()
+        for client in self._retired:
+            self._close_later(client)
+        self._retired.clear()
         await self._http.aclose()
+        await asyncio.gather(*self._closing, return_exceptions=True)
 
     async def request(self, envelope: dict[str, t.Any], timeout: float) -> dict[str, t.Any]:
-        if envelope["name"] == DESCRIBE:
-            r = await self._http.get(
-                "/describe",
-                headers={"x-sprig-id": envelope["id"], "x-sprig-source": envelope["source"]},
-                timeout=timeout,
-            )
-            if r.status_code != 200:
-                return t.cast(dict[str, t.Any], r.json())
-            return dump(Reply[t.Any](name=DESCRIBE, id=envelope["id"], source="http", payload=r.json()))
-        r = await self._http.post(
-            f"/rpc/{envelope['name']}",
-            json=envelope["payload"],
-            headers={"x-sprig-id": envelope["id"], "x-sprig-source": envelope["source"]},
-            timeout=timeout,
-        )
-        return t.cast(dict[str, t.Any], r.json())
+        headers = {"x-sprig-id": envelope["id"], "x-sprig-source": envelope["source"]}
+        async with self._client() as http:
+            if envelope["name"] == DESCRIBE:
+                r = await http.get("/describe", headers=headers, timeout=timeout)
+                if r.status_code != 200:
+                    return t.cast(dict[str, t.Any], r.json())
+                return dump(Reply[t.Any](name=DESCRIBE, id=envelope["id"], source="http", payload=r.json()))
+            r = await http.post(f"/rpc/{envelope['name']}", json=envelope["payload"], headers=headers, timeout=timeout)
+            return t.cast(dict[str, t.Any], r.json())
 
     async def notify(self, envelope: dict[str, t.Any]) -> None:
-        r = await self._http.post(
-            f"/events/{envelope['name']}",
-            json=envelope["payload"],
-            headers={"x-sprig-source": envelope["source"], "x-sprig-seq": str(envelope["seq"])},
-        )
+        async with self._client() as http:
+            r = await http.post(
+                f"/events/{envelope['name']}",
+                json=envelope["payload"],
+                headers={"x-sprig-source": envelope["source"], "x-sprig-seq": str(envelope["seq"])},
+            )
         r.raise_for_status()
 
     async def events(self, channel: str) -> t.AsyncIterator[dict[str, t.Any]]:
@@ -247,6 +272,7 @@ class HttpClientTransport:
     async def _read(self, channel: str, out: asyncio.Queue[dict[str, t.Any] | None]) -> None:
         """Puts each event of one stream on ``out``, then None when the stream ends, fails or is dropped."""
         opened = False
+        silenced = self._silenced
         try:
             async with self._http.stream("GET", f"/events/{channel}") as r:
                 r.raise_for_status()
@@ -262,8 +288,8 @@ class HttpClientTransport:
                         with contextlib.suppress(json.JSONDecodeError):
                             out.put_nowait(json.loads("\n".join(data)))
                         data = []
-        except asyncio.CancelledError as e:
-            if e.args == (_SILENT,):
+        except asyncio.CancelledError:
+            if self._silenced != silenced:
                 self._failed(channel, "the server's heartbeat stopped")
             raise
         except (httpx.HTTPError, RuntimeError) as e:  # RuntimeError: the client was replaced or closed

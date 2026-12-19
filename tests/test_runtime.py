@@ -683,6 +683,7 @@ class StallingProxy:
     def __init__(self, target: int) -> None:
         self.target = target
         self.stalled: list[bool] = []
+        self.events: list[bool] = []  # a request on the connection opened an event stream, which holds it from then on
 
     async def start(self) -> int:
         self._server = await asyncio.start_server(self._pipe, "127.0.0.1", 0)
@@ -691,14 +692,21 @@ class StallingProxy:
     def stall_existing(self) -> None:
         self.stalled[:] = [True] * len(self.stalled)
 
+    def stall_event_streams(self) -> None:
+        """Freezes the event streams only: the server goes silent while requests still flow."""
+        self.stalled[:] = [s or e for s, e in zip(self.stalled, self.events, strict=True)]
+
     async def _pipe(self, client_r: asyncio.StreamReader, client_w: asyncio.StreamWriter) -> None:
         server_r, server_w = await asyncio.open_connection("127.0.0.1", self.target)
         index = len(self.stalled)
         self.stalled.append(False)
+        self.events.append(False)
 
         async def pump(r: asyncio.StreamReader, w: asyncio.StreamWriter) -> None:
             with contextlib.suppress(OSError):
                 while data := await r.read(65536):
+                    if r is client_r and data.startswith(b"GET /events/"):
+                        self.events[index] = True
                     if not self.stalled[index]:
                         w.write(data)
                         await w.drain()
@@ -709,6 +717,40 @@ class StallingProxy:
 
     async def stop(self) -> None:
         self._server.close()
+
+
+async def test_http_request_in_flight_across_lost_gets_its_reply() -> None:
+    """The server is live but silent while it works on a request: the lost client still gets the reply."""
+    url, serve = _serving("http")
+    server = Server(BehaviorProtocol, heartbeat_period=0.2)
+
+    @server.handle(BehaviorProtocol.start)
+    async def start(request: Request[Empty]) -> StartTaskReply:
+        await asyncio.sleep(1.5)
+        return StartTaskReply(session_id="slow")
+
+    await server.start(serve())
+    proxy = StallingProxy(int(url.rsplit(":", 1)[1]))
+    port = await proxy.start()
+    lifecycle: list[t.Any] = []
+    try:
+        async with await connect(f"http://127.0.0.1:{port}", BehaviorProtocol, timeout=5) as client:
+            task = asyncio.create_task(_collect(client.listen(BehaviorProtocol.lifecycle), lifecycle))
+            await _until(lambda: bool(lifecycle), "no lifecycle")
+            await client.listen(BehaviorProtocol.heartbeat).first(timeout=5)
+            await asyncio.sleep(0.3)  # every stream's connection is open
+            call = asyncio.create_task(client.invoke(BehaviorProtocol.start, Empty()))
+            await asyncio.sleep(0.1)
+            proxy.stall_event_streams()
+            await _until(lambda: lifecycle[-1].payload.state == "lost", "no lost")
+            assert not (call.done() and call.exception() is None), "the reply came before lost: use a slower handler"
+            reply = await asyncio.wait_for(call, 5)
+            task.cancel()
+    finally:
+        await proxy.stop()
+        await server.stop()
+    assert reply.error is None, reply.error
+    assert reply.payload.session_id == "slow"
 
 
 async def test_http_client_reopens_streams_that_go_silent(caplog: pytest.LogCaptureFixture) -> None:

@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Reactive.Linq;
 using System.Reactive.Threading.Tasks;
+using System.Text;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Newtonsoft.Json.Linq;
@@ -255,6 +256,7 @@ namespace Sprig.Tests
             sealed class Pipe
             {
                 public volatile bool Stalled;
+                public volatile bool Events; // a request on it opened an event stream, which holds it from then on
                 public System.Net.Sockets.TcpClient A, B;
             }
 
@@ -274,6 +276,12 @@ namespace Sprig.Tests
                 lock (pipes) foreach (var pipe in pipes) pipe.Stalled = true;
             }
 
+            /// <summary>Freezes the event streams only: the server goes silent while requests still flow.</summary>
+            public void StallEventStreams()
+            {
+                lock (pipes) foreach (var pipe in pipes) if (pipe.Events) pipe.Stalled = true;
+            }
+
             async Task Accept()
             {
                 while (true)
@@ -285,19 +293,22 @@ namespace Sprig.Tests
                     await b.ConnectAsync(System.Net.IPAddress.Loopback, target);
                     var pipe = new Pipe { A = a, B = b };
                     lock (pipes) pipes.Add(pipe);
-                    _ = Pump(pipe, a.GetStream(), b.GetStream());
-                    _ = Pump(pipe, b.GetStream(), a.GetStream());
+                    _ = Pump(pipe, a.GetStream(), b.GetStream(), inspect: true);
+                    _ = Pump(pipe, b.GetStream(), a.GetStream(), inspect: false);
                 }
             }
 
-            static async Task Pump(Pipe pipe, System.IO.Stream from, System.IO.Stream to)
+            static async Task Pump(Pipe pipe, System.IO.Stream from, System.IO.Stream to, bool inspect)
             {
                 var buffer = new byte[8192];
                 try
                 {
                     int n;
                     while ((n = await from.ReadAsync(buffer, 0, buffer.Length)) > 0)
+                    {
+                        if (inspect && Encoding.ASCII.GetString(buffer, 0, n).StartsWith("GET /events/", StringComparison.Ordinal)) pipe.Events = true;
                         if (!pipe.Stalled) await to.WriteAsync(buffer, 0, n);
+                    }
                 }
                 catch (Exception) { }
                 if (pipe.Stalled) return;
@@ -335,6 +346,36 @@ namespace Sprig.Tests
                     Assert.AreEqual(Instance(started), Instance(back), "the same server, heard again");
                     Assert.AreEqual(1, warnings.Lines.Length, "one warning for the outage, not one per stream: " + string.Join(" | ", warnings.Lines));
                     Assert.AreEqual("s1", (string)((JObject)client.Request("Start", new Fip.StartRequest()).Timeout(Wait).Wait().Payload)["SessionId"]);
+                }
+            }
+        }
+
+        /// <summary>The server is live but silent while it works on a request: the lost client still gets the reply.</summary>
+        [TestMethod]
+        public void RequestInFlightAcrossLostGetsItsReply()
+        {
+            var port = Ports.Free();
+            using (var server = Serve(port))
+            using (var proxy = new StallingProxy(port))
+            using (var client = Connect(proxy.Port, host: "127.0.0.1"))
+            using (server.Messages.OfType<RawMessage>()
+                .Where(m => m.Kind == MessageKind.Request && m.Name == "Start")
+                .Subscribe(m => Task.Delay(1500).ContinueWith(_ => new Fip.StartCall(m).Reply(new Fip.StartReply { SessionId = "slow" }))))
+            using (server.Claim("Start"))
+            {
+                var lifecycle = client.Events(ManagedChannels.Lifecycle).Replay();
+                using (lifecycle.Connect())
+                {
+                    lifecycle.Where(m => State(m) == "started").FirstAsync().Timeout(Wait).Wait();
+                    client.Events(ManagedChannels.Heartbeat).Skip(1).FirstAsync().Timeout(Wait).Wait();
+                    System.Threading.Thread.Sleep(300); // every stream's connection is open
+                    var call = client.Send("Start", new Fip.StartRequest()).ToTask();
+                    proxy.StallEventStreams();
+                    lifecycle.Where(m => State(m) == "lost").FirstAsync().Timeout(Wait).Wait();
+                    Assert.IsFalse(call.IsCompleted, "the reply came before the client reported lost; the test needs a slower handler");
+                    Assert.IsTrue(call.Wait(Wait), "no outcome");
+                    Assert.IsNull(call.Result.Error, $"the request failed: {call.Result.Error?.Code} {call.Result.Error?.Message}");
+                    Assert.AreEqual("slow", (string)((JObject)call.Result.Reply.Payload)["SessionId"]);
                 }
             }
         }
