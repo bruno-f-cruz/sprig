@@ -1,10 +1,10 @@
 ---
 type: Playbook
 title: Packaging, CI and releases
-description: What is published (sprigpy on PyPI, BFC.Sprig, BFC.Sprig.ZeroMQ and BFC.Bonsai.Sprig on NuGet), versions from release tags (vX.Y.Z, vX.Y.Z-devW), the ci.yml jobs, and trusted publishing to both registries.
+description: What is published (sprigpy on PyPI; BFC.Sprig, BFC.Sprig.ZeroMQ, BFC.Sprig.Http, BFC.Bonsai.Sprig and BFC.Bonsai.Sprig.Design on NuGet), versions from release tags (vX.Y.Z, vX.Y.Z-devW), the ci.yml jobs, and trusted publishing to both registries.
 resource: .github/workflows/
 tags: [packaging, pypi, nuget, ci, release]
-timestamp: 2026-12-18T00:00:00Z
+timestamp: 2026-12-19T00:00:00Z
 ---
 
 | Package | Registry | Import / namespace | Contains |
@@ -13,7 +13,9 @@ timestamp: 2026-12-18T00:00:00Z
 | `sprigpy[http]` | PyPI extra | `sprig.transports` | HTTP transport (fastapi, uvicorn, httpx) |
 | `BFC.Sprig` | NuGet (net472; net8.0) | `Sprig` (assembly `Sprig`) | C# runtime and transport interfaces; no Bonsai or socket dependency |
 | `BFC.Sprig.ZeroMQ` | NuGet (net472; net8.0) | `Sprig.ZeroMQ` (assembly `Sprig.ZeroMQ`) | ZeroMQ transports over NetMQ; depends on BFC.Sprig |
-| `BFC.Bonsai.Sprig` | NuGet (net472; net8.0), tag `Bonsai Rx` | `Bonsai.Sprig` (assembly `Bonsai.Sprig`) | operators and the address factory; depends on BFC.Sprig, BFC.Sprig.ZeroMQ and Bonsai.Core |
+| `BFC.Sprig.Http` | NuGet (net472; net8.0) | `Sprig.Http` (assembly `Sprig.Http`) | HTTP server (HttpListener) and client transports; depends on BFC.Sprig |
+| `BFC.Bonsai.Sprig` | NuGet (net472; net8.0), tag `Bonsai Rx` | `Bonsai.Sprig` (assembly `Bonsai.Sprig`) | operators (including `Monitor`) and the address factory; depends on BFC.Sprig, BFC.Sprig.ZeroMQ, BFC.Sprig.Http and Bonsai.Core |
+| `BFC.Bonsai.Sprig.Design` | NuGet (net472 only), tag `Bonsai Rx` | `Bonsai.Sprig.Design` | `MonitorVisualizer`, the ImGui traffic panel; depends on BFC.Bonsai.Sprig and Bonsai.ImGui.Design. net472 only, like Bonsai.ImGui.Design |
 
 The operators' namespace is `Bonsai.Sprig` (the Bonsai convention), not the package id `BFC.Bonsai.Sprig`.
 
@@ -23,7 +25,7 @@ Generated per-protocol C# is not a package: it goes in the rig's `Extensions` fo
 
 ## Versions
 
-One version for all four packages, from the release tag:
+One version for all six packages (PyPI plus five NuGet ids), from the release tag:
 
 | Tag | PyPI | NuGet |
 |---|---|---|
@@ -39,7 +41,7 @@ Python takes it from git (hatch-vcs); .NET from `-p:Version` (default in `dotnet
 
 ## Release (`.github/workflows/release.yml`)
 
-On a published GitHub release: check the tag, run generate --check, the C# tests and every pytest test, pack with the tag's versions, check the wheel and the three nupkg names carry them, then publish. Both registries use trusted publishing (GitHub OIDC), so no API key is stored.
+On a published GitHub release: check the tag, run generate --check, the C# tests and every pytest test, pack with the tag's versions, check the wheel, the sdist and the five nupkg names carry them (each has an icon and a net472 build; every one but Design also has net8.0), then publish. Run the workflow by hand (`workflow_dispatch` with a tag such as `v0.2.0`) for the same steps without publishing. Both registries use trusted publishing (GitHub OIDC), so no API key is stored.
 
 | Job | Environment | How |
 |---|---|---|
@@ -51,3 +53,5 @@ One-time setup:
 1. PyPI: add a pending trusted publisher for project `sprigpy` (this repository, workflow `release.yml`, environment `pypi`).
 2. nuget.org: add a trusted publishing policy (this repository, workflow `release.yml`, environment `nuget`), and the repository secret `NUGET_USER` = the nuget.org profile name.
 3. GitHub: create the environments `pypi` and `nuget`.
+
+nuget.org trusted publishing is per package id. When a release adds a package, add the new id to the policy before publishing: for 0.2.0 that is `BFC.Sprig.Http` and `BFC.Bonsai.Sprig.Design`. Until then the `nuget` job fails for those packages (`--skip-duplicate` does not help).

@@ -1,7 +1,7 @@
 <Project>
-  <!-- Shared by every project under dotnet/. Release builds set Version from the git tag: -p:Version=0.1.0 -->
+  <!-- Shared by every project under dotnet/. Release builds set Version from the git tag: -p:Version=0.2.0 -->
   <PropertyGroup>
-    <Version Condition="'$(Version)' == ''">0.1.0</Version>
+    <Version Condition="'$(Version)' == ''">0.2.0</Version>
     <Authors>Bruno Cruz</Authors>
     <Copyright>Copyright (c) 2026 Bruno Cruz</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

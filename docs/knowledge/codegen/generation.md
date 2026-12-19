@@ -4,7 +4,7 @@ title: Code generation
 description: The two pipelines from one Spec - static (sprig generate, sprig.toml, --check) and runtime (sprig.load) - the shared Jinja templates and type mapping, and what each target writes.
 resource: src/sprig/codegen/
 tags: [codegen, jinja, cli, sgen]
-timestamp: 2026-11-30T00:00:00Z
+timestamp: 2026-12-19T00:00:00Z
 ---
 
 Every target reads one checked `Spec` ([spec](../concepts/spec.md)).
@@ -22,8 +22,8 @@ Every target reads one checked `Spec` ([spec](../concepts/spec.md)).
 
 `sprig.toml` lists specs and targets (`spec`, `python`, `bonsai` folder, `namespace`). `sprig generate` writes them; `--check` writes nothing and exits 1 with a diff when any file is stale. `sprig check SPEC...` validates; `sprig manifest SPEC` prints the normalized form. `sprig.generate(config, *, check=False)` is the same generate step as a public function (defined in `sprig/__init__.py`, imports `codegen.cli` lazily; returns the exit status, raises `SpecError` for a bad spec); the CLI calls `cli.generate` too.
 
-- Python: one module with `SPEC` (the exact text), enums, models and `<P>Protocol(BaseProtocol, spec=SPEC)`. Base types are imported from `sprig`.
-- Bonsai: `<P>Protocol.Operators.Generated.cs` (C# 5: protocol table with `ManifestJson` and `SpecYaml`, call classes with declared errors, endpoint classes and `Create` sources with spec ports, `Parse`, `Request`, `Publish`) and `<P>Protocol.Types.Generated.cs` from bonsai.sgen 0.9.0 on the spec's own types.
+- Python: one module with `SPEC` (the exact text), enums, models and `<P>Protocol(BaseProtocol, spec=SPEC)`. Base types are imported from `sprig`. The file starts with `# ruff: noqa` and `# fmt: off`, so ruff neither lints nor reformats it under any project config.
+- Bonsai: `<P>Protocol.Operators.Generated.cs` (C# 5: protocol table with `ManifestJson` and `SpecYaml`, call classes with declared errors, endpoint classes and `Create` sources with spec ports, `Subscribe`, `Request`, `Publish`) and `<P>Protocol.Types.Generated.cs` from bonsai.sgen 0.9.0 on the spec's own types.
 
 ## bonsai.sgen
 

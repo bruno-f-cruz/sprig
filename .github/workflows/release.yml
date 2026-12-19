@@ -1,5 +1,5 @@
-# Publishes sprigpy to PyPI and BFC.Sprig, BFC.Sprig.ZeroMQ, BFC.Sprig.Http and BFC.Bonsai.Sprig to NuGet.org when a GitHub release is published.
-# The release tag sets the version of all five packages:
+# Publishes sprigpy to PyPI and BFC.Sprig, BFC.Sprig.ZeroMQ, BFC.Sprig.Http, BFC.Bonsai.Sprig and BFC.Bonsai.Sprig.Design
+# to NuGet.org when a GitHub release is published. The release tag sets the version of all six packages:
 #   v0.1.0      -> PyPI 0.1.0       NuGet 0.1.0
 #   v0.1.0-dev3 -> PyPI 0.1.0.dev3  NuGet 0.1.0-dev3
 # Both registries use trusted publishing (GitHub OIDC); no API keys are stored.
@@ -12,6 +12,7 @@
 #          environment "pypi".
 #   NuGet: on nuget.org, add a trusted publishing policy for this repository, workflow release.yml, environment
 #          "nuget"; add the repository secret NUGET_USER (your nuget.org profile name, not the email).
+#          Each NuGet package id needs the policy: BFC.Sprig.Http and BFC.Bonsai.Sprig.Design were added in 0.2.0.
 name: release
 on:
   release:

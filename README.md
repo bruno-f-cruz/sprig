@@ -59,12 +59,14 @@ from sprig.transports import ZmqServerTransport
 
 server = Server(FipProtocol)
 
+
 @server.handle(FipProtocol.start)
 async def start(request: Request[StartRequest]) -> StartReply:
     if camera.running:
         raise RpcFault(AlreadyRunning(session_id=camera.session))
     camera.start(request.payload.frame_rate_hz)
     return StartReply(session_id=camera.session)
+
 
 await server.start(ZmqServerTransport())
 await server.publish(FipProtocol.frames, FrameStats(fps=29.9, frames_acquired=1204))
@@ -77,11 +79,15 @@ from sprig import connect
 
 async with await connect("zmq://rig-3", FipProtocol) as fip:
     reply = await fip.invoke(FipProtocol.start, StartRequest(frame_rate_hz=30))
-    session = reply.raise_from_error().session_id      # errors are values until you ask
+    session = reply.raise_from_error().session_id  # errors are values until you ask
 
     async for event in fip.listen(FipProtocol.frames):
         print(event.seq, event.payload.fps)
 ```
+
+HTTP works in both runtimes: add `HttpServerTransport()` to `server.start(...)` in Python,
+or put `http://localhost:6557` next to the `zmq://` address in a Bonsai server's `Addresses`.
+Connect with `connect("http://rig-3:6557", FipProtocol)`.
 
 Or from Bonsai, with the generated operators:
 
@@ -97,9 +103,19 @@ SubscribeSubject (Fip) -> Subscribe (Type = Frames) -> ...
 pip install sprigpy            # or: uv add sprigpy; add [http] for the HTTP transport
 ```
 
-For Bonsai, install **BFC.Bonsai.Sprig** from the package manager. Generating Bonsai code
-needs the .NET 8 SDK; sprig installs its pinned [bonsai.sgen](https://github.com/bonsai-rx/sgen)
-privately on first use.
+For Bonsai, install **BFC.Bonsai.Sprig** from the package manager; it brings the runtime,
+ZeroMQ and HTTP transports. Add **BFC.Bonsai.Sprig.Design** to see protocol traffic in an
+ImGui panel. Generating Bonsai code needs the .NET 8 SDK; sprig installs its pinned
+[bonsai.sgen](https://github.com/bonsai-rx/sgen) privately on first use.
+
+| Package | Registry | For |
+|---|---|---|
+| `sprigpy` | PyPI | spec, generator, Python runtime, ZeroMQ (`[http]` adds HTTP) |
+| `BFC.Sprig` | NuGet | C# runtime and transport interfaces |
+| `BFC.Sprig.ZeroMQ` | NuGet | ZeroMQ transports |
+| `BFC.Sprig.Http` | NuGet | HTTP server and client transports |
+| `BFC.Bonsai.Sprig` | NuGet | Bonsai operators |
+| `BFC.Bonsai.Sprig.Design` | NuGet | ImGui monitor (net472 only) |
 
 ## Contributing
 

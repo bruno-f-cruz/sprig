@@ -42,7 +42,8 @@ like that to work, the handler must see the state the previous call left: set `S
 on the Bonsai `Reply`, or use `@server.handle(op, sequential=True)` in Python, and that
 operation's requests run one at a time in arrival order. The timeout still counts from
 arrival; a request that timed out is cancelled so the next can start, and one that timed
-out while queued never runs. For
+out while queued never runs. Without `Sequential` a timed-out request is cancelled too:
+its handler (or `Reply` workflow) stops instead of running on with nobody listening. For
 something that runs indefinitely, like acquisition, use a `Start` and a `Stop` operation
 with a retained `State` channel rather than one call that never returns.
 
@@ -100,7 +101,8 @@ source.
 Every protocol carries two retained channels the runtime manages. `Lifecycle` says
 whether the program is up: the server publishes `started` with a new `Instance` id on
 every start, and `stopping` before it stops, after answering any running request with
-`server_stopped`. A client that hears no heartbeat for three periods (one second each by
+`server_stopped`. Stopping is server-wide: all transports stop together, and a request that
+arrives during the 500 ms stop flush also gets `server_stopped`. A client that hears no heartbeat for three periods (one second each by
 default) reports `lost` on its own `Lifecycle` stream, and reports the server again when
 heartbeats resume; a new `Instance` means the server restarted and its state is new.
 `client.alive` gives the same answer as a boolean.
@@ -126,14 +128,36 @@ answer to `Describe` tells them where its events are. In Bonsai, set `Addresses`
 (servers) or `Address` (clients) and `Name` on each `Create...` operator.
 
 Python servers take `tcp://` endpoints (the ZeroMQ bind addresses), while Bonsai `Create...`
-server operators take `zmq://` addresses. Python's `connect()` and Bonsai clients use
-`zmq://host[:port]`.
+server operators take `zmq://` and `http://` addresses. Python's `connect()` and Bonsai
+clients use `zmq://host[:port]` or `http://host[:port]`.
 
 A Bonsai server's `Addresses` defaults to `zmq://*` and is a comma-separated list of
-`zmq://<bind>[:<rpc>][?events=<port>]`, such as `zmq://*:6555?events=6556`; a missing port
-is the spec's. A client's `Address` defaults to `zmq://localhost` and is
-`zmq://<host>[:<rpc>]`; it learns the events port from the server's `Describe`. The scheme
-is case-insensitive, and any other scheme is an error at build time.
+`zmq://<bind>[:<rpc>][?events=<port>]` and `http://<bind>[:<port>]`, such as
+`zmq://*:6555?events=6556, http://localhost:6557`; a missing port is the spec's, and with
+none there either the address is an error (sprig has no default ports). A client's `Address`
+defaults to `zmq://localhost` and is `zmq://<host>[:<rpc>]` or `http://<host>[:<port>]`; over
+ZeroMQ it learns the events port from the server's `Describe`. The scheme is
+case-insensitive, and any other scheme is an error at build time. One server can listen on
+ZeroMQ and HTTP together; both see the same replies, events and retained state.
+
+### HTTP on Windows
+
+The .NET HTTP server uses HTTP.sys, which only lets an ordinary user listen on loopback.
+`http://localhost:6557` and `http://127.0.0.1:6557` both work without administrator rights:
+the server binds the two names together, so a client may use either. If Windows refuses the
+pair, the server falls back to `localhost` alone, and clients must then say `localhost`.
+Binding anything else (`http://*:6557`, a host name or a LAN address) needs administrator
+rights, or a one-time reservation made by an administrator:
+
+```text
+netsh http add urlacl url=http://+:6557/ user=DOMAIN\user
+```
+
+Use `url=http://+:6557/` for `*` and `http://<host>:6557/` for a specific host, and delete
+it with `netsh http delete urlacl url=...`. When the bind is refused, the error message
+prints this command with the prefix filled in. A firewall rule for the port is a separate
+step. Python's `HttpServerTransport` binds `127.0.0.1` by default and needs none of this;
+pass `host="0.0.0.0"` to listen on the network.
 
 ## Naming
 
@@ -197,8 +221,13 @@ A Python server can sit behind ZeroMQ and HTTP at once:
 `sprigpy[http]` installed. Over HTTP, `GET /describe` returns the manifest,
 `POST /rpc/Start` calls an operation, `GET /events/Frames` streams events as server-sent
 events (usable from a browser's `EventSource`), and `POST /events/LedPower` sends a
-notification. The Python client accepts `http://` URLs with the same API. Bonsai speaks
-ZeroMQ only. sprig has no authentication, so keep its ports on a trusted network.
+notification. Python and Bonsai clients accept `http://` addresses with the same API, and
+Bonsai servers serve them (see [HTTP on Windows](#http-on-windows)). An HTTP client keeps its
+event streams open and reopens them when they break, so a server that restarts does not need
+the client restarted. After `lost` it replaces its connections, while requests already in
+flight may still finish. A client drops a re-sent retained value (same `seq` and `timestamp`)
+and delivers an event with a lower `seq` as new, which is how it follows a restarted server.
+sprig has no authentication, so keep its ports on a trusted network.
 
 Every server describes itself, so a client can work without generated code:
 `sprig.connect("zmq://rig-3:6555")` with no protocol gives `client.manifest`, the server's

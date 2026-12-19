@@ -1,5 +1,20 @@
 # Change Log
 
+## 2026-12-19
+* **0.2.0** (all six packages: sprigpy on PyPI; BFC.Sprig, BFC.Sprig.ZeroMQ, BFC.Sprig.Http, BFC.Bonsai.Sprig and BFC.Bonsai.Sprig.Design on NuGet). Before publishing, the owner must add `BFC.Sprig.Http` and `BFC.Bonsai.Sprig.Design` to nuget.org trusted publishing ([packaging](workflows/packaging.md)). Check the release with `release.yml` run by hand (`workflow_dispatch`, tag `v0.2.0`): it builds and checks everything and publishes nothing.
+* **Breaking**: no default ports. An address without a port and a spec without one for that transport is an error (`ValueError` in Python, `ArgumentException` in .NET); the library defaults 5555, 5556 and 8080 are gone. Declare `endpoints` in the spec or put the port in the address ([spec](concepts/spec.md), [guide](../guide.md#addresses-and-several-instances)).
+* **Breaking for custom implementations**: `IRpcCall` gained `bool IsOpen { get; }`; implementers outside the package must add it.
+* **Breaking behavior**: a non-sequential Bonsai `Reply` now cancels the workflow of a request that timed out; before, it ran on and its reply was dropped. Python handlers that time out are cancelled as well.
+* **Spec (section 7)**: a client drops only a re-sent retained value, an event with the same `seq` and `timestamp` as the last delivered, not every repeated `seq`; a lower `seq` or a new `timestamp` is a new event (a restarted server). Retained values are re-sent unchanged. The stop flush and linger, and the client's connection replacement on `lost`, are specified too ([spec](concepts/spec.md), [envelopes](concepts/envelopes.md)).
+* **Private sgen**: `sprig generate` installs the pinned bonsai.sgen 0.9.0 privately and recovers from broken installs; nothing else is needed but the .NET 8 SDK ([generation](codegen/generation.md)).
+* **HTTP for .NET**: `BFC.Sprig.Http` serves and calls HTTP; `http://` addresses on Bonsai `Addresses` and `Address`, mixed with `zmq://` in one server; event streams reconnect in .NET and Python, and a client replaces its connections on `lost` while requests in flight finish. Binding beyond loopback on Windows needs administrator rights or `netsh http add urlacl` ([HTTP](transports/http.md), [guide](../guide.md#http-on-windows)).
+* **Stop**: requests that arrive during the stop flush get `server_stopped`; stop is server-wide and transports stop together; `RpcServer` delivers messages one at a time across transports ([server](concepts/server.md), [runtime](codegen/csharp-runtime.md)).
+* **Sequential replies**: `Reply.Sequential` and `server.handle(op, sequential=True)` ([operators](codegen/bonsai-operators.md)).
+* **Monitor and Tap**: `Tap` is public on every server and client; the `Monitor` operator emits one entry per message; `Recorder` starts without a gap; `BFC.Bonsai.Sprig.Design` (net472) adds `MonitorVisualizer`: a table with a Payload column, a detail pane, search and bounded history ([operators](codegen/bonsai-operators.md)).
+* **Python**: `sprig.generate(config, check=)` is public; generated Python starts with `# ruff: noqa` and `# fmt: off` ([generation](codegen/generation.md)).
+* **Tests**: a 120 s timeout per pytest test; HTTP interop for both runtimes; Design tests ([testing](workflows/testing.md)).
+* **Icon**: the Bonsai node icon is smaller so it clears the node edge.
+
 ## 2026-12-18
 * **Sequential replies**: `Reply.Sequential` and `server.handle(op, sequential=True)` run an operation's requests one at a time in arrival order; the timeout counts from arrival, a timed-out request is cancelled so the next can start, and requests answered while queued are skipped ([operators](codegen/bonsai-operators.md), [server](concepts/server.md)).
 * **Bonsai Reply cancels abandoned requests**: a request the server answers itself (timeout, server_stopped) now has its inner workflow cancelled, with or without `Sequential`; before, the workflow ran on and its reply was dropped ([operators](codegen/bonsai-operators.md)).

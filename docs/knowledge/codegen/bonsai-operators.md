@@ -1,10 +1,10 @@
 ---
 type: Component
 title: Bonsai operators
-description: The per-protocol generated operators and the runtime ones (Reply, Raise, RaiseFromError, Record), input order, and the guarantees they give at build and at run time.
+description: The per-protocol generated operators and the runtime ones (Reply, Raise, RaiseFromError, Record, Monitor), the MonitorVisualizer panel, input order, and the guarantees they give at build and at run time.
 resource: dotnet/src/Bonsai.Sprig/Operators.cs
-tags: [bonsai, operators, codegen]
-timestamp: 2026-11-30T00:00:00Z
+tags: [bonsai, operators, codegen, monitor]
+timestamp: 2026-12-19T00:00:00Z
 ---
 
 ```text
@@ -19,8 +19,8 @@ SubscribeSubject (Fip) ---------------------------------------^
 
 | Operator | Property | Does |
 |---|---|---|
-| `Create<P>Server` | addresses (spec ports), `Name`, `Timeout`, `HeartbeatPeriod` | Emits one `<P>Server` and completes; keep it in a `ResourceSubject`, which disposes it when the workflow stops. Lifecycle, heartbeat, schema checks, expiry, client table built in. |
-| `Create<P>Client` | addresses, `Name`, `Timeout` | Emits one `<P>Client`; checks protocol and major version on connect; reports `lost`; counts dropped events. |
+| `Create<P>Server` | `Addresses` (`zmq://` and `http://`, spec ports), `Name`, `Timeout`, `HeartbeatPeriod` | Emits one `<P>Server` and completes; keep it in a `ResourceSubject`, which disposes it when the workflow stops. Lifecycle, heartbeat, schema checks, expiry, client table built in. |
+| `Create<P>Client` | `Address` (`zmq://` or `http://`), `Name`, `Timeout` | Emits one `<P>Client`; checks protocol and major version on connect; reports `lost`; counts dropped events. |
 | `Subscribe` | `Type` (dropdown; empty = every message) | Input: server or client. Operation (server only): claims it, emits `<Op>Call`. Channel: `Event<T>`. |
 | `Reply` | `Sequential` | Runtime, nested. Inputs: requests, then the server. Runs the inside per request, concurrently, or with `Sequential` one at a time in arrival order (`Concat`), skipping requests the server already answered (`IRpcCall.IsOpen` false: timeout, server_stopped); first output is the reply. A request the server answers itself (timeout, server_stopped) has its inner workflow cancelled (`RawMessage.Abandoned`), in both modes, so the next queued request can start. |
 | `Raise` | | Inside a `Reply`: sends the input as a declared error. |
@@ -28,8 +28,18 @@ SubscribeSubject (Fip) ---------------------------------------^
 | `RaiseFromError` | | After `Request`: emits the payload, or throws `RpcException` on an error reply. |
 | `Publish` | `Channel` | Inputs: values, then the server or client. |
 | `Record` | `Path`, `Folder`, `Append` | Sink after a server or client: writes a [recording](../concepts/recording.md). |
+| `Monitor` | | Input: server or client. Emits one `MonitorEntry` (`Direction`, `Kind`, `Name`, `Id`, `Seq`, `ArrivedAt`, `Json`) per message sent or received, from the public `Tap`; `_alive`, `_describe`, client-made timeouts and the client's own `lost` are not entries. Entries are queued to a per-subscription thread, so a slow subscriber delays only itself. |
 
 The server or client is always the last input. `Subscribe`, `Reply`, `Request` and `Publish` bind to the first endpoint they receive; a different one later is an error. Bonsai copies nested operators keeping only the inner workflow (`ToInspectableGraph`/`FromInspectableGraph` copy only `Name` and `Description`), so `Reply`'s copy constructor takes `Sequential` from the live `Reply` that shares its inner nodes and was created or changed last.
+
+## MonitorVisualizer (BFC.Bonsai.Sprig.Design)
+
+`dotnet/src/Bonsai.Sprig.Design` (net472 only, like Bonsai.ImGui.Design) has the visualizer for `Monitor`'s output, used inside an `ImGuiPanel` or under an `ImGuiVisualizer` with the panel's frame tick first and the server or client second. It is split three ways: `MonitorLog` (no ImGui: ring buffer, filters, request/reply latency), `MonitorLogView` (toolbar, table, detail pane) and `MonitorVisualizer`.
+
+- Table: time, direction, kind, name, id or seq, latency, and a Payload column with the payload's JSON on one line; a detail pane shows the selected message's indented JSON with Copy.
+- Search matches the name or the JSON; kind and name filters; Live/Paused (paused freezes the table and keeps recording); Clear; Follow.
+- History is bounded: `Capacity` messages (default 1000, minimum 1), oldest dropped first, and the request-pairing map is bounded with it.
+- Sizes follow the font and colors the current ImGui style, so the panel takes the host's theme.
 
 ## Guarantees
 

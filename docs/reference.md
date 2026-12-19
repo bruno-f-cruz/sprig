@@ -52,9 +52,9 @@ and `maxItems`.
 `--config`). With `--check` it writes nothing and exits with status 1 and a diff when a
 generated file is stale. Each `[[protocol]]` entry in `sprig.toml` has a `spec`, and
 optionally a `python` module path and a `bonsai` folder, which requires a `namespace`.
-Paths are relative to `sprig.toml`. Bonsai targets need bonsai.sgen 0.9.0, found in the
-repository's tool manifest or installed globally; without it the Python files are still
-written.
+Paths are relative to `sprig.toml`. Bonsai targets need the .NET 8 SDK: sprig installs its
+pinned bonsai.sgen 0.9.0 privately on first use and ignores any other install. Without the
+SDK the Python files are still written (`--check` fails).
 
 ### Generating from Python
 
@@ -107,8 +107,9 @@ rec: rec.attach(client)`. `open_recording(path)` returns a `Recording` with
 `channel(name)`, `rpc()`, `files`, `session`, `runs()` and `module`.
 
 The transports are in `sprig.transports`: `ZmqServerTransport(rpc=None, events=None)` takes
-addresses like `tcp://*:6555` (a missing port is the spec's, else a `ValueError`), and `HttpServerTransport(host="127.0.0.1", port=None)` needs
-`sprigpy[http]`.
+addresses like `tcp://*:6555`, and `HttpServerTransport(host="127.0.0.1", port=None)` needs
+`sprigpy[http]`. A missing port is the spec's; with none there, `ValueError` (sprig has no
+default ports). `await server.stop()` stops every transport together.
 
 ## Bonsai
 
@@ -122,16 +123,30 @@ per payload type. The package adds `Reply`, a nested workflow run once per call 
 first output is the reply (concurrently, or one call at a time in arrival order with
 `Sequential`; a call that timed out has its workflow cancelled so the next can start, and
 one that timed out while queued is skipped); `Raise`, which answers with a declared error inside a `Reply`;
-`RaiseFromError`; and `Record`, a sink with `Path`, `Folder` and `Append`. The endpoint is
+`RaiseFromError`; `Record`, a sink with `Path`, `Folder` and `Append`; and `Monitor`, which turns
+a server or client into one `MonitorEntry` per message (`Direction`, `Kind`, `Name`, `Id`,
+`Seq`, `ArrivedAt`, `Json`) and is what `MonitorVisualizer` shows (see
+[Watching traffic](guide.md#watching-traffic-in-bonsai)). `MonitorVisualizer` has `Capacity`,
+the number of messages kept (1000 by default). The endpoint is
 always the last input. Mismatched types and wiring are build errors.
 
 `Record` also takes a (server or client, root folder) tuple, for example from `Zip`; see
 [Recording](guide.md#recording).
 
 The .NET packages are `BFC.Sprig` (the runtime, no ZeroMQ dependency), `BFC.Sprig.ZeroMQ`
-(`ZmqServerTransport` and `ZmqClientTransport`, namespace `Sprig.ZeroMQ`) and
-`BFC.Bonsai.Sprig` (the operators; it references both). Without Bonsai, use the generated
-`FipProtocolServer` and `FipProtocolClient` classes with `BFC.Sprig` and `BFC.Sprig.ZeroMQ`.
+(`ZmqServerTransport` and `ZmqClientTransport`, namespace `Sprig.ZeroMQ`), `BFC.Sprig.Http`
+(namespace `Sprig.Http`), `BFC.Bonsai.Sprig` (the operators; it references the three above)
+and `BFC.Bonsai.Sprig.Design`. Without Bonsai, use the generated
+`FipProtocolServer` and `FipProtocolClient` classes with `BFC.Sprig` and a transport package.
+
+`BFC.Sprig.Http` has `HttpServerTransport(host, port)` (HttpListener) and
+`HttpClientTransport(baseUrl)`, selected by `http://` addresses; `BFC.Bonsai.Sprig` references
+it. `BFC.Bonsai.Sprig.Design` (net472 only) adds `MonitorVisualizer`.
+
+Every server and client exposes `Tap`, an event raised with the direction (`"in"` or `"out"`)
+and the wire message of everything it sends or receives, except `_alive`. Handlers run on
+transport threads and must return quickly. `Recorder` is built on it. `IRpcCall.IsOpen` is
+true while a request awaits its one response.
 
 ## Wire and recordings
 
