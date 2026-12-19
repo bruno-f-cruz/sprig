@@ -43,6 +43,7 @@ namespace Sprig
         readonly Dictionary<string, string> payloadTypes = new Dictionary<string, string>();
         readonly Dictionary<string, DateTimeOffset> lastSeen = new Dictionary<string, DateTimeOffset>();
         readonly object gate = new object();
+        readonly object delivery = new object(); // transports call in from several threads; subscribers see one message at a time
         Heartbeat status = new Heartbeat();
 
         /// <summary>Every message sent ("out") or received ("in"), for recorders.</summary>
@@ -308,7 +309,7 @@ namespace Sprig
                     Trace.TraceWarning($"{Name}: dropped notification on '{message.Name}', which is not a client-to-server channel");
                 else if (validator.Validate(message.Payload, payloadTypes[message.Name]) is var problems && problems.Count > 0)
                     Trace.TraceWarning($"{Name}: dropped invalid '{message.Name}' notification: {string.Join("; ", problems)}");
-                else messages.OnNext(message);
+                else Deliver(message);
                 return;
             }
             if (message.Kind != MessageKind.Request) return;
@@ -350,7 +351,16 @@ namespace Sprig
                 transport.SendReply(peer, Response(message.Id, message.Name, MessageKind.Error, refusal));
                 return;
             }
-            messages.OnNext(message);
+            Deliver(message);
+        }
+
+        /// <summary>
+        /// Rx subscribers (workflow operators) must never be called concurrently. Only this lock is held while they
+        /// run, so a handler that replies at once (Respond takes <see cref="gate"/>) cannot deadlock with it.
+        /// </summary>
+        void Deliver(RawMessage message)
+        {
+            lock (delivery) messages.OnNext(message);
         }
 
         /// <summary>The manifest, with the "bound" entries of the transport the Describe request came in on.</summary>
@@ -419,7 +429,7 @@ namespace Sprig
                     if (stopping != null) transport.SendEvent(ManagedChannels.Lifecycle, stopping);
                 });
             }
-            messages.OnCompleted();
+            lock (delivery) messages.OnCompleted();
         }
     }
 }

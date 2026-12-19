@@ -157,6 +157,31 @@ namespace Sprig.Tests
         }
 
         [TestMethod]
+        public void ConcurrentRequestsReachSubscribersOneAtATime()
+        {
+            using (var s = new Served())
+            {
+                var inside = 0;
+                var overlapped = false;
+                var subscription = s.Server.Messages.OfType<RawMessage>().Where(m => m.Name == "Start").Subscribe(m =>
+                {
+                    if (Interlocked.Increment(ref inside) > 1) overlapped = true;
+                    Thread.Sleep(10);
+                    Interlocked.Decrement(ref inside);
+                    new Fip.StartCall(m).Reply(new Fip.StartReply { SessionId = "s1" });
+                });
+                using (subscription)
+                using (s.Server.Claim("Start"))
+                {
+                    var calls = Enumerable.Range(0, 20).Select(_ => Task.Run(() => Post(s.Http, "/rpc/Start", "{}"))).ToArray();
+                    Assert.IsTrue(Task.WaitAll(calls, TimeSpan.FromSeconds(10)), "not every request was answered");
+                    Assert.IsTrue(calls.All(c => c.Result.StatusCode == HttpStatusCode.OK));
+                    Assert.IsFalse(overlapped, "a subscriber was called while it was still handling another request");
+                }
+            }
+        }
+
+        [TestMethod]
         public void TimeoutIs504()
         {
             using (var s = new Served(timeoutSeconds: 0.3))
