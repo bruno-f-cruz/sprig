@@ -20,11 +20,15 @@ namespace Bonsai.Sprig.Design
     {
         public const int DefaultCapacity = 1000;
 
+        /// <summary>The most payload characters drawn in a table cell.</summary>
+        public const int MaxCellLength = 300;
+
         /// <summary>One entry kept by the log.</summary>
         public sealed class Row
         {
             string detail;
             string payload;
+            string cell;
 
             internal Row(long number, MonitorEntry entry)
             {
@@ -39,39 +43,58 @@ namespace Bonsai.Sprig.Design
 
             internal TimeSpan? Latency { get; set; }
 
-            /// <summary>The message as indented JSON.</summary>
-            public string Detail
-            {
-                get
-                {
-                    if (detail == null)
-                    {
-                        var message = Parse(Entry.Json);
-                        detail = message != null ? message.ToString(Formatting.Indented) : Entry.Json;
-                    }
-                    return detail;
-                }
-            }
+            /// <summary>The message as indented JSON; the text as received when it is not valid JSON.</summary>
+            public string Detail => detail ??= FormatDetail(Entry.Json);
 
             /// <summary>
-            /// The payload as one-line JSON; for an error, its code and message. Empty when there is no payload or it
-            /// is an empty object.
+            /// The payload as one-line JSON; for an error with a text code and message, those two. Empty when there is
+            /// no payload or it is an empty object; the text as received when it is not a JSON object. Never throws.
             /// </summary>
-            public string Payload => payload ??= FormatPayload(Entry.Kind, Parse(Entry.Json)?["payload"]);
+            public string Payload => payload ??= FormatPayload(Entry.Kind, Entry.Json);
 
-            static string FormatPayload(MessageKind kind, JToken value)
+            /// <summary>
+            /// <see cref="Payload"/> cut to <see cref="MaxCellLength"/> characters, with "..." when cut. Computed once.
+            /// </summary>
+            public string Cell => cell ??= Payload.Length > MaxCellLength ? Payload.Substring(0, MaxCellLength) + "..." : Payload;
+
+            /// <summary>Whether <see cref="Cell"/> is shorter than <see cref="Payload"/>.</summary>
+            public bool IsCut => Payload.Length > MaxCellLength;
+
+            internal static string FormatDetail(string json)
             {
-                if (value == null || value.Type == JTokenType.Null) return "";
-                if (value is JObject fields)
+                try
                 {
-                    if (fields.Count == 0) return "";
-                    if (kind == MessageKind.Error) return $"{(string)fields["code"]}: {(string)fields["message"]}";
+                    var message = Parse(json);
+                    return message != null ? message.ToString(Formatting.Indented) : json ?? "";
                 }
-                return value.ToString(Formatting.None);
+                catch (Exception) { return json ?? ""; }
+            }
+
+            internal static string FormatPayload(MessageKind kind, string json)
+            {
+                try
+                {
+                    var message = Parse(json) as JObject;
+                    if (message == null) return json ?? "";
+                    var value = message["payload"];
+                    if (value == null || value.Type == JTokenType.Null) return "";
+                    if (value is JObject fields)
+                    {
+                        if (fields.Count == 0) return "";
+                        if (kind == MessageKind.Error
+                            && fields["code"]?.Type == JTokenType.String && fields["message"]?.Type == JTokenType.String)
+                        {
+                            return $"{(string)fields["code"]}: {(string)fields["message"]}";
+                        }
+                    }
+                    return value.ToString(Formatting.None);
+                }
+                catch (Exception) { return json ?? ""; }
             }
 
             static JToken Parse(string json)
             {
+                if (json == null) return null;
                 try
                 {
                     using (var reader = new JsonTextReader(new StringReader(json)) { DateParseHandling = DateParseHandling.None })

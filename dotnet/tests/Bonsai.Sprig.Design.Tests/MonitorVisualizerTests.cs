@@ -119,6 +119,24 @@ namespace Bonsai.Sprig.Design.Tests
         }
 
         [TestMethod]
+        public void DrawsMalformedMessagesWithoutThrowing()
+        {
+            var log = new MonitorLog(capacity: 100);
+            log.Add(Entry("in", "error", "Give", id: "a", payload: new JObject { ["code"] = new JObject(), ["message"] = new JArray() }));
+            log.Add(new MonitorEntry("in", new JObject { ["kind"] = "error", ["name"] = "X", ["id"] = "b", ["payload"] = "text" }, T0));
+            log.Add(Entry("out", "event", "Big", seq: 1, payload: new JObject { ["Text"] = new string('x', 5000) }));
+            var view = new MonitorLogView(log);
+            view.Select(log.Visible()[0]);
+            using (var gui = new HeadlessImGui(800, 600))
+            {
+                gui.Frames(3, view.Draw);
+                view.Select(log.Visible()[1]);
+                gui.Frames(3, view.Draw);
+                Assert.AreEqual(0, gui.Errors.Count, string.Join("\n", gui.Errors));
+            }
+        }
+
+        [TestMethod]
         public void NoIdConflicts()
         {
             var log = new MonitorLog(capacity: 100);

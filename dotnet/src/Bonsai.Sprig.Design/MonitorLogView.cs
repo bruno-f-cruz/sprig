@@ -18,7 +18,6 @@ namespace Bonsai.Sprig.Design
     public sealed class MonitorLogView
     {
         const int MaxFilterLength = 256;
-        const int MaxCellLength = 300;
         static readonly MessageKind[] Kinds = (MessageKind[])Enum.GetValues(typeof(MessageKind));
         static int lastScopeId;
 
@@ -193,20 +192,21 @@ namespace Bonsai.Sprig.Design
             var latency = log.Latency(row);
             if (latency.HasValue) ImGui.TextUnformatted(FormatLatency(latency.Value));
             ImGui.TableNextColumn();
-            DrawPayload(row.Payload);
+            DrawPayload(row);
         }
 
-        static void DrawPayload(string payload)
+        static void DrawPayload(MonitorLog.Row row)
         {
-            if (payload.Length == 0) return;
+            var cell = row.Cell;
+            if (cell.Length == 0) return;
             var width = ImGui.GetContentRegionAvail().X;
-            ImGui.TextUnformatted(payload.Length > MaxCellLength ? payload.Substring(0, MaxCellLength) + "..." : payload);
-            var clipped = payload.Length > MaxCellLength || ImGui.CalcTextSize(payload).X > width;
+            ImGui.TextUnformatted(cell);
+            var clipped = row.IsCut || ImGui.CalcTextSize(cell).X > width;
             if (clipped && ImGui.IsWindowHovered() && ImGui.IsMouseHoveringRect(ImGui.GetItemRectMin(), ImGui.GetItemRectMax()))
             {
                 ImGui.BeginTooltip();
                 ImGui.PushTextWrapPos(ImGui.GetFontSize() * 40);
-                ImGui.TextUnformatted(payload);
+                ImGui.TextUnformatted(row.Payload);
                 ImGui.PopTextWrapPos();
                 ImGui.EndTooltip();
             }

@@ -178,6 +178,58 @@ namespace Bonsai.Sprig.Design.Tests
         }
 
         [TestMethod]
+        public void ErrorWithANonTextCodeOrMessageShowsThePayload()
+        {
+            var log = new MonitorLog();
+            log.Add(Entry("in", "error", "Give", id: "a", payload: new JObject { ["code"] = new JObject(), ["message"] = "m" }));
+            log.Add(Entry("in", "error", "Give", id: "b", payload: new JObject { ["code"] = "c", ["message"] = new JArray(1, 2) }));
+            log.Add(Entry("in", "error", "Give", id: "c", payload: new JObject { ["code"] = 3 }));
+            var rows = log.Visible();
+
+            Assert.AreEqual("{\"code\":{},\"message\":\"m\"}", rows[0].Payload);
+            Assert.AreEqual("{\"code\":\"c\",\"message\":[1,2]}", rows[1].Payload);
+            Assert.AreEqual("{\"code\":3}", rows[2].Payload);
+            foreach (var row in rows) Assert.IsFalse(string.IsNullOrEmpty(row.Detail));
+        }
+
+        [TestMethod]
+        public void NonObjectPayloadIsShownAsJson()
+        {
+            var log = new MonitorLog();
+            log.Add(new MonitorEntry("in", new JObject { ["kind"] = "error", ["name"] = "X", ["id"] = "a", ["payload"] = new JArray("x") }, T0));
+            log.Add(new MonitorEntry("in", new JObject { ["kind"] = "event", ["name"] = "Y", ["seq"] = 1, ["payload"] = 5 }, T0));
+            var rows = log.Visible();
+
+            Assert.AreEqual("[\"x\"]", rows[0].Payload);
+            Assert.AreEqual("5", rows[1].Payload);
+        }
+
+        [TestMethod]
+        public void TextThatIsNotAJsonObjectFallsBackToTheRawText()
+        {
+            foreach (var text in new[] { "not json", "{\"kind\":", "[1,2]", "\"text\"", "42", "", null })
+            {
+                Assert.AreEqual(text ?? "", MonitorLog.Row.FormatPayload(MessageKind.Error, text), text);
+                Assert.IsNotNull(MonitorLog.Row.FormatDetail(text), text);
+            }
+            Assert.AreEqual("not json", MonitorLog.Row.FormatDetail("not json"));
+            Assert.AreEqual("[\n  1,\n  2\n]".Replace("\n", Environment.NewLine), MonitorLog.Row.FormatDetail("[1,2]"));
+        }
+
+        [TestMethod]
+        public void LongPayloadIsCutOnceForTheCell()
+        {
+            var log = new MonitorLog();
+            log.Add(Entry("out", "event", "Big", seq: 1, payload: new JObject { ["Text"] = new string('x', 1000) }));
+            var row = log.Visible()[0];
+
+            Assert.IsTrue(row.IsCut);
+            Assert.AreEqual(MonitorLog.MaxCellLength + 3, row.Cell.Length);
+            Assert.IsTrue(row.Cell.EndsWith("...", StringComparison.Ordinal));
+            Assert.AreSame(row.Cell, row.Cell);
+        }
+
+        [TestMethod]
         public void UnansweredRequestDroppedFromTheLogIsNotPaired()
         {
             var log = new MonitorLog(capacity: 2);
