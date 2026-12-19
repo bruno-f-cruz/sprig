@@ -102,12 +102,41 @@ async def test_heartbeat_code_is_a_string_on_the_wire(behavior: tuple[Server, st
     server._taps.append(lambda direction, message: sent.append(message))
     async with await connect(url, BehaviorProtocol) as client:
         heartbeats = client.listen(BehaviorProtocol.heartbeat)
-        await server.publish(BehaviorProtocol.heartbeat, sprig.Heartbeat(code=sprig.HeartbeatCode.CRITICAL, message="x"))
+        await server.publish(
+            BehaviorProtocol.heartbeat, sprig.Heartbeat(code=sprig.HeartbeatCode.CRITICAL, message="x")
+        )
         hb = await heartbeats.first(lambda h: h.payload.message == "x", timeout=5)
         assert hb.payload.code is sprig.HeartbeatCode.CRITICAL
     wire = [m["payload"]["Code"] for m in sent if m.get("name") == "Heartbeat"]
     assert wire and all(isinstance(code, str) for code in wire), wire
     assert "critical" in wire
+
+
+async def test_a_transport_failing_to_stop_does_not_stop_the_others() -> None:
+    (rpc1, ev1), (rpc2, ev2) = free_ports(), free_ports()
+    failing, other = (
+        ZmqServerTransport(f"tcp://*:{rpc1}", f"tcp://*:{ev1}"),
+        ZmqServerTransport(f"tcp://*:{rpc2}", f"tcp://*:{ev2}"),
+    )
+    stopped: list[str] = []
+
+    async def fail(original: t.Callable[[], t.Awaitable[None]] = failing.stop) -> None:
+        await original()  # closes its sockets, then reports a failure
+        raise RuntimeError("cannot stop")
+
+    async def stop_other(original: t.Callable[[], t.Awaitable[None]] = other.stop) -> None:
+        await original()
+        stopped.append("other")
+
+    failing.stop = fail  # type: ignore[method-assign]
+    other.stop = stop_other  # type: ignore[method-assign]
+    server = Server(BehaviorProtocol, heartbeat_period=0)
+    Behavior(server)
+    await server.start(failing, other)
+    with pytest.raises(RuntimeError, match="cannot stop"):
+        await server.stop()
+    assert stopped == ["other"]
+    assert not server._transports
 
 
 async def test_timeout_is_an_error_value() -> None:

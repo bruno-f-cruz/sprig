@@ -162,8 +162,14 @@ class Server:
         if self._managed and self._transports:
             await self._publish(LIFECYCLE, self._lifecycle(LifecycleState.STOPPING))
         # Each answers requests still running with server_stopped, flushes, closes: all at once, so a stop takes one flush.
-        await asyncio.gather(*(tr.stop() for tr in self._transports))
+        # One that fails does not stop the others; the first failure is raised once all are done.
+        results = await asyncio.gather(*(tr.stop() for tr in self._transports), return_exceptions=True)
         self._transports.clear()
+        failures = [r for r in results if isinstance(r, BaseException)]
+        for failure in failures[1:]:
+            logger.error("sprig server %s: a transport failed to stop", self.name, exc_info=failure)
+        if failures:
+            raise failures[0]
 
     @property
     def _managed(self) -> bool:

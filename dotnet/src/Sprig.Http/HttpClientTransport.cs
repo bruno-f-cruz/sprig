@@ -88,7 +88,7 @@ namespace Sprig.Http
 
             public void Retire()
             {
-                Volatile.Write(ref retired, 1);
+                Interlocked.Exchange(ref retired, 1); // a full fence: the read below cannot move before this write
                 if (Volatile.Read(ref requests) == 0) Client.Dispose();
             }
         }
