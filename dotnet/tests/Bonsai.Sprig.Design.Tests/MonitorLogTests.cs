@@ -159,6 +159,25 @@ namespace Bonsai.Sprig.Design.Tests
         }
 
         [TestMethod]
+        public void PayloadIsCompactJsonOrTheError()
+        {
+            var log = new MonitorLog();
+            log.Add(Entry("in", "request", "Give", id: "a",
+                          payload: new JObject { ["Side"] = "Left", ["VolumeUl"] = 4, ["At"] = "2026-12-18T09:00:00Z" }));
+            log.Add(Entry("out", "error", "Give", id: "a", ms: 2,
+                          payload: new JObject { ["code"] = "AlreadyRunning", ["message"] = "already running", ["data"] = new JObject { ["SessionId"] = "s1" } }));
+            log.Add(Entry("out", "event", "Heartbeat", seq: 1, ms: 3));
+            log.Add(new MonitorEntry("out", new JObject { ["kind"] = "event", ["name"] = "Bare", ["seq"] = 2 }, T0));
+            var rows = log.Visible();
+
+            Assert.AreEqual("{\"Side\":\"Left\",\"VolumeUl\":4,\"At\":\"2026-12-18T09:00:00Z\"}", rows[0].Payload);
+            Assert.AreSame(rows[0].Payload, rows[0].Payload);
+            Assert.AreEqual("AlreadyRunning: already running", rows[1].Payload);
+            Assert.AreEqual("", rows[2].Payload);
+            Assert.AreEqual("", rows[3].Payload);
+        }
+
+        [TestMethod]
         public void UnansweredRequestDroppedFromTheLogIsNotPaired()
         {
             var log = new MonitorLog(capacity: 2);

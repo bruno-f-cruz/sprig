@@ -18,6 +18,7 @@ namespace Bonsai.Sprig.Design
     public sealed class MonitorLogView
     {
         const int MaxFilterLength = 256;
+        const int MaxCellLength = 300;
         static readonly MessageKind[] Kinds = (MessageKind[])Enum.GetValues(typeof(MessageKind));
         static int lastScopeId;
 
@@ -140,7 +141,7 @@ namespace Bonsai.Sprig.Design
             const ImGuiTableFlags flags = ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV |
                 ImGuiTableFlags.ScrollY | ImGuiTableFlags.ScrollX | ImGuiTableFlags.Resizable |
                 ImGuiTableFlags.SizingFixedFit;
-            if (!ImGui.BeginTable("##Messages", 6, flags, size)) return;
+            if (!ImGui.BeginTable("##Messages", 7, flags, size)) return;
 
             ImGui.TableSetupScrollFreeze(0, 1);
             ImGui.TableSetupColumn("Time", ImGuiTableColumnFlags.WidthFixed, Width("00:00:00.000"));
@@ -148,7 +149,8 @@ namespace Bonsai.Sprig.Design
             ImGui.TableSetupColumn("Kind", ImGuiTableColumnFlags.WidthFixed, Width("notification"));
             ImGui.TableSetupColumn("Name", ImGuiTableColumnFlags.WidthFixed, Width("SomeOperationName"));
             ImGui.TableSetupColumn("Id / Seq", ImGuiTableColumnFlags.WidthFixed, Width("00000000-0000"));
-            ImGui.TableSetupColumn("Latency", ImGuiTableColumnFlags.WidthStretch);
+            ImGui.TableSetupColumn("Latency", ImGuiTableColumnFlags.WidthFixed, Width("00000.0 ms"));
+            ImGui.TableSetupColumn("Payload", ImGuiTableColumnFlags.WidthStretch);
             ImGui.TableHeadersRow();
 
             var clipper = ImGui.ImGuiListClipper();
@@ -190,6 +192,24 @@ namespace Bonsai.Sprig.Design
             ImGui.TableNextColumn();
             var latency = log.Latency(row);
             if (latency.HasValue) ImGui.TextUnformatted(FormatLatency(latency.Value));
+            ImGui.TableNextColumn();
+            DrawPayload(row.Payload);
+        }
+
+        static void DrawPayload(string payload)
+        {
+            if (payload.Length == 0) return;
+            var width = ImGui.GetContentRegionAvail().X;
+            ImGui.TextUnformatted(payload.Length > MaxCellLength ? payload.Substring(0, MaxCellLength) + "..." : payload);
+            var clipped = payload.Length > MaxCellLength || ImGui.CalcTextSize(payload).X > width;
+            if (clipped && ImGui.IsWindowHovered() && ImGui.IsMouseHoveringRect(ImGui.GetItemRectMin(), ImGui.GetItemRectMax()))
+            {
+                ImGui.BeginTooltip();
+                ImGui.PushTextWrapPos(ImGui.GetFontSize() * 40);
+                ImGui.TextUnformatted(payload);
+                ImGui.PopTextWrapPos();
+                ImGui.EndTooltip();
+            }
         }
 
         void DrawDetail()

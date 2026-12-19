@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -23,6 +24,7 @@ namespace Bonsai.Sprig.Design
         public sealed class Row
         {
             string detail;
+            string payload;
 
             internal Row(long number, MonitorEntry entry)
             {
@@ -44,11 +46,40 @@ namespace Bonsai.Sprig.Design
                 {
                     if (detail == null)
                     {
-                        try { detail = JToken.Parse(Entry.Json).ToString(Formatting.Indented); }
-                        catch (JsonException) { detail = Entry.Json; }
+                        var message = Parse(Entry.Json);
+                        detail = message != null ? message.ToString(Formatting.Indented) : Entry.Json;
                     }
                     return detail;
                 }
+            }
+
+            /// <summary>
+            /// The payload as one-line JSON; for an error, its code and message. Empty when there is no payload or it
+            /// is an empty object.
+            /// </summary>
+            public string Payload => payload ??= FormatPayload(Entry.Kind, Parse(Entry.Json)?["payload"]);
+
+            static string FormatPayload(MessageKind kind, JToken value)
+            {
+                if (value == null || value.Type == JTokenType.Null) return "";
+                if (value is JObject fields)
+                {
+                    if (fields.Count == 0) return "";
+                    if (kind == MessageKind.Error) return $"{(string)fields["code"]}: {(string)fields["message"]}";
+                }
+                return value.ToString(Formatting.None);
+            }
+
+            static JToken Parse(string json)
+            {
+                try
+                {
+                    using (var reader = new JsonTextReader(new StringReader(json)) { DateParseHandling = DateParseHandling.None })
+                    {
+                        return JToken.ReadFrom(reader);
+                    }
+                }
+                catch (JsonException) { return null; }
             }
         }
 
