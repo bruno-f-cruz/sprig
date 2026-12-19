@@ -51,6 +51,7 @@ class HttpServerTransport:
         self.host, self.port = host, port or 0
         self._queues: dict[str, set[asyncio.Queue[dict[str, t.Any] | None]]] = defaultdict(set)
         self._inflight: set[asyncio.Task[dict[str, t.Any]]] = set()
+        self._closing = False
 
     def endpoints(self) -> dict[str, str]:
         return {"http": f"http://{self.host}:{self.port}"}
@@ -98,6 +99,8 @@ class HttpServerTransport:
         async def events(channel: str) -> StreamingResponse:
             queue: asyncio.Queue[dict[str, t.Any] | None] = asyncio.Queue()
             self._queues[channel].add(queue)
+            if self._closing:
+                queue.put_nowait(None)  # opened after the streams were ended
             retained = server.retained(channel)
 
             async def stream() -> t.AsyncIterator[str]:
@@ -138,6 +141,7 @@ class HttpServerTransport:
             task.cancel()  # their handlers answer server_stopped
         # Stay connected for the flush: streams deliver lifecycle stopping, new requests get server_stopped.
         await asyncio.sleep(FLUSH_MS / 1000)
+        self._closing = True
         for queues in self._queues.values():
             for queue in queues:
                 queue.put_nowait(None)  # end event streams, which would otherwise hold the shutdown

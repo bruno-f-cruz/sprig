@@ -21,6 +21,7 @@ namespace Sprig.Http
     public sealed class HttpServerTransport : IServerTransport
     {
         static readonly Encoding Utf8 = new UTF8Encoding(false);
+        static readonly Encoding StrictUtf8 = new UTF8Encoding(false, true);
         static readonly byte[] Opened = Utf8.GetBytes(":\n\n");
         static readonly JsonSerializerSettings ReadSettings = new JsonSerializerSettings { DateParseHandling = DateParseHandling.None };
 
@@ -28,6 +29,7 @@ namespace Sprig.Http
         readonly int port;
         readonly HashSet<EventStream> streams = new HashSet<EventStream>();
         readonly object gate = new object();
+        readonly Dictionary<string, string> bound;
         HttpListener listener;
         IServerHost server;
         int closed;
@@ -36,14 +38,14 @@ namespace Sprig.Http
         {
             this.host = host;
             this.port = port;
-            Bound = new Dictionary<string, string> { ["http"] = $"http://{host}:{port.ToString(CultureInfo.InvariantCulture)}" };
+            bound = new Dictionary<string, string> { ["http"] = $"http://{host}:{port.ToString(CultureInfo.InvariantCulture)}" };
         }
 
-        public IReadOnlyDictionary<string, string> Bound { get; }
+        public IReadOnlyDictionary<string, string> Bound => bound;
 
         string Prefix(string name) => $"http://{name}:{port.ToString(CultureInfo.InvariantCulture)}/";
 
-        bool IsLoopback => host == "localhost" || host == "127.0.0.1";
+        bool IsLoopback => string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase) || host == "127.0.0.1";
 
         public void Start(IServerHost host)
         {
@@ -58,6 +60,7 @@ namespace Sprig.Http
                 {
                     Trace.TraceWarning($"sprig server {Prefix("localhost")}: not allowed to listen on {Prefix("127.0.0.1")}, so only http://localhost:{port} is served; clients must use localhost.");
                     listener = Listen(Prefix("localhost"));
+                    bound["http"] = $"http://localhost:{port.ToString(CultureInfo.InvariantCulture)}";
                 }
             }
             Task.Run(Accept);
@@ -94,6 +97,7 @@ namespace Sprig.Http
                 {
                     if (Volatile.Read(ref closed) == 1 || !listener.IsListening) return;
                     Trace.TraceWarning($"sprig server {Bound["http"]}: {e.Message}");
+                    await Task.Delay(100).ConfigureAwait(false);
                     continue;
                 }
                 _ = Task.Run(() => Handle(context));
@@ -141,13 +145,16 @@ namespace Sprig.Http
         /// <summary>The body as JSON (empty: <c>{}</c>), or null after answering 400.</summary>
         static async Task<JToken> ReadBody(HttpListenerContext context)
         {
-            string text;
-            using (var reader = new StreamReader(context.Request.InputStream, Utf8)) text = await reader.ReadToEndAsync().ConfigureAwait(false);
-            if (string.IsNullOrWhiteSpace(text)) return new JObject();
-            try { return JsonConvert.DeserializeObject<JToken>(text, ReadSettings); }
-            catch (JsonException e)
+            try
             {
-                Plain(context.Response, 400, $"The body is not JSON: {e.Message}");
+                string text;
+                using (var reader = new StreamReader(context.Request.InputStream, StrictUtf8)) text = await reader.ReadToEndAsync().ConfigureAwait(false);
+                if (string.IsNullOrWhiteSpace(text)) return new JObject();
+                return JsonConvert.DeserializeObject<JToken>(text, ReadSettings);
+            }
+            catch (Exception e) when (e is JsonException || e is DecoderFallbackException)
+            {
+                Plain(context.Response, 400, $"The body is not UTF-8 JSON: {e.Message}");
                 return null;
             }
         }
@@ -261,19 +268,20 @@ namespace Sprig.Http
         void OpenStream(string channel, HttpListenerContext context)
         {
             var response = context.Response;
-            response.StatusCode = 200;
-            response.ContentType = "text/event-stream";
-            response.Headers["Cache-Control"] = "no-cache";
-            response.SendChunked = true;
             var stream = new EventStream(channel, response, Forget);
             lock (gate)
             {
                 if (Volatile.Read(ref closed) == 1)
                 {
-                    stream.End();
+                    Plain(response, 503, "The server is stopping.");
                     return;
                 }
+                response.StatusCode = 200;
+                response.ContentType = "text/event-stream";
+                response.Headers["Cache-Control"] = "no-cache";
+                response.SendChunked = true;
                 streams.Add(stream);
+                // Safe under gate only because RpcServer never calls SendEvent while holding its own lock.
                 var retained = server.Retained(channel);
                 // HttpListener sends the headers with the first bytes, so without a retained value an SSE comment
                 // opens the stream at once, as Python's server does by sending its headers.

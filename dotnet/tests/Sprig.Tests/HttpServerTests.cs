@@ -68,6 +68,13 @@ namespace Sprig.Tests
             return line == null && frame.Length == 0 ? null : frame.ToString();
         }
 
+        static string NextFrame(StreamReader reader)
+        {
+            var frame = Task.Run(() => ReadFrame(reader));
+            Assert.IsTrue(frame.Wait(Wait), "no SSE frame");
+            return frame.Result;
+        }
+
         static StreamReader OpenEvents(HttpClient http, string channel)
         {
             var response = http.SendAsync(new HttpRequestMessage(HttpMethod.Get, $"/events/{channel}"), HttpCompletionOption.ResponseHeadersRead).Result;
@@ -153,6 +160,17 @@ namespace Sprig.Tests
                 var response = Post(s.Http, "/rpc/Start", "{not json");
                 Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
                 StringAssert.DoesNotMatch(response.Content.ReadAsStringAsync().Result, new System.Text.RegularExpressions.Regex("\"kind\""));
+            }
+        }
+
+        [TestMethod]
+        public void BodyThatIsNotUtf8Is400()
+        {
+            using (var s = new Served())
+            {
+                var content = new ByteArrayContent(new byte[] { (byte)'{', (byte)'"', 0xff, 0xfe, (byte)'"', (byte)':', (byte)'1', (byte)'}' });
+                var response = s.Http.PostAsync("/rpc/Start", content).Result;
+                Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
             }
         }
 
@@ -245,7 +263,7 @@ namespace Sprig.Tests
             using (var s = new Served())
             {
                 var reader = OpenEvents(s.Http, "Heartbeat");
-                var frame = Task.Run(() => ReadFrame(reader)).Result;
+                var frame = NextFrame(reader);
                 StringAssert.StartsWith(frame, "id: 1\nevent: Heartbeat\ndata: {");
                 var data = JObject.Parse(frame.Split('\n')[2].Substring("data: ".Length));
                 Assert.AreEqual("event", (string)data["kind"]);
@@ -266,7 +284,7 @@ namespace Sprig.Tests
             {
                 var opened = Task.Run(() => OpenEvents(s.Http, "Frames"));
                 Assert.IsTrue(opened.Wait(Wait), "no response headers before the first event");
-                Assert.AreEqual(":\n", ReadFrame(opened.Result), "an SSE comment opens the stream");
+                Assert.AreEqual(":\n", NextFrame(opened.Result), "an SSE comment opens the stream");
                 s.Server.Publish("Frames", new Fip.FrameStats { Fps = 20, FramesAcquired = 3 });
                 var frame = Task.Run(() => ReadFrame(opened.Result));
                 Assert.IsTrue(frame.Wait(Wait), "no event");
@@ -299,7 +317,7 @@ namespace Sprig.Tests
         [TestMethod]
         public void LoopbackIpAndLocalhostBothServed()
         {
-            foreach (var host in new[] { "localhost", "127.0.0.1" })
+            foreach (var host in new[] { "localhost", "LOCALHOST", "127.0.0.1" })
             {
                 using (var s = new Served(host))
                 {
@@ -322,7 +340,7 @@ namespace Sprig.Tests
                 var claim = s.Server.Claim("Measure");
                 var arrived = s.Server.Messages.FirstAsync(m => m.Name == "Measure").Timeout(Wait).ToTask();
                 var lifecycle = OpenEvents(s.Http, "Lifecycle");
-                StringAssert.Contains(Task.Run(() => ReadFrame(lifecycle)).Result, "\"started\"");
+                StringAssert.Contains(NextFrame(lifecycle), "\"started\"");
                 var running = Task.Run(() => Post(s.Http, "/rpc/Measure", "{}"));
                 arrived.Wait();
 
@@ -331,7 +349,8 @@ namespace Sprig.Tests
                 Assert.IsTrue(running.Wait(Wait), "the running request was not answered");
                 Assert.AreEqual(HttpStatusCode.ServiceUnavailable, running.Result.StatusCode);
                 Assert.AreEqual(ErrorCode.ServerStopped, (string)Body(running.Result)["payload"]["code"]);
-                StringAssert.Contains(Task.Run(() => ReadFrame(lifecycle)).Result, "\"stopping\"");
+                StringAssert.Contains(NextFrame(lifecycle), "\"stopping\"");
+                var end = Task.Run(() => (frame: ReadFrame(lifecycle), at: watch.Elapsed));
 
                 Thread.Sleep(200);
                 Assert.IsFalse(disposing.IsCompleted, "the server stays up for the flush");
@@ -339,11 +358,10 @@ namespace Sprig.Tests
                 Assert.AreEqual(HttpStatusCode.ServiceUnavailable, late.StatusCode);
                 Assert.AreEqual(ErrorCode.ServerStopped, (string)Body(late)["payload"]["code"]);
 
-                var end = Task.Run(() => ReadFrame(lifecycle));
                 Assert.IsTrue(end.Wait(Wait), "the event stream did not end");
-                Assert.IsNull(end.Result);
+                Assert.IsNull(end.Result.frame);
+                Assert.IsTrue(end.Result.at >= TimeSpan.FromMilliseconds(450), $"the stream ended {end.Result.at.TotalMilliseconds:0} ms into the stop, before the flush");
                 Assert.IsTrue(disposing.Wait(Wait), "Dispose did not finish");
-                Assert.IsTrue(watch.Elapsed >= TimeSpan.FromMilliseconds(450), $"stopped after {watch.ElapsedMilliseconds} ms, before the flush");
                 claim.Dispose();
             }
             finally
