@@ -1,0 +1,215 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using Sprig;
+
+namespace Bonsai.Sprig.Design
+{
+    /// <summary>
+    /// Keeps the most recent monitor entries for display, pairs replies and errors with their requests, and filters
+    /// what is shown.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="Add"/> may be called from any thread. Filters, <see cref="Paused"/> and <see cref="Visible"/>
+    /// belong to the UI thread.
+    /// </remarks>
+    public sealed class MonitorLog
+    {
+        public const int DefaultCapacity = 1000;
+
+        /// <summary>One entry kept by the log.</summary>
+        public sealed class Row
+        {
+            string detail;
+
+            internal Row(long number, MonitorEntry entry)
+            {
+                Number = number;
+                Entry = entry;
+            }
+
+            /// <summary>The position of the entry in arrival order, starting at 1.</summary>
+            public long Number { get; }
+
+            public MonitorEntry Entry { get; }
+
+            internal TimeSpan? Latency { get; set; }
+
+            /// <summary>The message as indented JSON.</summary>
+            public string Detail
+            {
+                get
+                {
+                    if (detail == null)
+                    {
+                        try { detail = JToken.Parse(Entry.Json).ToString(Formatting.Indented); }
+                        catch (JsonException) { detail = Entry.Json; }
+                    }
+                    return detail;
+                }
+            }
+        }
+
+        readonly object gate = new object();
+        readonly Dictionary<string, Row> requests = new Dictionary<string, Row>(StringComparer.Ordinal);
+        readonly SortedSet<string> names = new SortedSet<string>(StringComparer.Ordinal);
+        Row[] buffer;
+        int start;
+        int count;
+        long total;
+        Row[] frozen;
+        string textFilter = "";
+
+        public MonitorLog(int capacity = DefaultCapacity)
+        {
+            buffer = new Row[Math.Max(1, capacity)];
+        }
+
+        /// <summary>The number of entries kept. Shrinking drops the oldest.</summary>
+        public int Capacity
+        {
+            get { lock (gate) return buffer.Length; }
+            set
+            {
+                lock (gate)
+                {
+                    value = Math.Max(1, value);
+                    if (value == buffer.Length) return;
+                    var kept = Copy(Math.Min(count, value));
+                    for (int i = 0; i < count - kept.Length; i++) Forget(buffer[(start + i) % buffer.Length]);
+                    buffer = new Row[value];
+                    Array.Copy(kept, buffer, kept.Length);
+                    start = 0;
+                    count = kept.Length;
+                }
+            }
+        }
+
+        /// <summary>The number of entries received since creation or the last clear, including those dropped.</summary>
+        public long TotalCount
+        {
+            get { lock (gate) return total; }
+        }
+
+        /// <summary>Freezes <see cref="Visible"/> at the entries kept now. Entries are still recorded.</summary>
+        public bool Paused
+        {
+            get => frozen != null;
+            set
+            {
+                if (value == Paused) return;
+                if (value) lock (gate) frozen = Copy(count);
+                else frozen = null;
+            }
+        }
+
+        /// <summary>Shows only entries whose name or JSON contains this text, ignoring case.</summary>
+        public string TextFilter
+        {
+            get => textFilter;
+            set => textFilter = value ?? "";
+        }
+
+        public HashSet<MessageKind> HiddenKinds { get; } = new HashSet<MessageKind>();
+
+        public HashSet<string> HiddenNames { get; } = new HashSet<string>(StringComparer.Ordinal);
+
+        public void Add(MonitorEntry entry)
+        {
+            if (entry == null) return;
+            lock (gate)
+            {
+                var row = new Row(++total, entry);
+                names.Add(entry.Name);
+                Pair(row);
+                if (count == buffer.Length)
+                {
+                    Forget(buffer[start]);
+                    start = (start + 1) % buffer.Length;
+                    count--;
+                }
+                buffer[(start + count) % buffer.Length] = row;
+                count++;
+            }
+        }
+
+        public void Clear()
+        {
+            lock (gate)
+            {
+                Array.Clear(buffer, 0, buffer.Length);
+                start = 0;
+                count = 0;
+                total = 0;
+                requests.Clear();
+                names.Clear();
+                if (frozen != null) frozen = new Row[0];
+            }
+        }
+
+        /// <summary>The kept entries that pass the filters, oldest first; while paused, those kept when paused.</summary>
+        public IReadOnlyList<Row> Visible()
+        {
+            var rows = frozen;
+            if (rows == null) lock (gate) rows = Copy(count);
+            var text = textFilter;
+            if (text.Length == 0 && HiddenKinds.Count == 0 && HiddenNames.Count == 0) return rows;
+            return rows.Where(row => Matches(row.Entry, text)).ToList();
+        }
+
+        /// <summary>The names seen since creation or the last clear, sorted.</summary>
+        public IReadOnlyList<string> Names()
+        {
+            lock (gate) return names.ToList();
+        }
+
+        /// <summary>
+        /// For a request and for the reply or error with its id, the time between the two; null until the answer
+        /// arrives, and for events and notifications.
+        /// </summary>
+        public TimeSpan? Latency(Row row)
+        {
+            lock (gate) return row.Latency;
+        }
+
+        bool Matches(MonitorEntry entry, string text)
+        {
+            if (HiddenKinds.Contains(entry.Kind) || HiddenNames.Contains(entry.Name)) return false;
+            return text.Length == 0
+                || entry.Name.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0
+                || entry.Json.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        void Pair(Row row)
+        {
+            var entry = row.Entry;
+            if (entry.Id == null) return;
+            if (entry.Kind == MessageKind.Request)
+            {
+                requests[entry.Id] = row;
+            }
+            else if ((entry.Kind == MessageKind.Reply || entry.Kind == MessageKind.Error)
+                     && requests.TryGetValue(entry.Id, out var request))
+            {
+                requests.Remove(entry.Id);
+                row.Latency = request.Latency = entry.ArrivedAt - request.Entry.ArrivedAt;
+            }
+        }
+
+        void Forget(Row row)
+        {
+            var id = row.Entry.Id;
+            if (id != null && requests.TryGetValue(id, out var request) && ReferenceEquals(request, row)) requests.Remove(id);
+        }
+
+        Row[] Copy(int length)
+        {
+            var result = new Row[length];
+            var first = start + (count - length);
+            for (int i = 0; i < length; i++) result[i] = buffer[(first + i) % buffer.Length];
+            return result;
+        }
+    }
+}

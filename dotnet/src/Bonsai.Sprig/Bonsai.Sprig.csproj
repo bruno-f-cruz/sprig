@@ -16,6 +16,7 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Sprig.Tests" />
+    <InternalsVisibleTo Include="Bonsai.Sprig.Design.Tests" />
     <EmbeddedResource Include="..\..\Bonsai.Sprig.svg">
       <LogicalName>$(MSBuildProjectName).$(MSBuildProjectName).svg</LogicalName>
     </EmbeddedResource>

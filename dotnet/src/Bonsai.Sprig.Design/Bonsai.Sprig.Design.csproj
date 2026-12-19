@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- net472 only: Bonsai.ImGui.Design 0.2.0 ships net472 only. -->
+    <TargetFramework>net472</TargetFramework>
+    <IsPackable>true</IsPackable>
+    <PackageId>BFC.Bonsai.Sprig.Design</PackageId>
+    <Description>An ImGui monitor for sprig protocol traffic in Bonsai: a filterable table of the messages a server or client sends and receives, with request-reply latency and the JSON of each message.</Description>
+    <PackageTags>Bonsai Rx rpc pubsub ImGui monitor</PackageTags>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Bonsai.ImGui.Design" Version="0.2.0" />
+    <ProjectReference Include="..\Bonsai.Sprig\Bonsai.Sprig.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Bonsai.Sprig.Design.Tests" />
+    <None Include="..\..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>

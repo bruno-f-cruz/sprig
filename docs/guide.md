@@ -178,6 +178,18 @@ arrives, the previous recording is closed and a new one opens.
 Put `Record` with the workflow's other loggers. If it sits inside a logging gate that opens
 after the start request, the start message itself is not recorded.
 
+## Watching traffic in Bonsai
+
+`Monitor` (in `BFC.Bonsai.Sprig`) turns a server or client into one entry per message it
+sends or receives. To see them, add `BFC.Bonsai.Sprig.Design` and place a
+`MonitorVisualizer` inside an `ImGuiPanel` (or under an `ImGuiVisualizer`): its first input
+is the panel's frame tick, its second the generated server or client node, for example
+`CreateFipProtocolServer`. The panel shows a table of messages (time, direction, kind,
+name, id or sequence, and latency for requests answered by a reply or error), a search box,
+kind and name filters, Live/Paused (paused freezes the table and keeps recording), Clear,
+Follow, and the JSON of the selected message with Copy. It keeps the last `Capacity`
+messages (1000 by default) and takes its colors from the panel's ImGui style.
+
 ## HTTP and clients without generated code
 
 A Python server can sit behind ZeroMQ and HTTP at once:

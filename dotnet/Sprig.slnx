@@ -4,8 +4,10 @@
     <Project Path="src/Sprig.ZeroMQ/Sprig.ZeroMQ.csproj" />
     <Project Path="src/Sprig.Http/Sprig.Http.csproj" />
     <Project Path="src/Bonsai.Sprig/Bonsai.Sprig.csproj" />
+    <Project Path="src/Bonsai.Sprig.Design/Bonsai.Sprig.Design.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Bonsai.Sprig.Design.Tests/Bonsai.Sprig.Design.Tests.csproj" />
     <Project Path="tests/Sprig.Interop/Sprig.Interop.csproj" />
     <Project Path="tests/Sprig.Tests/Sprig.Tests.csproj" />
   </Folder>
