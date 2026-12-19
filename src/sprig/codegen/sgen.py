@@ -16,6 +16,8 @@ SGEN_VERSION = "0.9.0"
 
 SGEN_SETUP = "  bonsai.sgen needs the .NET 8 SDK or newer: https://dotnet.microsoft.com/download"
 
+_INSTALL_TIMEOUT = 600
+
 _EXE = "bonsai.sgen.exe" if sys.platform == "win32" else "bonsai.sgen"
 
 
@@ -42,24 +44,39 @@ def ensure() -> Sgen | str:
     if not (target / _EXE).exists():
         if shutil.which("dotnet") is None:
             return "the .NET 8 SDK (dotnet) is not installed"
+        shutil.rmtree(target, ignore_errors=True)
         staging = target.with_name(f"{target.name}.tmp-{os.getpid()}")
         shutil.rmtree(staging, ignore_errors=True)
         target.parent.mkdir(parents=True, exist_ok=True)
-        result = subprocess.run(
-            check=False,
-            args=["dotnet", "tool", "install", "bonsai.sgen", "--version", SGEN_VERSION, "--tool-path", str(staging)],
-            capture_output=True,
-            text=True,
-        )
+        try:
+            result = subprocess.run(
+                check=False,
+                args=[
+                    "dotnet",
+                    "tool",
+                    "install",
+                    "bonsai.sgen",
+                    "--version",
+                    SGEN_VERSION,
+                    "--tool-path",
+                    str(staging),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=_INSTALL_TIMEOUT,
+            )
+        except subprocess.TimeoutExpired:
+            shutil.rmtree(staging, ignore_errors=True)
+            return f"installing bonsai.sgen {SGEN_VERSION} timed out after {_INSTALL_TIMEOUT} s"
         if result.returncode != 0:
             shutil.rmtree(staging, ignore_errors=True)
             return f"installing bonsai.sgen {SGEN_VERSION} failed:\n{result.stdout}{result.stderr}"
         try:
             os.replace(staging, target)
-        except OSError:
+        except OSError as e:
             shutil.rmtree(staging, ignore_errors=True)
             if not (target / _EXE).exists():
-                raise
+                return f"installing bonsai.sgen {SGEN_VERSION} into {target} failed: {e}"
     return Sgen([str(target / _EXE)])
 
 

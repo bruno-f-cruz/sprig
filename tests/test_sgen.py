@@ -20,18 +20,33 @@ def cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path / "cache"
 
 
-def _record_runs(monkeypatch: pytest.MonkeyPatch, *, returncode: int = 0, output: str = "") -> list[list[str]]:
+def _staging(args: list[str]) -> Path:
+    return Path(args[args.index("--tool-path") + 1])
+
+
+def _record_runs(
+    monkeypatch: pytest.MonkeyPatch, *, returncode: int = 0, output: str = "", winner: bool = False
+) -> list[list[str]]:
     calls: list[list[str]] = []
 
     def run(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
         calls.append(list(args))
+        staging = _staging(args)
+        staging.mkdir(parents=True)
+        (staging / "partial.dll").write_text("")
         if returncode == 0:
-            Path(args[args.index("--tool-path") + 1], EXE).parent.mkdir(parents=True)
-            Path(args[args.index("--tool-path") + 1], EXE).write_text("")
+            (staging / EXE).write_text("")
+        if winner:
+            sgen.tool_dir().mkdir(parents=True)
+            (sgen.tool_dir() / EXE).write_text("")
         return subprocess.CompletedProcess(args, returncode, output, "")
 
     monkeypatch.setattr(subprocess, "run", run)
     return calls
+
+
+def _leftovers(cache: Path) -> list[str]:
+    return sorted(p.name for p in (cache / "bonsai.sgen").iterdir() if ".tmp-" in p.name)
 
 
 def test_sgen_installs_into_private_versioned_folder(cache: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -77,12 +92,64 @@ def test_sgen_missing_dotnet_reason(cache: Path, monkeypatch: pytest.MonkeyPatch
     assert ".NET 8 SDK" in reason
 
 
-def test_sgen_failed_install_reports_dotnet_output(cache: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_sgen_failed_install_reports_dotnet_output_and_cleans_up(cache: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _record_runs(monkeypatch, returncode=1, output="nuget unreachable")
     reason = sgen.ensure()
     assert isinstance(reason, str)
     assert "nuget unreachable" in reason
+    assert _leftovers(cache) == []
     assert not sgen.tool_dir().exists()
+
+
+def test_sgen_lost_race_uses_the_winners_install(cache: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _record_runs(monkeypatch, winner=True)
+    found = sgen.ensure()
+    assert isinstance(found, sgen.Sgen)
+    assert found.command == [str(sgen.tool_dir() / EXE)]
+    assert _leftovers(cache) == []
+
+
+def test_sgen_recovers_from_a_broken_install_folder(cache: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    broken = sgen.tool_dir()
+    broken.mkdir(parents=True)
+    (broken / "half.dll").write_text("")
+    calls = _record_runs(monkeypatch)
+    found = sgen.ensure()
+    assert len(calls) == 1
+    assert isinstance(found, sgen.Sgen)
+    assert (sgen.tool_dir() / EXE).exists()
+    assert not (sgen.tool_dir() / "half.dll").exists()
+    assert _leftovers(cache) == []
+
+
+def test_sgen_install_timeout_returns_reason(cache: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def run(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        _staging(args).mkdir(parents=True)
+        raise subprocess.TimeoutExpired(args, 1)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    reason = sgen.ensure()
+    assert isinstance(reason, str)
+    assert "timed out" in reason
+    assert _leftovers(cache) == []
+
+
+@pytest.mark.parametrize(
+    ("platform", "env", "expected"),
+    [
+        ("win32", {"LOCALAPPDATA": "C:/L"}, Path("C:/L") / "sprig"),
+        ("linux", {"XDG_CACHE_HOME": "/x"}, Path("/x") / "sprig"),
+        ("linux", {}, Path.home() / ".cache" / "sprig"),
+        ("linux", {"SPRIG_CACHE_DIR": "/o", "XDG_CACHE_HOME": "/x"}, Path("/o")),
+    ],
+)
+def test_cache_root(platform: str, env: dict[str, str], expected: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("SPRIG_CACHE_DIR", "XDG_CACHE_HOME", "LOCALAPPDATA"):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(sys, "platform", platform)
+    assert sgen.cache_root() == expected
 
 
 def test_generate_check_fails_when_sgen_unavailable(
