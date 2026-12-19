@@ -271,20 +271,23 @@ async def test_bonsai_client_refuses_another_major_version(framework: str) -> No
     )
 
 
-async def test_bonsai_client_drives_a_python_server(framework: str) -> None:
-    rpc, events = free_ports()
+@pytest.mark.parametrize("transport", ["zmq", "http"])
+async def test_bonsai_client_drives_a_python_server(framework: str, transport: str) -> None:
     server = Server(BehaviorProtocol)
     BehaviorTask(server)
-    await server.start(ZmqServerTransport(f"tcp://*:{rpc}", f"tcp://*:{events}"))
+    if transport == "http":
+        from sprig.transports import HttpServerTransport
+
+        port = free_port()
+        await server.start(HttpServerTransport("127.0.0.1", port))
+        address = f"http://127.0.0.1:{port}"
+    else:
+        rpc, events = free_ports()
+        await server.start(ZmqServerTransport(f"tcp://*:{rpc}", f"tcp://*:{events}"))
+        address = f"zmq://localhost:{rpc}"
     await server.publish(BehaviorProtocol.state, TaskState(running=False))
     try:
-        host = await asyncio.to_thread(
-            start_host,
-            framework,
-            "call-behavior",
-            f"zmq://localhost:{rpc}",
-            wait_ready=False,
-        )
+        host = await asyncio.to_thread(start_host, framework, "call-behavior", address, wait_ready=False)
         await asyncio.to_thread(host.proc.wait, 30)
         out = "\n".join(host.lines)
         assert "Behavior" in server.clients, "the Bonsai client was seen (requests and _alive)"

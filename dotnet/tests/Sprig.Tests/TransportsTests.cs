@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Reactive.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -87,8 +88,20 @@ namespace Sprig.Tests
             var server = Assert.ThrowsException<ArgumentException>(() => Transports.ForServer("tcp://*:5555", Spec));
             StringAssert.Contains(server.Message, "zmq://");
             StringAssert.Contains(server.Message, "http://");
-            var client = Assert.ThrowsException<ArgumentException>(() => Transports.ForClient("http://rig-3", Spec));
+            var client = Assert.ThrowsException<ArgumentException>(() => Transports.ForClient("tcp://rig-3", Spec));
             StringAssert.Contains(client.Message, "zmq://");
+            StringAssert.Contains(client.Message, "http://");
+        }
+
+        [TestMethod]
+        public void HttpClientDefaultsToSpecPort()
+        {
+            var transport = (HttpClientTransport)Transports.ForClient("http://rig-3", Spec);
+            Assert.AreEqual("http://rig-3:6557", transport.BaseUrl);
+            var explicitPort = (HttpClientTransport)Transports.ForClient("HTTP://rig-3:7002/", Spec);
+            Assert.AreEqual("http://rig-3:7002", explicitPort.BaseUrl);
+            var e = Assert.ThrowsException<ArgumentException>(() => Transports.ForClient("http://rig-3", new EndpointDefaults(6555, 6556, null)));
+            StringAssert.Contains(e.Message, "http://rig-3");
         }
 
         [TestMethod]
@@ -192,6 +205,7 @@ namespace Sprig.Tests
         {
             public bool IsPending(string requestId) => true;
             public TimeSpan Timeout => TimeSpan.Zero;
+            public IReadOnlyCollection<string> EventChannels => new string[0];
             public void OnReply(string json) { }
             public void OnEvent(string json) { }
         }

@@ -131,7 +131,7 @@ def render_bonsai(spec: Spec, namespace: str, source: str) -> str:
             "server": False,
             "host": "localhost",
             "address": "Address",
-            "address_doc": "The server to connect to: zmq://host[:port].",
+            "address_doc": "The server to connect to: zmq://host[:port] or http://host[:port].",
             "timespans": [timeout],
             "doc": f"Connects to a {spec.protocol} server at the given address. Emits the client once; keep it in a ResourceSubject.",
         },

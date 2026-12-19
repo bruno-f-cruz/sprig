@@ -50,6 +50,9 @@ namespace Sprig
         /// <summary>How long a queued notification stays worth sending. Zero or less: forever.</summary>
         TimeSpan Timeout { get; }
 
+        /// <summary>The server-to-client channels, including Heartbeat and Lifecycle, for transports that open one stream per channel.</summary>
+        IReadOnlyCollection<string> EventChannels { get; }
+
         void OnReply(string json);
 
         void OnEvent(string json);

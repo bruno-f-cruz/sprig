@@ -3,7 +3,7 @@
     <TargetFrameworks>net472;net8.0</TargetFrameworks>
     <IsPackable>true</IsPackable>
     <PackageId>BFC.Sprig.Http</PackageId>
-    <Description>HTTP transport for sprig servers (HttpListener): requests as POST /rpc/{operation}, events as server-sent events. No dependencies beyond BFC.Sprig.</Description>
+    <Description>HTTP transport for sprig servers (HttpListener) and clients (HttpClient): requests as POST /rpc/{operation}, events as server-sent events. No dependencies beyond BFC.Sprig.</Description>
     <PackageTags>rpc pubsub http sse</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>

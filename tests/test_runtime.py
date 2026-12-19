@@ -568,6 +568,47 @@ async def test_http_transport() -> None:
         await server.stop()
 
 
+async def test_http_client_reconnects_after_server_restart() -> None:
+    pytest.importorskip("fastapi")
+    from sprig.transports import HttpServerTransport
+
+    port = free_port()
+    first = Server(BehaviorProtocol, heartbeat_period=0.2)
+    Behavior(first)
+    await first.start(HttpServerTransport("127.0.0.1", port))
+    second = Server(BehaviorProtocol, heartbeat_period=0.2)
+    Behavior(second)
+    try:
+        async with await connect(f"http://127.0.0.1:{port}", BehaviorProtocol) as client:
+            assert (await client.listen(BehaviorProtocol.lifecycle).first(timeout=3)).payload.instance == first.instance
+            back = asyncio.create_task(
+                client.listen(BehaviorProtocol.lifecycle).first(
+                    lambda e: e.payload.instance == second.instance, timeout=8
+                )
+            )
+            seen: list[str] = []
+
+            async def record() -> None:
+                async for event in client.listen(BehaviorProtocol.lifecycle):
+                    seen.append(event.payload.state)
+
+            recording = asyncio.create_task(record())
+            await asyncio.sleep(0.1)
+            await first.stop()
+            await asyncio.sleep(0.5)
+            await second.start(HttpServerTransport("127.0.0.1", port))
+            await second.publish(BehaviorProtocol.state, TaskState(running=True))
+            loop = asyncio.get_running_loop()
+            t0 = loop.time()
+            assert (await back).payload.state == "started"
+            assert loop.time() - t0 < 5, "the new instance arrived too late"
+            assert (await client.listen(BehaviorProtocol.state).first(timeout=5)).payload.running is True
+            recording.cancel()
+            assert seen == ["started", "stopping", "started"], seen
+    finally:
+        await second.stop()
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="the Proactor loop is the Windows default")
 def test_round_trip_on_proactor_loop_in_thread() -> None:
     rpc, events = free_ports()

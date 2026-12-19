@@ -57,9 +57,15 @@ namespace Sprig
             public Host(RpcClient client)
             {
                 this.client = client;
+                EventChannels = new[] { ManagedChannels.Heartbeat, ManagedChannels.Lifecycle }
+                    .Concat(client.Protocol.Channels.Where(c => c.ServerToClient).Select(c => c.Name))
+                    .Distinct()
+                    .ToArray();
             }
 
             public TimeSpan Timeout => client.Timeout;
+
+            public IReadOnlyCollection<string> EventChannels { get; }
 
             public bool IsPending(string requestId)
             {

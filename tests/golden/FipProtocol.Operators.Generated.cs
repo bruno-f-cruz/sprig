@@ -252,7 +252,7 @@ types:
         [Description("The name this endpoint signs its messages with.")]
         public string Name { get; set; }
 
-        [Description("The server to connect to: zmq://host[:port].")]
+        [Description("The server to connect to: zmq://host[:port] or http://host[:port].")]
         public string Address { get; set; }
 
         [Description("How long a request may wait for its reply. Zero waits forever.")]

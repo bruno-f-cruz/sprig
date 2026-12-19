@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import logging
 import typing as t
 from collections import defaultdict
 
@@ -29,6 +30,11 @@ from .zmq import FLUSH_MS
 
 if t.TYPE_CHECKING:
     from ..server import Server
+
+logger = logging.getLogger(__name__)
+
+RECONNECT_DELAY = 1.0
+"""Seconds before a client reopens an event stream that ended or failed."""
 
 _STATUS = {
     ErrorCode.METHOD_NOT_FOUND: 404,
@@ -199,7 +205,20 @@ class HttpClientTransport:
         r.raise_for_status()
 
     async def events(self, channel: str) -> t.AsyncIterator[dict[str, t.Any]]:
-        async with self._http.stream("GET", f"/events/{channel}") as r:
-            async for line in r.aiter_lines():
-                if line.startswith("data: "):
-                    yield json.loads(line[6:])
+        """Reopens the stream ``RECONNECT_DELAY`` after it ends or fails, until the transport closes."""
+        failing = False
+        while not self._http.is_closed:
+            try:
+                async with self._http.stream("GET", f"/events/{channel}") as r:
+                    r.raise_for_status()
+                    failing = False
+                    async for line in r.aiter_lines():
+                        if line.startswith("data:"):
+                            yield json.loads(line[5:])
+            except httpx.HTTPError as e:
+                if self._http.is_closed:
+                    return
+                if not failing:
+                    logger.warning("%s/events/%s: %s; retrying every %g s", self._base, channel, e, RECONNECT_DELAY)
+                failing = True
+            await asyncio.sleep(RECONNECT_DELAY)

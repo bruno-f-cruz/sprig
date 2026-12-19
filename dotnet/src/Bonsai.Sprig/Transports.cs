@@ -33,17 +33,24 @@ namespace Bonsai.Sprig
         public static IServerTransport[] ForServer(string addresses, EndpointDefaults defaults)
         {
             var entries = (addresses ?? "").Split(',').Select(a => a.Trim()).Where(a => a.Length > 0).ToArray();
-            if (entries.Length == 0) throw Unsupported(addresses, ServerSchemes);
+            if (entries.Length == 0) throw Unsupported(addresses, Schemes);
             return entries.Select(a => ServerTransport(a, defaults)).ToArray();
         }
 
-        /// <summary><c>zmq://host[:rpc]</c>; the events address is the one the server reports.</summary>
+        /// <summary><c>zmq://host[:rpc]</c>, whose events address is the one the server reports, or <c>http://host[:port]</c>.</summary>
         public static IClientTransport ForClient(string address, EndpointDefaults defaults)
         {
             var trimmed = (address ?? "").Trim();
             string host;
             int? port;
             string query;
+            if (trimmed.StartsWith(HttpScheme, StringComparison.OrdinalIgnoreCase))
+            {
+                Split(trimmed, HttpScheme, out host, out port, out query);
+                if (query != null) throw new ArgumentException("Invalid address '" + trimmed + "'. Use http://host:port.");
+                return new HttpClientTransport(HttpScheme + host + ":" + Required(port ?? defaults.HttpPort, trimmed, "http").ToString(CultureInfo.InvariantCulture));
+            }
+            if (!trimmed.StartsWith(ZmqScheme, StringComparison.OrdinalIgnoreCase)) throw Unsupported(trimmed, Schemes);
             Split(trimmed, ZmqScheme, out host, out port, out query);
             return new ZmqClientTransport(Endpoint(host, Required(port ?? defaults.ZmqRpc, trimmed, "rpc")));
         }
@@ -59,7 +66,7 @@ namespace Bonsai.Sprig
                 if (query != null) throw new ArgumentException("Invalid address '" + address + "'. Use http://host:port.");
                 return new HttpServerTransport(host, Required(rpc ?? defaults.HttpPort, address, "http"));
             }
-            if (!address.StartsWith(ZmqScheme, StringComparison.OrdinalIgnoreCase)) throw Unsupported(address, ServerSchemes);
+            if (!address.StartsWith(ZmqScheme, StringComparison.OrdinalIgnoreCase)) throw Unsupported(address, Schemes);
             Split(address, ZmqScheme, out host, out rpc, out query);
             var events = defaults.ZmqEvents;
             if (query != null)
@@ -101,7 +108,7 @@ namespace Bonsai.Sprig
                 throw new ArgumentException("Address '" + address + "' has no host. Use " + scheme + "host:port.");
         }
 
-        const string ServerSchemes = "zmq://host:port or http://host:port";
+        const string Schemes = "zmq://host:port or http://host:port";
 
         static ArgumentException Unsupported(string address, string use)
         {
