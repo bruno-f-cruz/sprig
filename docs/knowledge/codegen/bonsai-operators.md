@@ -34,7 +34,7 @@ The server or client is always the last input. `Subscribe`, `Reply`, `Request` a
 
 ## MonitorVisualizer (BFC.Bonsai.Sprig.Design)
 
-`dotnet/src/Bonsai.Sprig.Design` (net472 only, like Bonsai.ImGui.Design) has the visualizer for `Monitor`'s output, used inside an `ImGuiPanel` or under an `ImGuiVisualizer` with the panel's frame tick first and the server or client second. It is split three ways: `MonitorLog` (no ImGui: ring buffer, filters, request/reply latency), `MonitorLogView` (toolbar, table, detail pane) and `MonitorVisualizer`.
+`dotnet/src/Bonsai.Sprig.Design` (net472 only, like Bonsai.ImGui.Design) has `MonitorVisualizer`. It takes the server or client directly and runs its own `Monitor`; do not feed it a `Monitor` node. Its first input is an ImGui frame tick and its second the endpoint. The tick comes from `ImGuiPanel` (package AllenNeuralDynamics.Core.Design, not Bonsai.ImGui) or, with Bonsai.ImGui alone, from the ImGui window builder in Bonsai.ImGui.Design (`ImGuiMashupVisualizer`). It is split three ways: `MonitorLog` (no ImGui: ring buffer, filters, request/reply latency), `MonitorLogView` (toolbar, table, detail pane) and `MonitorVisualizer`.
 
 - Table: time, direction, kind, name, id or seq, latency, and a Payload column with the payload's JSON on one line; a detail pane shows the selected message's indented JSON with Copy.
 - Search matches the name or the JSON; kind and name filters; Live/Paused (paused freezes the table and keeps recording); Clear; Follow.

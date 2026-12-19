@@ -204,11 +204,14 @@ after the start request, the start message itself is not recorded.
 
 ## Watching traffic in Bonsai
 
-`Monitor` (in `BFC.Bonsai.Sprig`) turns a server or client into one entry per message it
-sends or receives. To see them, add `BFC.Bonsai.Sprig.Design` and place a
-`MonitorVisualizer` inside an `ImGuiPanel` (or under an `ImGuiVisualizer`): its first input
-is the panel's frame tick, its second the generated server or client node, for example
-`CreateFipProtocolServer`. The panel shows a table of messages (time, direction, kind,
+To see the messages a server or client sends and receives, add `BFC.Bonsai.Sprig.Design`
+and use `MonitorVisualizer`. Its first input is an ImGui frame tick and its second is the
+generated server or client node, for example `CreateFipProtocolServer`; it runs its own
+`Monitor`, so do not put a `Monitor` node in front of it. The tick comes from an
+`ImGuiPanel`, which is in the AllenNeuralDynamics.Core.Design package, not in Bonsai.ImGui.
+With only Bonsai.ImGui, use the ImGui window node of Bonsai.ImGui.Design
+(`ImGuiMashupVisualizer`) and take the tick from it. (`Monitor`, in `BFC.Bonsai.Sprig`, is
+the operator underneath: one entry per message, useful for your own logging.) The panel shows a table of messages (time, direction, kind,
 name, id or sequence, and latency for requests answered by a reply or error), a search box,
 kind and name filters, Live/Paused (paused freezes the table and keeps recording), Clear,
 Follow, and the JSON of the selected message with Copy. It keeps the last `Capacity`

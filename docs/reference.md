@@ -119,16 +119,25 @@ For a protocol `Fip`, `sprig generate` writes `CreateFipProtocolServer` (with
 keep it in a `ResourceSubject`. It also writes `Subscribe`, whose `Type` picks an operation
 (on a server, emitting the calls) or a channel (emitting `Event<T>`); `Request`, which
 emits `Reply<T>` with `Error` set on failure; `Publish`, with a `Channel`; and one operator
-per payload type. The package adds `Reply`, a nested workflow run once per call whose
-first output is the reply (concurrently, or one call at a time in arrival order with
-`Sequential`; a call that timed out has its workflow cancelled so the next can start, and
-one that timed out while queued is skipped); `Raise`, which answers with a declared error inside a `Reply`;
-`RaiseFromError`; `Record`, a sink with `Path`, `Folder` and `Append`; and `Monitor`, which turns
-a server or client into one `MonitorEntry` per message (`Direction`, `Kind`, `Name`, `Id`,
-`Seq`, `ArrivedAt`, `Json`) and is what `MonitorVisualizer` shows (see
-[Watching traffic](guide.md#watching-traffic-in-bonsai)). `MonitorVisualizer` has `Capacity`,
-the number of messages kept (1000 by default). The endpoint is
-always the last input. Mismatched types and wiring are build errors.
+per payload type. The package adds:
+
+- `Reply`, a nested workflow run once per call whose first output is the reply. Calls run
+  concurrently, or one at a time in arrival order with `Sequential`. A call that timed out
+  has its workflow cancelled so the next can start, and one that timed out while queued is
+  skipped.
+- `Raise`, which answers with a declared error inside a `Reply`.
+- `RaiseFromError`.
+- `Record`, a sink with `Path`, `Folder` and `Append`.
+- `Monitor`, which turns a server or client into one `MonitorEntry` per message
+  (`Direction`, `Kind`, `Name`, `Id`, `Seq`, `ArrivedAt`, `Json`), for your own logging.
+
+To watch traffic, use `MonitorVisualizer` from `BFC.Bonsai.Sprig.Design` (see
+[Watching traffic](guide.md#watching-traffic-in-bonsai)). It takes the server or client
+directly and runs its own `Monitor`, so do not add a `Monitor` node in front of it. Its
+`Capacity` is the number of messages kept (1000 by default).
+
+For the operators above, the server or client is always the last input. Mismatched types
+and wiring are build errors.
 
 `Record` also takes a (server or client, root folder) tuple, for example from `Zip`; see
 [Recording](guide.md#recording).
@@ -141,7 +150,8 @@ and `BFC.Bonsai.Sprig.Design`. Without Bonsai, use the generated
 
 `BFC.Sprig.Http` has `HttpServerTransport(host, port)` (HttpListener) and
 `HttpClientTransport(baseUrl)`, selected by `http://` addresses; `BFC.Bonsai.Sprig` references
-it. `BFC.Bonsai.Sprig.Design` (net472 only) adds `MonitorVisualizer`.
+it. `BFC.Bonsai.Sprig.Design` (net472 only) adds `MonitorVisualizer`, which needs an ImGui frame
+tick from `AllenNeuralDynamics.Core.Design` (`ImGuiPanel`) or `Bonsai.ImGui.Design`.
 
 Every server and client exposes `Tap`, an event raised with the direction (`"in"` or `"out"`)
 and the wire message of everything it sends or receives, except `_alive`. Handlers run on
