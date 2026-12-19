@@ -38,13 +38,31 @@ def tool_dir() -> Path:
     return cache_root() / "bonsai.sgen" / SGEN_VERSION
 
 
+def _clear_broken(target: Path) -> bool:
+    """Move a folder without the executable aside and delete it; True if it turned out to be a good install that just landed."""
+    aside = target.with_name(f"{target.name}.broken-{os.getpid()}")
+    try:
+        os.replace(target, aside)
+    except OSError:
+        return (target / _EXE).exists()
+    if (aside / _EXE).exists():
+        try:
+            os.replace(aside, target)
+            return True
+        except OSError:
+            pass
+    shutil.rmtree(aside, ignore_errors=True)
+    return (target / _EXE).exists()
+
+
 def ensure() -> Sgen | str:
     """The private bonsai.sgen install, installed on first use; or why it is unavailable."""
     target = tool_dir()
     if not (target / _EXE).exists():
         if shutil.which("dotnet") is None:
             return "the .NET 8 SDK (dotnet) is not installed"
-        shutil.rmtree(target, ignore_errors=True)
+        if _clear_broken(target):
+            return Sgen([str(target / _EXE)])
         staging = target.with_name(f"{target.name}.tmp-{os.getpid()}")
         shutil.rmtree(staging, ignore_errors=True)
         target.parent.mkdir(parents=True, exist_ok=True)

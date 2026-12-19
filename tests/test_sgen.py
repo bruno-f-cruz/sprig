@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
@@ -120,6 +121,24 @@ def test_sgen_recovers_from_a_broken_install_folder(cache: Path, monkeypatch: py
     assert (sgen.tool_dir() / EXE).exists()
     assert not (sgen.tool_dir() / "half.dll").exists()
     assert _leftovers(cache) == []
+
+
+def test_sgen_keeps_a_good_install_that_lands_during_recovery(cache: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    sgen.tool_dir().mkdir(parents=True)
+    real_replace = os.replace
+
+    def replace(src: Path, dst: Path) -> None:
+        (Path(src) / EXE).write_text("")
+        real_replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", replace)
+    calls = _record_runs(monkeypatch)
+    found = sgen.ensure()
+    monkeypatch.setattr(os, "replace", real_replace)
+    assert calls == []
+    assert isinstance(found, sgen.Sgen)
+    assert (sgen.tool_dir() / EXE).exists()
+    assert sorted(p.name for p in sgen.tool_dir().parent.iterdir()) == [sgen.SGEN_VERSION]
 
 
 def test_sgen_install_timeout_returns_reason(cache: Path, monkeypatch: pytest.MonkeyPatch) -> None:
