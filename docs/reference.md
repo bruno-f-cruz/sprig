@@ -151,7 +151,8 @@ and `BFC.Bonsai.Sprig.Design`. Without Bonsai, use the generated
 `BFC.Sprig.Http` has `HttpServerTransport(host, port)` (HttpListener) and
 `HttpClientTransport(baseUrl)`, selected by `http://` addresses; `BFC.Bonsai.Sprig` references
 it. `BFC.Bonsai.Sprig.Design` (net472 only) adds `MonitorVisualizer`, which needs an ImGui frame
-tick from `AllenNeuralDynamics.Core.Design` (`ImGuiPanel`) or `Bonsai.ImGui.Design`.
+tick from `ImGuiPanel` (AllenNeuralDynamics.Core.Design) or, with only Bonsai.ImGui, from
+`ImGuiVisualizer` or `ImPlotVisualizer` (Bonsai.ImGui.Visualizers.Design).
 
 Every server and client exposes `Tap`, an event raised with the direction (`"in"` or `"out"`)
 and the wire message of everything it sends or receives, except `_alive`. Handlers run on

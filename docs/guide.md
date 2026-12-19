@@ -209,8 +209,8 @@ and use `MonitorVisualizer`. Its first input is an ImGui frame tick and its seco
 generated server or client node, for example `CreateFipProtocolServer`; it runs its own
 `Monitor`, so do not put a `Monitor` node in front of it. The tick comes from an
 `ImGuiPanel`, which is in the AllenNeuralDynamics.Core.Design package, not in Bonsai.ImGui.
-With only Bonsai.ImGui, use the ImGui window node of Bonsai.ImGui.Design
-(`ImGuiMashupVisualizer`) and take the tick from it. (`Monitor`, in `BFC.Bonsai.Sprig`, is
+With only Bonsai.ImGui, add the Bonsai.ImGui.Visualizers.Design package and take the tick
+from its `ImGuiVisualizer` (or `ImPlotVisualizer`) node. (`Monitor`, in `BFC.Bonsai.Sprig`, is
 the operator underneath: one entry per message, useful for your own logging.) The panel shows a table of messages (time, direction, kind,
 name, id or sequence, and latency for requests answered by a reply or error), a search box,
 kind and name filters, Live/Paused (paused freezes the table and keeps recording), Clear,

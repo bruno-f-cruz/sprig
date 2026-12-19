@@ -14,7 +14,7 @@ namespace Bonsai.Sprig.Design
     [Combinator]
     [WorkflowElementCategory(ElementCategory.Combinator)]
     [WorkflowElementIcon(typeof(Reply), "Bonsai.Sprig")]
-    [Description("Draws the messages a server or client sends and receives inside an ImGui panel. Source1 = the frame tick of a Bonsai.ImGui visualizer builder (ImGuiVisualizer, ImPlotVisualizer or ImGuiPanel); Source2 = the server or client.")]
+    [Description("Draws the messages a server or client sends and receives inside an ImGui panel. Source1 = the frame tick of an ImGui window node (ImGuiVisualizer or ImPlotVisualizer from Bonsai.ImGui.Visualizers.Design, or ImGuiPanel from AllenNeuralDynamics.Core.Design); Source2 = the server or client.")]
     public class MonitorVisualizer
     {
         int capacity = MonitorLog.DefaultCapacity;
