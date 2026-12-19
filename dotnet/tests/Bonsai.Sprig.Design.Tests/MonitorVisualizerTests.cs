@@ -13,6 +13,8 @@ using static Bonsai.Sprig.Design.Tests.MonitorLogTests;
 
 namespace Bonsai.Sprig.Design.Tests
 {
+    using ImGui = Hexa.NET.ImGui.ImGui;
+
     [TestClass]
     public class MonitorVisualizerTests
     {
@@ -38,6 +40,80 @@ namespace Bonsai.Sprig.Design.Tests
                 endpoint.Raise("out", new JObject { ["kind"] = "reply", ["name"] = "Start", ["id"] = "a", ["payload"] = new JObject() });
                 gui.Frames(3, () => ticks.OnNext(Unit.Default));
                 Assert.AreEqual(3, drawn);
+                Assert.AreEqual(0, gui.Errors.Count, string.Join("\n", gui.Errors));
+            }
+        }
+
+        [TestMethod]
+        public void RecordsTheEndpointsMessages()
+        {
+            var ticks = new Subject<Unit>();
+            var endpoint = new FakeEndpoint();
+            var log = new MonitorLog();
+            using (var gui = new HeadlessImGui())
+            using (new MonitorVisualizer().Process(ticks, Observable.Return(endpoint), () => log).Subscribe(_ => { }))
+            {
+                endpoint.Raise("in", new JObject { ["kind"] = "request", ["name"] = "Start", ["id"] = "c-1", ["payload"] = new JObject() });
+                endpoint.Raise("out", new JObject { ["kind"] = "reply", ["name"] = "Start", ["id"] = "c-1", ["payload"] = new JObject() });
+                endpoint.Raise("out", new JObject { ["kind"] = "event", ["name"] = "Heartbeat", ["seq"] = 7, ["payload"] = new JObject() });
+                Assert.IsTrue(SpinWait.SpinUntil(() => log.TotalCount >= 3, TimeSpan.FromSeconds(5)), $"{log.TotalCount} of 3 entries recorded");
+
+                var rows = log.Visible();
+                Assert.AreEqual(3, rows.Count);
+                Assert.AreEqual(MessageKind.Request, rows[0].Entry.Kind);
+                Assert.AreEqual(MessageDirection.In, rows[0].Entry.Direction);
+                Assert.AreEqual(MessageKind.Reply, rows[1].Entry.Kind);
+                Assert.AreEqual(MessageDirection.Out, rows[1].Entry.Direction);
+                Assert.AreEqual("Start", rows[1].Entry.Name);
+                Assert.AreEqual("c-1", rows[1].Entry.Id);
+                Assert.IsNotNull(log.Latency(rows[1]));
+                Assert.AreEqual(log.Latency(rows[0]), log.Latency(rows[1]));
+                Assert.AreEqual(MessageKind.Event, rows[2].Entry.Kind);
+                Assert.AreEqual("Heartbeat", rows[2].Entry.Name);
+                Assert.AreEqual(7L, rows[2].Entry.Seq);
+                Assert.IsNull(log.Latency(rows[2]));
+
+                gui.Frames(2, () => ticks.OnNext(Unit.Default));
+                Assert.AreEqual(0, gui.Errors.Count, string.Join("\n", gui.Errors));
+            }
+        }
+
+        [TestMethod]
+        public void AppliesCapacityChangesWhileRunning()
+        {
+            var ticks = new Subject<Unit>();
+            var log = new MonitorLog();
+            var visualizer = new MonitorVisualizer { Visible = false };
+            using (visualizer.Process(ticks, Observable.Never<FakeEndpoint>(), () => log).Subscribe(_ => { }))
+            {
+                for (long seq = 1; seq <= 5; seq++) log.Add(Entry("out", "event", "Heartbeat", seq: seq));
+                visualizer.Capacity = 2;
+                ticks.OnNext(Unit.Default);
+                Assert.AreEqual(2, log.Capacity);
+                Assert.AreEqual(2, log.Visible().Count);
+            }
+        }
+
+        [TestMethod]
+        public void TwoMonitorsInOneWindowHaveNoIdConflicts()
+        {
+            var log = new MonitorLog(capacity: 100);
+            for (int i = 0; i < 20; i++) log.Add(Entry("out", "event", "E" + (i % 3), seq: i, ms: i));
+            var first = new MonitorLogView(log);
+            var second = new MonitorLogView(log);
+            first.Select(log.Visible()[2]);
+            second.Select(log.Visible()[2]);
+            using (var gui = new HeadlessImGui(1200, 400))
+            {
+                var conflicts = gui.FindIdConflicts(() =>
+                {
+                    ImGui.Columns(2, "side by side", false);
+                    first.Draw();
+                    ImGui.NextColumn();
+                    second.Draw();
+                    ImGui.Columns(1);
+                }, step: 16f);
+                Assert.AreEqual(0, conflicts.Count, string.Join(", ", conflicts));
                 Assert.AreEqual(0, gui.Errors.Count, string.Join("\n", gui.Errors));
             }
         }

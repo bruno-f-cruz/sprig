@@ -196,7 +196,7 @@ namespace Bonsai.Sprig.Design
         {
             var row = selected;
             var entry = row.Entry;
-            ImGui.BeginChild("##Detail", Vector2.Zero, ImGuiChildFlags.Borders);
+            ImGui.BeginChild("##Detail", Vector2.Zero, ImGuiChildFlags.Borders, ImGuiWindowFlags.HorizontalScrollbar);
             ImGui.TextUnformatted($"{(entry.Direction == MessageDirection.In ? "in" : "out")} {KindText(entry.Kind)} {entry.Name}");
             ImGui.SameLine();
             if (ImGui.SmallButton("Copy")) ImGui.SetClipboardText(row.Detail);

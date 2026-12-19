@@ -115,6 +115,50 @@ namespace Bonsai.Sprig.Design.Tests
         }
 
         [TestMethod]
+        public void GrowingAWrappedLogKeepsOrder()
+        {
+            var log = new MonitorLog(capacity: 3);
+            for (long seq = 1; seq <= 5; seq++) log.Add(Entry("out", "event", "Heartbeat", seq: seq));
+            log.Capacity = 5;
+            for (long seq = 6; seq <= 7; seq++) log.Add(Entry("out", "event", "Heartbeat", seq: seq));
+            CollectionAssert.AreEqual(new long?[] { 3, 4, 5, 6, 7 }, log.Visible().Select(row => row.Entry.Seq).ToArray());
+        }
+
+        [TestMethod]
+        public void VisibleIsReusedUntilSomethingChanges()
+        {
+            var log = new MonitorLog();
+            log.Add(Entry("out", "event", "Heartbeat", seq: 1));
+            var first = log.Visible();
+            Assert.AreSame(first, log.Visible());
+
+            log.Add(Entry("out", "event", "Lifecycle", seq: 2));
+            var second = log.Visible();
+            Assert.AreNotSame(first, second);
+            Assert.AreEqual(2, second.Count);
+
+            log.HiddenNames.Add("Heartbeat");
+            CollectionAssert.AreEqual(new[] { "Lifecycle" }, Names(log));
+            log.HiddenNames.Clear();
+            log.HiddenKinds.Add(MessageKind.Event);
+            Assert.AreEqual(0, log.Visible().Count);
+            log.HiddenKinds.Clear();
+            log.TextFilter = "life";
+            CollectionAssert.AreEqual(new[] { "Lifecycle" }, Names(log));
+            log.TextFilter = "";
+
+            log.Paused = true;
+            log.Add(Entry("out", "event", "Heartbeat", seq: 3));
+            Assert.AreEqual(2, log.Visible().Count);
+            log.Paused = false;
+            Assert.AreEqual(3, log.Visible().Count);
+            log.Capacity = 1;
+            Assert.AreEqual(1, log.Visible().Count);
+            log.Clear();
+            Assert.AreEqual(0, log.Visible().Count);
+        }
+
+        [TestMethod]
         public void UnansweredRequestDroppedFromTheLogIsNotPaired()
         {
             var log = new MonitorLog(capacity: 2);

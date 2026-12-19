@@ -59,8 +59,15 @@ namespace Bonsai.Sprig.Design
         int start;
         int count;
         long total;
+        long version;
         Row[] frozen;
         string textFilter = "";
+        IReadOnlyList<Row> cache;
+        Row[] cacheFrozen;
+        long cacheVersion;
+        string cacheText;
+        readonly HashSet<MessageKind> cacheKinds = new HashSet<MessageKind>();
+        readonly HashSet<string> cacheNames = new HashSet<string>(StringComparer.Ordinal);
 
         public MonitorLog(int capacity = DefaultCapacity)
         {
@@ -83,6 +90,7 @@ namespace Bonsai.Sprig.Design
                     Array.Copy(kept, buffer, kept.Length);
                     start = 0;
                     count = kept.Length;
+                    version++;
                 }
             }
         }
@@ -132,6 +140,7 @@ namespace Bonsai.Sprig.Design
                 }
                 buffer[(start + count) % buffer.Length] = row;
                 count++;
+                version++;
             }
         }
 
@@ -145,18 +154,47 @@ namespace Bonsai.Sprig.Design
                 total = 0;
                 requests.Clear();
                 names.Clear();
+                version++;
                 if (frozen != null) frozen = new Row[0];
             }
         }
 
-        /// <summary>The kept entries that pass the filters, oldest first; while paused, those kept when paused.</summary>
+        /// <summary>
+        /// The kept entries that pass the filters, oldest first; while paused, those kept when paused. The same list
+        /// is returned until an entry arrives, the log is cleared or resized, or a filter or <see cref="Paused"/> changes.
+        /// </summary>
         public IReadOnlyList<Row> Visible()
         {
-            var rows = frozen;
-            if (rows == null) lock (gate) rows = Copy(count);
+            var paused = frozen;
             var text = textFilter;
-            if (text.Length == 0 && HiddenKinds.Count == 0 && HiddenNames.Count == 0) return rows;
-            return rows.Where(row => Matches(row.Entry, text)).ToList();
+            long current;
+            lock (gate) current = version;
+            if (cache != null && ReferenceEquals(paused, cacheFrozen) && (paused != null || current == cacheVersion)
+                && text == cacheText && HiddenKinds.SetEquals(cacheKinds) && HiddenNames.SetEquals(cacheNames))
+            {
+                return cache;
+            }
+
+            var rows = paused;
+            if (rows == null)
+            {
+                lock (gate)
+                {
+                    current = version;
+                    rows = Copy(count);
+                }
+            }
+            cache = text.Length == 0 && HiddenKinds.Count == 0 && HiddenNames.Count == 0
+                ? rows
+                : rows.Where(row => Matches(row.Entry, text)).ToList();
+            cacheFrozen = paused;
+            cacheVersion = current;
+            cacheText = text;
+            cacheKinds.Clear();
+            cacheKinds.UnionWith(HiddenKinds);
+            cacheNames.Clear();
+            cacheNames.UnionWith(HiddenNames);
+            return cache;
         }
 
         /// <summary>The names seen since creation or the last clear, sorted.</summary>

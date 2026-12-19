@@ -34,14 +34,21 @@ namespace Bonsai.Sprig.Design
         public IObservable<Unit> Process<TTick, TEndpoint>(IObservable<TTick> frames, IObservable<TEndpoint> endpoints)
             where TEndpoint : class, IEndpoint
         {
+            return Process(frames, endpoints, () => new MonitorLog(Capacity));
+        }
+
+        internal IObservable<Unit> Process<TTick, TEndpoint>(IObservable<TTick> frames, IObservable<TEndpoint> endpoints, Func<MonitorLog> createLog)
+            where TEndpoint : class, IEndpoint
+        {
             return Observable.Create<Unit>(observer =>
             {
-                var log = new MonitorLog(Capacity);
+                var log = createLog();
                 var view = new MonitorLogView(log);
                 var entries = new Monitor().Process(endpoints).Subscribe(log.Add, observer.OnError);
                 var ticks = frames.Subscribe(
                     _ =>
                     {
+                        log.Capacity = Capacity;
                         if (Visible) view.Draw();
                         observer.OnNext(Unit.Default);
                     },
