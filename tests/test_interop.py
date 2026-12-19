@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 import zmq
 import zmq.asyncio
-from conftest import FipHost, free_ports, start_host
+from conftest import FipHost, free_port, free_ports, start_host
 
 from examples.behavior.behavior import BehaviorProtocol, TaskState
 from examples.behavior.task import BehaviorTask
@@ -29,6 +29,12 @@ pytestmark = pytest.mark.interop
 
 async def raw_request(url: str, name: str, payload: dict[str, t.Any], **header: t.Any) -> dict[str, t.Any]:
     """Send a request without the Python client (no client-side checks)."""
+    if url.startswith("http://"):
+        import httpx
+
+        async with httpx.AsyncClient(base_url=url) as http:
+            r = await http.post(f"/rpc/{name}", json=payload, headers={"x-sprig-source": "raw"}, timeout=10)
+            return t.cast(dict[str, t.Any], r.json())
     dealer = zmq.asyncio.Context.instance().socket(zmq.DEALER)
     dealer.connect(url.replace("zmq://", "tcp://"))
     try:
@@ -119,19 +125,57 @@ async def test_invalid_notifications_are_dropped(bonsai_fip: FipHost) -> None:
     async with await connect(bonsai_fip.url, FipProtocol) as fip:
         heartbeats = fip.listen(FipProtocol.heartbeat)
         await asyncio.sleep(0.3)
-        dealer = zmq.asyncio.Context.instance().socket(zmq.DEALER)
-        dealer.connect(bonsai_fip.url.replace("zmq://", "tcp://"))
-        bad = {
-            "kind": "notification",
-            "name": "LedPower",
-            "source": "raw",
-            "seq": 1,
-            "payload": {"Led": "green", "PowerPercent": 500},
-        }
-        await dealer.send(json.dumps(bad).encode())
-        dealer.close(0)
+        payload = {"Led": "green", "PowerPercent": 500}
+        if bonsai_fip.transport == "http":
+            import httpx
+
+            async with httpx.AsyncClient(base_url=bonsai_fip.url) as http:
+                r = await http.post(
+                    "/events/LedPower", json=payload, headers={"x-sprig-source": "raw", "x-sprig-seq": "1"}
+                )
+                assert r.status_code == 202
+        else:
+            dealer = zmq.asyncio.Context.instance().socket(zmq.DEALER)
+            dealer.connect(bonsai_fip.url.replace("zmq://", "tcp://"))
+            bad = {"kind": "notification", "name": "LedPower", "source": "raw", "seq": 1, "payload": payload}
+            await dealer.send(json.dumps(bad).encode())
+            dealer.close(0)
         with pytest.raises(TimeoutError):
             await heartbeats.first(lambda h: "LED" in h.payload.message, timeout=2)
+
+
+async def test_one_bonsai_server_on_zmq_and_http_at_once(framework: str) -> None:
+    rpc, events = free_ports()
+    port = free_port()
+    host = start_host(framework, "serve", f"zmq://*:{rpc}?events={events}, http://localhost:{port}")
+    try:
+        async with (
+            await connect(f"zmq://localhost:{rpc}", FipProtocol) as over_zmq,
+            await connect(f"http://localhost:{port}", FipProtocol) as over_http,
+        ):
+            assert over_zmq.manifest.bound == {"zmq.rpc": f"tcp://*:{rpc}", "zmq.events": f"tcp://*:{events}"}
+            assert over_http.manifest.bound == {"http": f"http://localhost:{port}"}
+            retained = await asyncio.gather(
+                over_zmq.listen(FipProtocol.state).first(timeout=5),
+                over_http.listen(FipProtocol.state).first(timeout=5),
+            )
+            assert [s.payload for s in retained] == [retained[0].payload] * 2 and not retained[0].payload.running
+            assert abs(retained[0].seq - retained[1].seq) <= 1, "the same retained State (or one timer tick apart)"
+            replies = await asyncio.gather(
+                over_zmq.invoke(FipProtocol.measure, MeasureRequest(duration_s=0.1)),
+                over_http.invoke(FipProtocol.measure, MeasureRequest(led=Led.RED, duration_s=0.1)),
+            )
+            assert [r.raise_from_error().led for r in replies] == [Led.GREEN, Led.RED]
+            running = asyncio.gather(
+                over_zmq.listen(FipProtocol.state).first(lambda s: s.payload.running, timeout=5),
+                over_http.listen(FipProtocol.state).first(lambda s: s.payload.running, timeout=5),
+            )
+            await asyncio.sleep(0.3)  # both streams are open
+            await over_http.invoke(FipProtocol.start, StartRequest(frame_rate_hz=20))
+            states = await running
+            assert states[0].seq == states[1].seq, "one published State reached both transports"
+    finally:
+        await asyncio.to_thread(host.stop)
 
 
 async def test_stopping_the_workflow_answers_running_requests_and_says_stopping(framework: str) -> None:

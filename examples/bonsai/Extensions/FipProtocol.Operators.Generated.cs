@@ -197,7 +197,7 @@ types:
         [Description("The name this endpoint signs its messages with.")]
         public string Name { get; set; }
 
-        [Description("Where to listen: zmq://host[:port][?events=port], comma-separated for several. * binds every interface.")]
+        [Description("Where to listen: zmq://host[:port][?events=port] or http://host[:port], comma-separated for several. * binds every interface. http on anything but localhost needs administrator rights or a netsh http urlacl.")]
         public string Addresses { get; set; }
 
         [Description("How long a request may wait for its reply. Zero waits forever.")]

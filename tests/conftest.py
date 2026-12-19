@@ -167,20 +167,25 @@ def start_host(framework: str, *args: str, wait_ready: bool = True) -> Host:
 @dataclass
 class FipHost:
     host: Host
+    transport: str
     rpc: int
-    events: int
+    events: int | None = None
 
     @property
     def url(self) -> str:
-        return f"zmq://localhost:{self.rpc}"
+        return f"{self.transport}://localhost:{self.rpc}"
 
 
-@pytest.fixture
-def bonsai_fip(framework: str) -> t.Iterator[FipHost]:
-    """The FIP server workflow (generated operators + Extensions), built by Bonsai, on free ports."""
-    rpc, events = free_ports()
-    host = start_host(framework, "serve", f"zmq://*:{rpc}?events={events}")
+@pytest.fixture(params=["zmq", "http"])
+def bonsai_fip(framework: str, request: pytest.FixtureRequest) -> t.Iterator[FipHost]:
+    """The FIP server workflow (generated operators + Extensions), built by Bonsai, on free ports, over each transport."""
+    if request.param == "zmq":
+        rpc, events = free_ports()
+        fip = FipHost(start_host(framework, "serve", f"zmq://*:{rpc}?events={events}"), "zmq", rpc, events)
+    else:
+        port = free_port()
+        fip = FipHost(start_host(framework, "serve", f"http://localhost:{port}"), "http", port)
     try:
-        yield FipHost(host, rpc, events)
+        yield fip
     finally:
-        host.stop()
+        fip.host.stop()

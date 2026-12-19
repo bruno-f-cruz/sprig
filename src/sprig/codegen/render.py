@@ -117,7 +117,10 @@ def render_bonsai(spec: Spec, namespace: str, source: str) -> str:
             "server": True,
             "host": "*",
             "address": "Addresses",
-            "address_doc": "Where to listen: zmq://host[:port][?events=port], comma-separated for several. * binds every interface.",
+            "address_doc": (
+                "Where to listen: zmq://host[:port][?events=port] or http://host[:port], comma-separated for several."
+                " * binds every interface. http on anything but localhost needs administrator rights or a netsh http urlacl."
+            ),
             "timespans": [timeout, heartbeat],
             "doc": f"Serves {spec.protocol} {spec.version} on the given addresses. Emits the server once; keep it in a ResourceSubject.",
         },

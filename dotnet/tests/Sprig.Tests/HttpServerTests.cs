@@ -1,0 +1,284 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Reactive.Linq;
+using System.Reactive.Threading.Tasks;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Newtonsoft.Json.Linq;
+using Sprig.Http;
+using Fip = Examples.Fip;
+
+namespace Sprig.Tests
+{
+    /// <summary>The C# HTTP server, spoken to with a raw HttpClient as any HTTP client would.</summary>
+    [TestClass]
+    public class HttpServerTests
+    {
+        static readonly TimeSpan Wait = TimeSpan.FromSeconds(5);
+
+        sealed class Served : IDisposable
+        {
+            public Served(string host = "localhost", double timeoutSeconds = 5)
+            {
+                Port = Ports.Free();
+                Server = new Fip.FipProtocolServer("fip", new[] { new HttpServerTransport(host, Port) }, TimeSpan.FromSeconds(timeoutSeconds), TimeSpan.FromSeconds(10));
+                Http = new HttpClient(new HttpClientHandler { MaxConnectionsPerServer = 100 }) { BaseAddress = new Uri($"http://localhost:{Port}"), Timeout = TimeSpan.FromSeconds(10) };
+            }
+
+            public int Port { get; }
+            public Fip.FipProtocolServer Server { get; }
+            public HttpClient Http { get; }
+
+            public void Dispose()
+            {
+                Server.Dispose();
+                Http.Dispose();
+            }
+        }
+
+        static HttpResponseMessage Post(HttpClient http, string path, string json, string id = null)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+            if (id != null) request.Headers.Add("x-sprig-id", id);
+            return http.SendAsync(request).Result;
+        }
+
+        static JObject Body(HttpResponseMessage response) => JObject.Parse(response.Content.ReadAsStringAsync().Result);
+
+        static IDisposable Answer(RpcServer server, string operation, Action<RawMessage> answer)
+        {
+            var subscription = server.Messages.OfType<RawMessage>()
+                .Where(m => m.Kind == MessageKind.Request && m.Name == operation)
+                .Subscribe(answer);
+            return new System.Reactive.Disposables.CompositeDisposable(subscription, server.Claim(operation));
+        }
+
+        /// <summary>Reads one SSE frame (up to the blank line) from a stream.</summary>
+        static string ReadFrame(StreamReader reader)
+        {
+            var frame = new StringBuilder();
+            string line;
+            while ((line = reader.ReadLine()) != null && line.Length > 0) frame.Append(line).Append('\n');
+            return line == null && frame.Length == 0 ? null : frame.ToString();
+        }
+
+        static StreamReader OpenEvents(HttpClient http, string channel)
+        {
+            var response = http.SendAsync(new HttpRequestMessage(HttpMethod.Get, $"/events/{channel}"), HttpCompletionOption.ResponseHeadersRead).Result;
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+            Assert.AreEqual("text/event-stream", response.Content.Headers.ContentType.MediaType);
+            return new StreamReader(response.Content.ReadAsStreamAsync().Result, Encoding.UTF8);
+        }
+
+        [TestMethod]
+        public void DescribeReturnsManifest()
+        {
+            using (var s = new Served())
+            {
+                var response = s.Http.GetAsync("/describe").Result;
+                Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+                var manifest = Body(response);
+                Assert.AreEqual("Fip", (string)manifest["protocol"]);
+                Assert.IsNull(manifest["kind"], "the body is the manifest, not a reply envelope");
+                Assert.AreEqual($"http://localhost:{s.Port}", (string)manifest["bound"]["http"]);
+                Assert.AreEqual(false, (bool)manifest["operations"]["Start"]["handled"]);
+            }
+        }
+
+        [TestMethod]
+        public void RpcReplyIs200()
+        {
+            using (var s = new Served())
+            using (Answer(s.Server, "Start", m => new Fip.StartCall(m).Reply(new Fip.StartReply { SessionId = "s1" })))
+            {
+                var response = Post(s.Http, "/rpc/Start", "{\"FrameRateHz\": 10}", id: "abc123");
+                Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+                var reply = Body(response);
+                Assert.AreEqual("reply", (string)reply["kind"]);
+                Assert.AreEqual("abc123", (string)reply["id"]);
+                Assert.AreEqual("fip", (string)reply["source"]);
+                Assert.AreEqual("s1", (string)reply["payload"]["SessionId"]);
+            }
+        }
+
+        [TestMethod]
+        public void DeclaredErrorIs409()
+        {
+            using (var s = new Served())
+            using (Answer(s.Server, "Start", m => new Fip.StartCall(m).Fail("AlreadyRunning", "already running", new Fip.AlreadyRunning { SessionId = "s0" })))
+            {
+                var response = Post(s.Http, "/rpc/Start", "{}");
+                Assert.AreEqual(HttpStatusCode.Conflict, response.StatusCode);
+                var error = Body(response);
+                Assert.AreEqual("error", (string)error["kind"]);
+                Assert.AreEqual("AlreadyRunning", (string)error["payload"]["code"]);
+                Assert.AreEqual("s0", (string)error["payload"]["data"]["SessionId"]);
+            }
+        }
+
+        [TestMethod]
+        public void UnknownOperationIs404()
+        {
+            using (var s = new Served())
+            {
+                var response = Post(s.Http, "/rpc/reset", "{}");
+                Assert.AreEqual(HttpStatusCode.NotFound, response.StatusCode);
+                Assert.AreEqual(ErrorCode.MethodNotFound, (string)Body(response)["payload"]["code"]);
+            }
+        }
+
+        [TestMethod]
+        public void InvalidParamsIs422()
+        {
+            using (var s = new Served())
+            using (Answer(s.Server, "Start", m => new Fip.StartCall(m).Reply(new Fip.StartReply { SessionId = "s1" })))
+            {
+                var response = Post(s.Http, "/rpc/Start", "{\"FrameRateHz\": \"fast\"}");
+                Assert.AreEqual(422, (int)response.StatusCode);
+                Assert.AreEqual(ErrorCode.InvalidParams, (string)Body(response)["payload"]["code"]);
+            }
+        }
+
+        [TestMethod]
+        public void UnreadableBodyIs400WithoutEnvelope()
+        {
+            using (var s = new Served())
+            {
+                var response = Post(s.Http, "/rpc/Start", "{not json");
+                Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
+                StringAssert.DoesNotMatch(response.Content.ReadAsStringAsync().Result, new System.Text.RegularExpressions.Regex("\"kind\""));
+            }
+        }
+
+        [TestMethod]
+        public void TimeoutIs504()
+        {
+            using (var s = new Served(timeoutSeconds: 0.3))
+            using (s.Server.Claim("Measure"))
+            {
+                var response = Post(s.Http, "/rpc/Measure", "{}");
+                Assert.AreEqual(HttpStatusCode.GatewayTimeout, response.StatusCode);
+                Assert.AreEqual(ErrorCode.Timeout, (string)Body(response)["payload"]["code"]);
+            }
+        }
+
+        [TestMethod]
+        public void EventsStreamStartsWithRetained()
+        {
+            using (var s = new Served())
+            {
+                var reader = OpenEvents(s.Http, "Heartbeat");
+                var frame = Task.Run(() => ReadFrame(reader)).Result;
+                StringAssert.StartsWith(frame, "id: 1\nevent: Heartbeat\ndata: {");
+                var data = JObject.Parse(frame.Split('\n')[2].Substring("data: ".Length));
+                Assert.AreEqual("event", (string)data["kind"]);
+                Assert.AreEqual(1L, (long)data["seq"]);
+
+                s.Server.Publish(ManagedChannels.Heartbeat, new Heartbeat { Code = HeartbeatCode.Warning, Message = "live" });
+                var live = Task.Run(() => ReadFrame(reader));
+                Assert.IsTrue(live.Wait(Wait), "no live event");
+                StringAssert.StartsWith(live.Result, "id: 2\nevent: Heartbeat\ndata: {");
+                StringAssert.Contains(live.Result, "\"live\"");
+            }
+        }
+
+        [TestMethod]
+        public void EventsStreamWithoutRetainedOpensAtOnce()
+        {
+            using (var s = new Served())
+            {
+                var opened = Task.Run(() => OpenEvents(s.Http, "Frames"));
+                Assert.IsTrue(opened.Wait(Wait), "no response headers before the first event");
+                Assert.AreEqual(":\n", ReadFrame(opened.Result), "an SSE comment opens the stream");
+                s.Server.Publish("Frames", new Fip.FrameStats { Fps = 20, FramesAcquired = 3 });
+                var frame = Task.Run(() => ReadFrame(opened.Result));
+                Assert.IsTrue(frame.Wait(Wait), "no event");
+                StringAssert.StartsWith(frame.Result, "id: 1\nevent: Frames\ndata: {");
+            }
+        }
+
+        [TestMethod]
+        public void NotificationIs202AndReachesServer()
+        {
+            using (var s = new Served())
+            {
+                var received = s.Server.Messages.OfType<RawMessage>().Where(m => m.Kind == MessageKind.Notification).FirstAsync().Timeout(Wait).ToTask();
+                var request = new HttpRequestMessage(HttpMethod.Post, "/events/LedPower") { Content = new StringContent("{\"Led\": \"green\", \"PowerPercent\": 40}", Encoding.UTF8, "application/json") };
+                request.Headers.Add("x-sprig-seq", "7");
+                request.Headers.Add("x-sprig-source", "tests");
+                var response = s.Http.SendAsync(request).Result;
+                Assert.AreEqual(HttpStatusCode.Accepted, response.StatusCode);
+                var message = received.Result;
+                Assert.AreEqual("LedPower", message.Name);
+                Assert.AreEqual(7L, message.Seq);
+                Assert.AreEqual("tests", message.Source);
+                Assert.AreEqual(40, (int)message.Payload["PowerPercent"]);
+
+                var alive = Post(s.Http, "/events/_Alive", "{}");
+                Assert.AreEqual(HttpStatusCode.Accepted, alive.StatusCode);
+            }
+        }
+
+        [TestMethod]
+        public void LoopbackIpAndLocalhostBothServed()
+        {
+            foreach (var host in new[] { "localhost", "127.0.0.1" })
+            {
+                using (var s = new Served(host))
+                {
+                    foreach (var name in new[] { "localhost", "127.0.0.1" })
+                    {
+                        var response = s.Http.GetAsync($"http://{name}:{s.Port}/describe").Result;
+                        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, $"bound {host}, called {name}");
+                        Assert.AreEqual($"http://{host}:{s.Port}", (string)Body(response)["bound"]["http"]);
+                    }
+                }
+            }
+        }
+
+        [TestMethod]
+        public void StopAnswersRunningAnd503DuringFlush()
+        {
+            var s = new Served();
+            try
+            {
+                var claim = s.Server.Claim("Measure");
+                var arrived = s.Server.Messages.FirstAsync(m => m.Name == "Measure").Timeout(Wait).ToTask();
+                var lifecycle = OpenEvents(s.Http, "Lifecycle");
+                StringAssert.Contains(Task.Run(() => ReadFrame(lifecycle)).Result, "\"started\"");
+                var running = Task.Run(() => Post(s.Http, "/rpc/Measure", "{}"));
+                arrived.Wait();
+
+                var watch = Stopwatch.StartNew();
+                var disposing = Task.Run(() => s.Server.Dispose());
+                Assert.IsTrue(running.Wait(Wait), "the running request was not answered");
+                Assert.AreEqual(HttpStatusCode.ServiceUnavailable, running.Result.StatusCode);
+                Assert.AreEqual(ErrorCode.ServerStopped, (string)Body(running.Result)["payload"]["code"]);
+                StringAssert.Contains(Task.Run(() => ReadFrame(lifecycle)).Result, "\"stopping\"");
+
+                Thread.Sleep(200);
+                Assert.IsFalse(disposing.IsCompleted, "the server stays up for the flush");
+                var late = Post(s.Http, "/rpc/Start", "{}");
+                Assert.AreEqual(HttpStatusCode.ServiceUnavailable, late.StatusCode);
+                Assert.AreEqual(ErrorCode.ServerStopped, (string)Body(late)["payload"]["code"]);
+
+                var end = Task.Run(() => ReadFrame(lifecycle));
+                Assert.IsTrue(end.Wait(Wait), "the event stream did not end");
+                Assert.IsNull(end.Result);
+                Assert.IsTrue(disposing.Wait(Wait), "Dispose did not finish");
+                Assert.IsTrue(watch.Elapsed >= TimeSpan.FromMilliseconds(450), $"stopped after {watch.ElapsedMilliseconds} ms, before the flush");
+                claim.Dispose();
+            }
+            finally
+            {
+                s.Dispose();
+            }
+        }
+    }
+}

@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Bonsai.Sprig;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Sprig;
+using Sprig.Http;
 using Sprig.ZeroMQ;
 
 namespace Sprig.Tests
@@ -12,7 +13,7 @@ namespace Sprig.Tests
     [TestClass]
     public class TransportsTests
     {
-        static readonly EndpointDefaults Spec = new EndpointDefaults(6555, 6556, null);
+        static readonly EndpointDefaults Spec = new EndpointDefaults(6555, 6556, 6557);
 
         static string[] Bound(IServerTransport transport)
         {
@@ -85,8 +86,43 @@ namespace Sprig.Tests
         {
             var server = Assert.ThrowsException<ArgumentException>(() => Transports.ForServer("tcp://*:5555", Spec));
             StringAssert.Contains(server.Message, "zmq://");
+            StringAssert.Contains(server.Message, "http://");
             var client = Assert.ThrowsException<ArgumentException>(() => Transports.ForClient("http://rig-3", Spec));
             StringAssert.Contains(client.Message, "zmq://");
+        }
+
+        [TestMethod]
+        public void HttpServerDefaultsToSpecPort()
+        {
+            var transports = Transports.ForServer("http://*", Spec);
+            Assert.AreEqual(1, transports.Length);
+            Assert.IsInstanceOfType(transports[0], typeof(HttpServerTransport));
+            Assert.AreEqual("http://*:6557", transports[0].Bound["http"]);
+        }
+
+        [TestMethod]
+        public void ServerZmqAndHttpTogether()
+        {
+            var transports = Transports.ForServer("zmq://*:7000?events=7001, http://localhost:7002", Spec);
+            Assert.AreEqual(2, transports.Length);
+            CollectionAssert.AreEqual(new[] { "tcp://*:7000", "tcp://*:7001" }, Bound(transports[0]));
+            Assert.AreEqual("http://localhost:7002", transports[1].Bound["http"]);
+        }
+
+        [TestMethod]
+        public void HttpMissingPortWithoutDefaultFails()
+        {
+            var e = Assert.ThrowsException<ArgumentException>(() => Transports.ForServer("http://localhost", new EndpointDefaults(6555, 6556, null)));
+            StringAssert.Contains(e.Message, "http://localhost");
+            StringAssert.Contains(e.Message, "http port");
+        }
+
+        [TestMethod]
+        public void UrlAclHintNamesNetsh()
+        {
+            var message = HttpServerTransport.AccessDenied("http://+:7002/").Message;
+            StringAssert.Contains(message, "netsh http add urlacl url=http://+:7002/");
+            StringAssert.Contains(message, "run as administrator");
         }
 
         [TestMethod]

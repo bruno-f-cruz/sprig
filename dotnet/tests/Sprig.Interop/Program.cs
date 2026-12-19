@@ -21,8 +21,8 @@ using Fip = Examples.Fip;
 using Df = Examples.Behavior;
 using Node = Bonsai.Dag.Node<Bonsai.Expressions.ExpressionBuilder, Bonsai.Expressions.ExpressionBuilderArgument>;
 
-var mode = args.Length > 0 && !args[0].StartsWith("zmq") ? args[0] : "serve";
-var rest = args.Length > 0 && !args[0].StartsWith("zmq") ? args.Skip(1).ToArray() : args;
+var mode = args.Length > 0 && !args[0].Contains("://") ? args[0] : "serve";
+var rest = args.Length > 0 && !args[0].Contains("://") ? args.Skip(1).ToArray() : args;
 switch (mode)
 {
     case "serve": Workflows.Run(Workflows.FipServer(rest.ElementAtOrDefault(0) ?? Workflows.FipAddresses, rest.ElementAtOrDefault(1)), untilStdinCloses: true); break;
