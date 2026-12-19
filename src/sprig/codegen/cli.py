@@ -9,9 +9,6 @@ from __future__ import annotations
 
 import argparse
 import difflib
-import json
-import shutil
-import subprocess
 import sys
 import tempfile
 import tomllib
@@ -19,7 +16,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..spec import SpecError, load_spec
-from .render import render_bonsai, render_python, sgen_schema
+from . import sgen as sgen_install
+from .render import render_bonsai, render_python
+from .sgen import SGEN_SETUP, Sgen, run_sgen
 
 
 @dataclass
@@ -53,52 +52,6 @@ def _relative(path: Path, root: Path) -> str:
         return path.as_posix()
 
 
-SGEN_VERSION = "0.9.0"
-"""The bonsai.sgen version sprig's generated C# is tested with."""
-
-SGEN_SETUP = f"""\
-  bonsai.sgen writes the C# payload classes. To install it:
-    1. Install the .NET 8 SDK or newer: https://dotnet.microsoft.com/download
-    2. Then, in this repository (pins the version for everyone who clones it):
-         dotnet new tool-manifest
-         dotnet tool install bonsai.sgen --version {SGEN_VERSION}
-       or once per machine:
-         dotnet tool install --global bonsai.sgen --version {SGEN_VERSION}"""
-
-
-@dataclass
-class Sgen:
-    command: list[str]
-    version: str
-
-
-def _listed_sgen_version(args: list[str], cwd: Path) -> str | None:
-    """bonsai.sgen's version in a ``dotnet tool list`` table, or None."""
-    result = subprocess.run(
-        check=False, args=["dotnet", "tool", "list", *args], cwd=cwd, capture_output=True, text=True
-    )
-    for line in result.stdout.splitlines():
-        cells = line.split()
-        if len(cells) >= 2 and cells[0].lower() == "bonsai.sgen":
-            return cells[1]
-    return None
-
-
-def find_sgen(root: Path) -> Sgen | str:
-    """bonsai.sgen from the repository's tool manifest, else a global install; or why it is missing."""
-    if shutil.which("dotnet") is None:
-        return "the .NET SDK (dotnet) is not installed"
-    if (root / ".config" / "dotnet-tools.json").exists() or (root / "dotnet-tools.json").exists():
-        subprocess.run(check=False, args=["dotnet", "tool", "restore"], cwd=root, capture_output=True)
-        version = _listed_sgen_version([], root)
-        if version:
-            return Sgen(["dotnet", "tool", "run", "bonsai.sgen"], version)
-    version = _listed_sgen_version(["--global"], root)
-    if version:
-        return Sgen([shutil.which("bonsai.sgen") or "bonsai.sgen"], version)
-    return "bonsai.sgen is not installed"
-
-
 def outputs(target: Target, root: Path, work: Path, sgen: Sgen | None) -> dict[Path, str]:
     """Every file a target generates, as {path: text}; Bonsai files only with ``sgen``. sgen runs in ``work``."""
     spec = load_spec(target.spec)
@@ -115,21 +68,6 @@ def outputs(target: Target, root: Path, work: Path, sgen: Sgen | None) -> dict[P
     return files
 
 
-def run_sgen(sgen: Sgen, spec: object, namespace: str, stem: str, work: Path) -> str:
-    """Payload classes from bonsai.sgen."""
-    schema = work / f"{stem}.Types.json"
-    schema.write_text(json.dumps(sgen_schema(spec), indent=2), encoding="utf-8")  # type: ignore[arg-type]
-    out = work / f"sgen-{stem}"
-    out.mkdir(exist_ok=True)
-    command = [*sgen.command, str(schema), "-o", str(out), "-n", f"{stem}.Types.Generated.cs"]
-    command += ["--namespace", namespace, "--serializer", "json"]
-    result = subprocess.run(check=False, args=command, capture_output=True, text=True)
-    produced = sorted(out.glob("*.cs"))
-    if result.returncode != 0 or len(produced) != 1:
-        raise SystemExit(f"bonsai.sgen failed for {stem}:\n{result.stdout}{result.stderr}")
-    return produced[0].read_text(encoding="utf-8")
-
-
 def generate(config: Path, check: bool) -> int:
     root = config.parent
     targets = read_config(config)
@@ -137,7 +75,7 @@ def generate(config: Path, check: bool) -> int:
     sgen: Sgen | None = None
     bonsai = [t for t in targets if t.bonsai]
     if bonsai:
-        found = find_sgen(root)
+        found = sgen_install.ensure()
         if isinstance(found, str):
             names = ", ".join(_relative(t.spec, root) for t in bonsai)
             level = "error" if check else "warning"
@@ -146,12 +84,6 @@ def generate(config: Path, check: bool) -> int:
                 return 1  # cannot tell whether the C# is up to date
         else:
             sgen = found
-            if sgen.version.split("+")[0] != SGEN_VERSION:
-                print(
-                    f"warning: bonsai.sgen {sgen.version} found; sprig is tested with {SGEN_VERSION}, "
-                    f"so the generated C# may differ. To pin it: dotnet tool install bonsai.sgen --version {SGEN_VERSION}",
-                    file=sys.stderr,
-                )
     with tempfile.TemporaryDirectory() as tmp:
         for target in targets:
             for path, text in outputs(target, root, Path(tmp), sgen).items():

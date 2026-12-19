@@ -19,7 +19,7 @@ The operators' namespace is `Bonsai.Sprig` (the Bonsai convention), not the pack
 
 The Bonsai node icon is `dotnet/Bonsai.Sprig.svg`, embedded as `Bonsai.Sprig.Bonsai.Sprig.svg`; generated nodes point at it with `[WorkflowElementIcon]`. `dotnet/icon.png` is the NuGet package icon.
 
-Generated per-protocol C# is not a package: it goes in the rig's `Extensions` folder. bonsai.sgen is a local dotnet tool. Examples are not in the wheel; editable installs put the repository root on `sys.path` (`dev-mode-dirs`).
+Generated per-protocol C# is not a package: it goes in the rig's `Extensions` folder. bonsai.sgen is installed privately by sprig on first use. Examples are not in the wheel; editable installs put the repository root on `sys.path` (`dev-mode-dirs`).
 
 ## Versions
 

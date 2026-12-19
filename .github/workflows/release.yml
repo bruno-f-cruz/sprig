@@ -38,7 +38,6 @@ jobs:
         with: {dotnet-version: 8.x}
       - uses: astral-sh/setup-uv@v6
         with: {python-version: '3.13'}
-      - run: dotnet tool restore
       - run: uv sync --all-extras
       - run: dotnet build dotnet/Sprig.slnx -c Release
       - run: dotnet test dotnet/Sprig.slnx -c Release --no-build
@@ -65,7 +64,6 @@ jobs:
         with: {dotnet-version: 8.x}
       - uses: astral-sh/setup-uv@v6
         with: {python-version: '3.13'}
-      - run: dotnet tool restore
       - run: uv sync --all-extras
       - run: uv run ruff check src scripts tests examples
       - run: uv run ruff format --check src scripts tests examples

@@ -42,7 +42,6 @@ jobs:
         with: {dotnet-version: 8.x}
       - uses: astral-sh/setup-uv@v6
         with: {python-version: '3.13'}
-      - run: dotnet tool restore
       - run: uv sync --all-extras
       - name: Generated code is up to date
         run: uv run sprig generate --check

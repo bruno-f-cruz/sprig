@@ -11,7 +11,6 @@ Requires uv and the .NET 8 SDK.
 
 ```sh
 uv sync --all-extras
-dotnet tool restore                      # bonsai.sgen
 uv run sprig generate                    # every target in sprig.toml (Python modules, C# types and operators)
 dotnet build dotnet/Sprig.slnx
 uv run pytest                            # Python; add -m interop for Python <-> Bonsai

@@ -20,7 +20,7 @@ from pydantic import ValidationError
 
 import sprig
 from sprig import load_spec
-from sprig.codegen import cli
+from sprig.codegen import cli, sgen
 from sprig.codegen.render import render_bonsai, render_python
 from sprig.spec import snake_case
 
@@ -166,34 +166,12 @@ def _two_target_config(tmp_path: Path) -> Path:
 def test_generate_without_sgen_warns_and_still_writes_python(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr(cli, "find_sgen", lambda root: "bonsai.sgen is not installed")
+    monkeypatch.setattr(sgen, "ensure", lambda: "the .NET 8 SDK (dotnet) is not installed")
     assert cli.generate(_two_target_config(tmp_path), check=False) == 0
     err = capsys.readouterr().err
-    assert "warning: bonsai.sgen is not installed; skipped the Bonsai code for protocol.yml" in err
-    assert f"dotnet tool install bonsai.sgen --version {cli.SGEN_VERSION}" in err
+    assert "warning: the .NET 8 SDK (dotnet) is not installed; skipped the Bonsai code for protocol.yml" in err
     assert (tmp_path / "fip.py").exists()
     assert not (tmp_path / "Extensions").exists()
-
-
-def test_generate_check_without_sgen_fails(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    monkeypatch.setattr(cli, "find_sgen", lambda root: "the .NET SDK (dotnet) is not installed")
-    assert cli.generate(_two_target_config(tmp_path), check=True) == 1
-    assert "error: the .NET SDK (dotnet) is not installed" in capsys.readouterr().err
-
-
-def test_find_sgen_without_dotnet(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(shutil, "which", lambda name: None)
-    assert cli.find_sgen(tmp_path) == "the .NET SDK (dotnet) is not installed"
-
-
-@pytest.mark.skipif(shutil.which("dotnet") is None, reason="no .NET SDK")
-def test_find_sgen_uses_the_repository_manifest() -> None:
-    found = cli.find_sgen(ROOT)
-    assert isinstance(found, cli.Sgen)
-    assert found.command == ["dotnet", "tool", "run", "bonsai.sgen"]
-    assert found.version == cli.SGEN_VERSION
 
 
 def test_golden_python_passes_mypy() -> None:

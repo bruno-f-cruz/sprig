@@ -27,15 +27,7 @@ Every target reads one checked `Spec` ([spec](../concepts/spec.md)).
 
 ## bonsai.sgen
 
-Needed only for Bonsai targets; Python targets need nothing but `sprig`. `sprig generate` looks for it in the repository's tool manifest (`.config/dotnet-tools.json`, restored first), then as a global tool. Not found: a warning with the install steps, the Bonsai files are skipped and the Python files are still written; with `--check`, an error and exit 1. Another version than 0.9.0: a warning, since the C# may differ.
-
-```sh
-# .NET 8 SDK or newer, then per repository (pinned for everyone who clones it):
-dotnet new tool-manifest
-dotnet tool install bonsai.sgen --version 0.9.0
-# or once per machine:
-dotnet tool install --global bonsai.sgen --version 0.9.0
-```
+Needed only for Bonsai targets, which need the .NET 8 SDK; Python targets need nothing but `sprig`. `sprig generate` installs the pinned 0.9.0 with `dotnet tool install --tool-path` into a private folder, `<cache>/bonsai.sgen/0.9.0` (`$SPRIG_CACHE_DIR`, else `%LOCALAPPDATA%\sprig` on Windows, else `${XDG_CACHE_HOME:-~/.cache}/sprig`), on first use and always uses that install; the repository's tool manifest and any global install are never consulted. The install goes to a temporary folder and is renamed into place, so concurrent runs are safe. dotnet missing or the install failed: a warning with the reason, the Bonsai files are skipped and the Python files are still written; with `--check`, an error and exit 1.
 
 ## Runtime: `sprig.load(source)`
 

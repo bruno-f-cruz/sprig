@@ -98,13 +98,13 @@ pip install sprigpy            # or: uv add sprigpy; add [http] for the HTTP tra
 ```
 
 For Bonsai, install **BFC.Bonsai.Sprig** from the package manager. Generating Bonsai code
-also needs [bonsai.sgen](https://github.com/bonsai-rx/sgen):
-`dotnet tool install bonsai.sgen --version 0.9.0`.
+needs the .NET 8 SDK; sprig installs its pinned [bonsai.sgen](https://github.com/bonsai-rx/sgen)
+privately on first use.
 
 ## Contributing
 
 ```sh
-uv sync --all-extras && dotnet tool restore
+uv sync --all-extras
 uv run sprig generate && dotnet build dotnet/Sprig.slnx
 uv run pytest && uv run pytest -m interop && dotnet test dotnet/Sprig.slnx
 ```
