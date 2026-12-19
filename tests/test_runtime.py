@@ -364,6 +364,45 @@ async def test_http_request_during_stop_gets_503() -> None:
     assert described.status_code == 503 and described.json()["payload"]["code"] == ErrorCode.SERVER_STOPPED
 
 
+async def test_http_stop_stays_connected_for_the_flush() -> None:
+    """Farewell, then 500 ms during which streams stay open and requests get 503, then the streams end."""
+    pytest.importorskip("fastapi")
+    import httpx
+
+    from sprig.transports import HttpServerTransport
+
+    port = free_port()
+    server = Server(BehaviorProtocol, heartbeat_period=0)
+    Behavior(server)
+    await server.start(HttpServerTransport("127.0.0.1", port))
+    async with (
+        httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}", timeout=5) as http,
+        http.stream("GET", "/events/Lifecycle") as events,
+    ):
+        lines = events.aiter_lines()
+
+        async def next_data() -> str | None:
+            async for line in lines:
+                if line.startswith("data: "):
+                    return line
+            return None
+
+        assert '"started"' in (await next_data() or "")
+        loop = asyncio.get_running_loop()
+        t0 = loop.time()
+        stopping = asyncio.create_task(server.stop())
+        try:
+            assert '"stopping"' in (await asyncio.wait_for(next_data(), 2) or "")
+            await asyncio.sleep(0.4 - (loop.time() - t0))
+            late = await asyncio.wait_for(http.post("/rpc/Start", json={}), 2)
+            assert await asyncio.wait_for(next_data(), 2) is None, "the stream ends after the flush"
+            ended = loop.time() - t0
+        finally:
+            await stopping
+    assert late.status_code == 503 and late.json()["payload"]["code"] == ErrorCode.SERVER_STOPPED
+    assert ended >= 0.45, f"the stream ended {ended:.3f} s into the stop, before the 500 ms flush"
+
+
 @pytest.mark.parametrize("first", ["zmq", "http"])
 async def test_every_transport_refuses_requests_once_the_server_stops(first: str) -> None:
     pytest.importorskip("fastapi")

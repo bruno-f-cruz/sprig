@@ -25,6 +25,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from ..envelope import ErrorCode, Notification, Reply, dump, new_id
 from ..envelope import Request as RequestMessage
 from ..spec import DESCRIBE
+from .zmq import FLUSH_MS
 
 if t.TYPE_CHECKING:
     from ..server import Server
@@ -135,11 +136,15 @@ class HttpServerTransport:
     async def stop(self) -> None:
         for task in list(self._inflight):
             task.cancel()  # their handlers answer server_stopped
-        await asyncio.sleep(0.1)  # let the last events (lifecycle stopping) reach the streams
+        # Stay connected for the flush: streams deliver lifecycle stopping, new requests get server_stopped.
+        await asyncio.sleep(FLUSH_MS / 1000)
         for queues in self._queues.values():
             for queue in queues:
                 queue.put_nowait(None)  # end event streams, which would otherwise hold the shutdown
-        await asyncio.sleep(0.2)  # let the stopped responses and stream ends go out
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + FLUSH_MS / 1000
+        while any(self._queues.values()) and loop.time() < deadline:  # linger until the stream ends went out
+            await asyncio.sleep(0.01)
         self._uvicorn.should_exit = True
         self._uvicorn.force_exit = True  # open SSE streams would otherwise hold shutdown
         with contextlib.suppress(asyncio.CancelledError):
