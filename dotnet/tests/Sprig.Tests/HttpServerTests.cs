@@ -42,11 +42,13 @@ namespace Sprig.Tests
             }
         }
 
-        static HttpResponseMessage Post(HttpClient http, string path, string json, string id = null)
+        static HttpResponseMessage Post(HttpClient http, string path, string json, string id = null) => PostAsync(http, path, json, id).Result;
+
+        static Task<HttpResponseMessage> PostAsync(HttpClient http, string path, string json, string id = null)
         {
             var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
             if (id != null) request.Headers.Add("x-sprig-id", id);
-            return http.SendAsync(request).Result;
+            return http.SendAsync(request);
         }
 
         static JObject Body(HttpResponseMessage response) => JObject.Parse(response.Content.ReadAsStringAsync().Result);
@@ -191,7 +193,9 @@ namespace Sprig.Tests
                 using (subscription)
                 using (s.Server.Claim("Start"))
                 {
-                    var calls = Enumerable.Range(0, 20).Select(_ => Task.Run(() => Post(s.Http, "/rpc/Start", "{}"))).ToArray();
+                    // Sent without a blocked thread each: on a 2-core net472 runner the pool starts with 2 workers and adds
+                    // about two a second, so 20 threads parked on .Result could not even send the requests within the deadline.
+                    var calls = Enumerable.Range(0, 20).Select(_ => PostAsync(s.Http, "/rpc/Start", "{}")).ToArray();
                     Assert.IsTrue(Task.WaitAll(calls, TimeSpan.FromSeconds(10)), "not every request was answered");
                     Assert.IsTrue(calls.All(c => c.Result.StatusCode == HttpStatusCode.OK));
                     Assert.IsFalse(overlapped, "a subscriber was called while it was still handling another request");
