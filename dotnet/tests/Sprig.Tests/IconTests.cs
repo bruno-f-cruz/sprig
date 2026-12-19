@@ -28,6 +28,7 @@ namespace Sprig.Tests
             AssertIconResolves(typeof(Examples.Behavior.TaskState));
             AssertIconResolves(typeof(Examples.Behavior.Request));
             AssertIconResolves(typeof(Examples.Behavior.Publish));
+            AssertIconResolves(typeof(Bonsai.Sprig.Monitor));
         }
 
         /// <summary>Resolves the icon the way Bonsai's ElementIcon does.</summary>

@@ -40,6 +40,12 @@ namespace Sprig
         string Name { get; }
         ProtocolInfo Protocol { get; }
         void Publish(string channel, object payload);
+
+        /// <summary>
+        /// Every message sent or received: direction <c>in</c>/<c>out</c>, the message as on the wire. Raised on
+        /// transport threads, so handlers must return quickly; <c>_alive</c> is not tapped.
+        /// </summary>
+        event Action<string, JObject> Tap;
     }
 
     /// <summary>A message as received, before <c>Subscribe</c> gives its payload a type.</summary>

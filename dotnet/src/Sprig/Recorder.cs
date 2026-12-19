@@ -25,11 +25,12 @@ namespace Sprig
         readonly object gate = new object();
         readonly JObject session;
         readonly Timer flush;
-        readonly Action unhook;
+        readonly IEndpoint endpoint;
         int disposed;
 
-        Recorder(ProtocolInfo protocol, string root, string folder, bool append, string side, string name, Action<Action<string, JObject>> hook, Action unhook)
+        Recorder(IEndpoint endpoint, string root, string folder, bool append, string side, IEnumerable<JObject> current)
         {
+            var protocol = endpoint.Protocol;
             Path = System.IO.Path.Combine(root, string.IsNullOrEmpty(folder) ? protocol.Name : folder);
             if (Directory.Exists(Path) && !append)
                 throw new IOException($"{Path} exists; set Append to add to it, or choose another Folder.");
@@ -49,37 +50,26 @@ namespace Sprig
                 ["version"] = protocol.Version,
                 ["recorder"] = $"bonsai {typeof(Recorder).Assembly.GetName().Version}",
                 ["side"] = side,
-                ["name"] = name,
+                ["name"] = endpoint.Name,
                 ["runs"] = runs,
             };
             WriteSession();
             flush = new Timer(_ => Flush(), null, FlushPeriod, FlushPeriod);
-            hook(Write);
-            this.unhook = unhook;
+            foreach (var evt in current) Write("out", evt);
+            this.endpoint = endpoint;
+            endpoint.Tap += Write;
         }
 
         /// <summary>The recording folder.</summary>
         public string Path { get; }
 
         /// <summary>Records <paramref name="server"/> into <c>root/folder</c> (folder: the protocol name when empty).</summary>
-        public static Recorder Attach(RpcServer server, string root, string folder = null, bool append = false)
-        {
-            Action<string, JObject> handler = null;
-            return new Recorder(server.Protocol, root, folder, append, "server", server.Name, h =>
-            {
-                handler = h;
-                foreach (var evt in server.RetainedEvents()) h("out", evt); // start from the current state
-                server.Tap += h;
-            }, () => server.Tap -= handler);
-        }
+        public static Recorder Attach(RpcServer server, string root, string folder = null, bool append = false) =>
+            new Recorder(server, root, folder, append, "server", server.RetainedEvents()); // start from the current state
 
         /// <summary>Records <paramref name="client"/> into <c>root/folder</c> (folder: the protocol name when empty).</summary>
-        public static Recorder Attach(RpcClient client, string root, string folder = null, bool append = false)
-        {
-            Action<string, JObject> handler = null;
-            return new Recorder(client.Protocol, root, folder, append, "client", client.Name,
-                h => { handler = h; client.Tap += h; }, () => client.Tap -= handler);
-        }
+        public static Recorder Attach(RpcClient client, string root, string folder = null, bool append = false) =>
+            new Recorder(client, root, folder, append, "client", Enumerable.Empty<JObject>());
 
         static string Now() => DateTimeOffset.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fffffff'+00:00'");
 
@@ -115,7 +105,7 @@ namespace Sprig
         public void Dispose()
         {
             if (Interlocked.Exchange(ref disposed, 1) == 1) return;
-            unhook();
+            endpoint.Tap -= Write;
             flush.Dispose();
             lock (gate)
             {

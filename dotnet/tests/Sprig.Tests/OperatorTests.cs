@@ -410,6 +410,182 @@ namespace Sprig.Tests
         }
     }
 
+    /// <summary>Monitor: one entry per message a server or client sends or receives.</summary>
+    [TestClass]
+    public class MonitorTests
+    {
+        static (Fip.FipProtocolServer server, Fip.FipProtocolClient client) Pair()
+        {
+            var (rpc, events) = global::Sprig.Tests.Ports.Pair();
+            var server = new Fip.FipProtocolServer("fip", new[] { new global::Sprig.ZeroMQ.ZmqServerTransport($"tcp://*:{rpc}", $"tcp://*:{events}") }, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(0.2));
+            var client = new Fip.FipProtocolClient("tests", new global::Sprig.ZeroMQ.ZmqClientTransport($"tcp://localhost:{rpc}", $"tcp://localhost:{events}"), TimeSpan.FromSeconds(5));
+            return (server, client);
+        }
+
+        static IDisposable AnswerStart(global::Sprig.RpcServer server) =>
+            new System.Reactive.Disposables.CompositeDisposable(
+                server.Messages.OfType<global::Sprig.RawMessage>()
+                    .Where(m => m.Kind == global::Sprig.MessageKind.Request && m.Name == "Start")
+                    .Subscribe(m => new Fip.StartCall(m).Reply(new Fip.StartReply { SessionId = "s1" })),
+                server.Claim("Start"));
+
+        static string Start(Fip.FipProtocolClient client) =>
+            client.Request("Start", new Fip.StartRequest { FrameRateHz = 5 }).Timeout(TimeSpan.FromSeconds(5)).Wait().Id;
+
+        sealed class Entries
+        {
+            readonly List<MonitorEntry> items = new List<MonitorEntry>();
+
+            public void Add(MonitorEntry entry)
+            {
+                lock (items) items.Add(entry);
+            }
+
+            public List<MonitorEntry> Where(Func<MonitorEntry, bool> predicate)
+            {
+                lock (items) return items.Where(predicate).ToList();
+            }
+
+            public int Count
+            {
+                get { lock (items) return items.Count; }
+            }
+
+            public List<MonitorEntry> WaitFor(Func<MonitorEntry, bool> predicate, int count)
+            {
+                SpinWait.SpinUntil(() => Where(predicate).Count >= count, TimeSpan.FromSeconds(5));
+                var found = Where(predicate);
+                Assert.IsTrue(found.Count >= count, $"expected {count} entries, got {found.Count}");
+                return found;
+            }
+        }
+
+        static IDisposable Watch<TEndpoint>(TEndpoint endpoint, Entries entries) where TEndpoint : class, IEndpoint =>
+            new Bonsai.Sprig.Monitor().Process(Observable.Return(endpoint)).Subscribe(entries.Add);
+
+        [TestMethod]
+        public void MonitorEmitsRequestAndReply()
+        {
+            var (server, client) = Pair();
+            var entries = new Entries();
+            using (server)
+            using (client)
+            using (AnswerStart(server))
+            using (Watch(server, entries))
+            {
+                var id = Start(client);
+                var start = entries.WaitFor(e => e.Name == "Start", 2);
+                Assert.AreEqual(MessageDirection.In, start[0].Direction);
+                Assert.AreEqual(MessageKind.Request, start[0].Kind);
+                Assert.AreEqual(MessageDirection.Out, start[1].Direction);
+                Assert.AreEqual(MessageKind.Reply, start[1].Kind);
+                Assert.AreEqual(id, start[0].Id);
+                Assert.AreEqual(id, start[1].Id);
+                Assert.IsNull(start[0].Seq);
+                var wire = Newtonsoft.Json.Linq.JObject.Parse(start[1].Json);
+                Assert.AreEqual("reply", (string)wire["kind"]);
+                Assert.AreEqual(id, (string)wire["id"]);
+                Assert.AreEqual("s1", (string)wire["payload"]["SessionId"]);
+                Assert.IsTrue(DateTimeOffset.Now - start[1].ArrivedAt < TimeSpan.FromSeconds(10));
+            }
+        }
+
+        [TestMethod]
+        public void MonitorEmitsEventsWithSeq()
+        {
+            var (server, client) = Pair();
+            var entries = new Entries();
+            using (server)
+            using (client)
+            using (Watch(server, entries))
+            {
+                server.Publish("Frames", new Fip.FrameStats());
+                server.Publish("Frames", new Fip.FrameStats());
+                var frames = entries.WaitFor(e => e.Name == "Frames", 2);
+                Assert.IsTrue(frames.All(e => e.Direction == MessageDirection.Out && e.Kind == MessageKind.Event && e.Id == null));
+                Assert.AreEqual(frames[0].Seq + 1, frames[1].Seq);
+                Assert.AreEqual(frames[1].Seq, (long)Newtonsoft.Json.Linq.JObject.Parse(frames[1].Json)["seq"]);
+            }
+        }
+
+        [TestMethod]
+        public void MonitorOnClient()
+        {
+            var (server, client) = Pair();
+            var entries = new Entries();
+            using (server)
+            using (client)
+            using (AnswerStart(server))
+            using (Watch(client, entries))
+            {
+                var id = Start(client);
+                var start = entries.WaitFor(e => e.Name == "Start", 2);
+                Assert.AreEqual(MessageDirection.Out, start[0].Direction);
+                Assert.AreEqual(MessageKind.Request, start[0].Kind);
+                Assert.AreEqual(MessageDirection.In, start[1].Direction);
+                Assert.AreEqual(MessageKind.Reply, start[1].Kind);
+                Assert.AreEqual(id, start[1].Id);
+                server.Publish("Frames", new Fip.FrameStats());
+                var frame = entries.WaitFor(e => e.Name == "Frames", 1)[0];
+                Assert.AreEqual(MessageDirection.In, frame.Direction);
+                Assert.IsNotNull(frame.Seq);
+            }
+        }
+
+        [TestMethod]
+        public void MonitorStopsOnDispose()
+        {
+            var (server, client) = Pair();
+            var entries = new Entries();
+            using (server)
+            using (client)
+            using (AnswerStart(server))
+            {
+                using (Watch(server, entries))
+                {
+                    Start(client);
+                    entries.WaitFor(e => e.Name == "Start", 2);
+                }
+                var seen = entries.Count;
+                Start(client);
+                server.Publish("Frames", new Fip.FrameStats());
+                Thread.Sleep(500);
+                Assert.AreEqual(seen, entries.Count);
+            }
+        }
+
+        [TestMethod]
+        public void MonitorSubscriberExceptionDoesNotBreakServer()
+        {
+            var (server, client) = Pair();
+            var entries = new Entries();
+            using (server)
+            using (client)
+            using (AnswerStart(server))
+            using (new Bonsai.Sprig.Monitor().Process(Observable.Return(server)).Subscribe(_ => throw new InvalidOperationException("subscriber failed")))
+            using (Watch(server, entries))
+            {
+                Start(client);
+                Assert.AreEqual("s1", (string)client.Request("Start", new Fip.StartRequest { FrameRateHz = 5 }).Timeout(TimeSpan.FromSeconds(5)).Wait().Payload["SessionId"]);
+                entries.WaitFor(e => e.Name == "Start", 4);
+            }
+        }
+
+        [TestMethod]
+        public void MonitorTakesAGeneratedServer()
+        {
+            var (rpc, events) = global::Sprig.Tests.Ports.Pair();
+            var g = new TestGraph();
+            g.Chain(g.Add(new Fip.CreateFipProtocolServer { Addresses = $"zmq://*:{rpc}?events={events}" }), new Bonsai.Sprig.Monitor());
+            Exception error = null;
+            using (g.Workflow.ToInspectableGraph().BuildObservable().Subscribe(_ => { }, e => error = e))
+            {
+                SpinWait.SpinUntil(() => error != null, TimeSpan.FromSeconds(1));
+                Assert.IsNull(error, error?.ToString());
+            }
+        }
+    }
+
     /// <summary>Small helper over Bonsai's workflow graph (same as the interop host's).</summary>
     sealed class TestGraph
     {

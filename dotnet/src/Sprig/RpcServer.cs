@@ -47,8 +47,13 @@ namespace Sprig
         readonly object delivery = new object(); // transports call in from several threads; subscribers see one message at a time
         Heartbeat status = new Heartbeat();
 
-        /// <summary>Every message sent ("out") or received ("in"), for recorders.</summary>
-        internal event Action<string, JObject> Tap;
+        /// <summary>
+        /// Every message sent or received: direction <c>in</c>/<c>out</c>, the message as on the wire. Raised on
+        /// transport threads, so handlers must return quickly; <c>_alive</c> is not tapped. An incoming message is
+        /// tapped before it waits for delivery to subscribers, never while it holds that lock; a reply is tapped on
+        /// the thread that sends it, which may be a subscriber's. A handler that throws is logged and skipped.
+        /// </summary>
+        public event Action<string, JObject> Tap;
 
         /// <summary>The latest event of each retained channel, as on the wire (a recorder starts from them).</summary>
         internal List<JObject> RetainedEvents()
@@ -59,7 +64,7 @@ namespace Sprig
         void Tapped(string direction, JObject message)
         {
             try { Tap?.Invoke(direction, message); }
-            catch (Exception e) { Trace.TraceError($"{Name}: recorder failed: {e.Message}"); }
+            catch (Exception e) { Trace.TraceError($"{Name}: a Tap handler failed: {e.Message}"); }
         }
         int disposed;
 

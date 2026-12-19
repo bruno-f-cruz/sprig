@@ -33,13 +33,19 @@ namespace Sprig
         readonly Dictionary<string, long> dropped = new Dictionary<string, long>();
         DateTime nextAlive;
 
-        /// <summary>Every message sent ("out") or received ("in"), for recorders.</summary>
-        internal event Action<string, JObject> Tap;
+        /// <summary>
+        /// Every message sent or received: direction <c>in</c>/<c>out</c>, the message as on the wire. Raised on
+        /// transport threads, so handlers must return quickly; <c>_alive</c> is not tapped. Events are tapped once,
+        /// after re-sent duplicates are dropped, so the tap sees what subscribers get. Messages the client makes up
+        /// itself (a timeout error, <c>lost</c>) and the <c>_describe</c> check are not on the wire and not tapped.
+        /// A handler that throws is logged and skipped.
+        /// </summary>
+        public event Action<string, JObject> Tap;
 
         void Tapped(string direction, JObject message)
         {
             try { Tap?.Invoke(direction, message); }
-            catch (Exception e) { Trace.TraceError($"{Name}: recorder failed: {e.Message}"); }
+            catch (Exception e) { Trace.TraceError($"{Name}: a Tap handler failed: {e.Message}"); }
         }
         readonly Timer watchdog;
         readonly object gate = new object();
