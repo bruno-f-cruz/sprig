@@ -174,6 +174,14 @@ async def test_one_bonsai_server_on_zmq_and_http_at_once(framework: str) -> None
             await over_http.invoke(FipProtocol.start, StartRequest(frame_rate_hz=20))
             states = await running
             assert states[0].seq == states[1].seq, "one published State reached both transports"
+            pending = [
+                asyncio.create_task(c.invoke(FipProtocol.measure, MeasureRequest(duration_s=8)))
+                for c in (over_zmq, over_http)
+            ]
+            await asyncio.sleep(0.5)
+            await asyncio.to_thread(host.stop)
+            for reply in await asyncio.gather(*pending):
+                assert reply.error is not None and reply.error.code == ErrorCode.SERVER_STOPPED
     finally:
         await asyncio.to_thread(host.stop)
 

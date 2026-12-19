@@ -423,7 +423,7 @@ async def test_every_transport_refuses_requests_once_the_server_stops(first: str
         await asyncio.sleep(0.2)  # the dealer is connected
         stopping = asyncio.create_task(server.stop())
         try:
-            await asyncio.sleep(0.1)  # the first transport is flushing; the second has not begun to stop
+            await asyncio.sleep(0.1)  # both transports are flushing
             assert not stopping.done()
             if first == "zmq":
                 r = await asyncio.wait_for(http.post("/rpc/Start", json={}), 2)
@@ -505,6 +505,49 @@ async def test_http_server_stopped_answers_running_requests() -> None:
         await server.stop()
         reply = await pending
         assert reply.error is not None and reply.error.code == ErrorCode.SERVER_STOPPED
+
+
+@pytest.mark.parametrize("first", ["zmq", "http"])
+async def test_stop_answers_every_transport_at_once(first: str) -> None:
+    """Every transport says farewell together, then they flush together: one flush, not one per transport."""
+    pytest.importorskip("fastapi")
+    from sprig.transports import HttpServerTransport
+
+    rpc, events = free_ports()
+    port = free_port()
+    server = Server(FipProtocol, timeout=30)
+    running = 0
+
+    async def slow(request: Request[MeasureRequest]) -> MeasureReply:
+        nonlocal running
+        running += 1
+        await asyncio.sleep(10)
+        raise AssertionError("not reached")
+
+    server.handle(FipProtocol.measure)(slow)
+    zmq_transport = ZmqServerTransport(f"tcp://*:{rpc}", f"tcp://*:{events}")
+    http_transport = HttpServerTransport("127.0.0.1", port)
+    await server.start(*((zmq_transport, http_transport) if first == "zmq" else (http_transport, zmq_transport)))
+    async with (
+        await connect(f"zmq://localhost:{rpc}", FipProtocol, timeout=30) as over_zmq,
+        await connect(f"http://127.0.0.1:{port}", FipProtocol, timeout=30) as over_http,
+    ):
+        loop = asyncio.get_running_loop()
+
+        async def measure(client: t.Any) -> tuple[t.Any, float]:
+            reply = await client.invoke(FipProtocol.measure, MeasureRequest())
+            return reply, loop.time()
+
+        pending = [asyncio.create_task(measure(c)) for c in (over_zmq, over_http)]
+        while running < 2:
+            await asyncio.sleep(0.01)
+        t0 = loop.time()
+        await server.stop()
+        stopped = loop.time() - t0
+        for reply, at in await asyncio.gather(*pending):
+            assert reply.error is not None and reply.error.code == ErrorCode.SERVER_STOPPED
+            assert at - t0 < 0.3, f"answered {at - t0:.3f} s into the stop"
+    assert stopped < 1.5, f"the stop took {stopped:.3f} s"
 
 
 async def test_http_transport() -> None:

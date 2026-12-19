@@ -6,6 +6,7 @@ using System.Reactive.Disposables;
 using System.Reactive.Linq;
 using System.Reactive.Subjects;
 using System.Threading;
+using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -421,15 +422,23 @@ namespace Sprig
                 Json = Stopped(request.Id, request.Name),
             }).ToList();
             var stopping = managed ? Event(ManagedChannels.Lifecycle, LifecycleOf(LifecycleState.Stopping)) : null;
-            foreach (var transport in transports)
+            // Every transport says farewell and flushes at the same time, so a stop takes one flush, not one per transport.
+            var closed = Task.WhenAll(transports.Select(transport => Task.Run(() =>
             {
-                transport.Close(FlushTime, () =>
+                try
                 {
-                    foreach (var reply in stopped.Where(r => r.Transport == transport)) transport.SendReply(reply.Peer, reply.Json);
-                    if (stopping != null) transport.SendEvent(ManagedChannels.Lifecycle, stopping);
-                });
-            }
-            lock (delivery) messages.OnCompleted();
+                    transport.Close(FlushTime, () =>
+                    {
+                        foreach (var reply in stopped.Where(r => r.Transport == transport)) transport.SendReply(reply.Peer, reply.Json);
+                        if (stopping != null) transport.SendEvent(ManagedChannels.Lifecycle, stopping);
+                    });
+                }
+                catch (Exception e) { Trace.TraceError($"{Name}: closing a transport failed: {e}"); }
+            }))).ContinueWith(_ => { lock (delivery) messages.OnCompleted(); }, TaskScheduler.Default);
+            // Disposed by a subscriber (a workflow error while handling a message), possibly on a transport's I/O
+            // thread that the close needs: finish in the background instead of waiting on itself.
+            if (Monitor.IsEntered(delivery)) return;
+            closed.Wait();
         }
     }
 }

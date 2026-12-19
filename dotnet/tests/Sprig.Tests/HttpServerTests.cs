@@ -181,6 +181,52 @@ namespace Sprig.Tests
             }
         }
 
+        /// <summary>Each farewell goes out at once, whichever transport is listed first; the stop takes one flush.</summary>
+        [DataTestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public void StopOnZmqAndHttpTogetherAnswersBothAtOnce(bool zmqFirst)
+        {
+            var (rpc, events) = Ports.Pair();
+            var port = Ports.Free();
+            IServerTransport zmq = new Sprig.ZeroMQ.ZmqServerTransport($"tcp://*:{rpc}", $"tcp://*:{events}");
+            IServerTransport web = new HttpServerTransport("localhost", port);
+            var server = new Fip.FipProtocolServer("fip", zmqFirst ? new[] { zmq, web } : new[] { web, zmq }, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10));
+            var client = new Fip.FipProtocolClient("tests", new Sprig.ZeroMQ.ZmqClientTransport($"tcp://localhost:{rpc}"), TimeSpan.FromSeconds(10));
+            var http = new HttpClient { BaseAddress = new Uri($"http://localhost:{port}"), Timeout = TimeSpan.FromSeconds(10) };
+            try
+            {
+                var claim = server.Claim("Measure");
+                var arrivals = 0;
+                var bothArrived = new ManualResetEventSlim();
+                using (server.Messages.Where(m => m.Name == "Measure").Subscribe(_ => { if (Interlocked.Increment(ref arrivals) == 2) bothArrived.Set(); }))
+                {
+                    var watch = new Stopwatch();
+                    var overHttp = Task.Run(() => { var r = Post(http, "/rpc/Measure", "{}"); return (r, at: watch.Elapsed); });
+                    var overZmq = Task.Run(() => { var r = client.Send("Measure", new Fip.MeasureRequest()).Wait(); return (r, at: watch.Elapsed); });
+                    Assert.IsTrue(bothArrived.Wait(Wait), "the requests did not reach the server");
+
+                    watch.Start();
+                    var disposing = Task.Run(() => server.Dispose());
+                    Assert.IsTrue(Task.WaitAll(new Task[] { overHttp, overZmq }, Wait), "a pending request was not answered");
+                    Assert.AreEqual(HttpStatusCode.ServiceUnavailable, overHttp.Result.r.StatusCode);
+                    Assert.AreEqual(ErrorCode.ServerStopped, (string)Body(overHttp.Result.r)["payload"]["code"]);
+                    Assert.AreEqual(ErrorCode.ServerStopped, overZmq.Result.r.Error.Code);
+                    foreach (var at in new[] { overHttp.Result.at, overZmq.Result.at })
+                        Assert.IsTrue(at < TimeSpan.FromMilliseconds(300), $"answered {at.TotalMilliseconds:0} ms into the stop");
+                    Assert.IsTrue(disposing.Wait(Wait), "Dispose did not finish");
+                    Assert.IsTrue(watch.Elapsed < TimeSpan.FromMilliseconds(1500), $"the stop took {watch.ElapsedMilliseconds} ms");
+                }
+                claim.Dispose();
+            }
+            finally
+            {
+                server.Dispose();
+                client.Dispose();
+                http.Dispose();
+            }
+        }
+
         [TestMethod]
         public void TimeoutIs504()
         {

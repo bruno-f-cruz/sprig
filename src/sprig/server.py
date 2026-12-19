@@ -155,14 +155,14 @@ class Server:
                 self._heartbeat_task = asyncio.create_task(self._heartbeat_loop())
 
     async def stop(self) -> None:
-        self._stopping = True  # every transport refuses new requests from here on, while each one flushes in turn
+        self._stopping = True  # every transport refuses new requests from here on, while they flush
         if self._heartbeat_task is not None:
             self._heartbeat_task.cancel()
             self._heartbeat_task = None
         if self._managed and self._transports:
             await self._publish(LIFECYCLE, self._lifecycle(LifecycleState.STOPPING))
-        for tr in self._transports:
-            await tr.stop()  # answers requests still running with server_stopped, flushes, closes
+        # Each answers requests still running with server_stopped, flushes, closes: all at once, so a stop takes one flush.
+        await asyncio.gather(*(tr.stop() for tr in self._transports))
         self._transports.clear()
 
     @property
