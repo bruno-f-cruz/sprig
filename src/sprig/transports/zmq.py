@@ -180,7 +180,8 @@ class ZmqClientTransport:
 
         try:
             # The timeout covers sending too: a request that could not be sent in time is never sent.
-            return await asyncio.wait_for(send_and_wait(), timeout)
+            async with asyncio.timeout(timeout):
+                return await send_and_wait()
         finally:
             self._pending.pop(envelope["id"], None)
 

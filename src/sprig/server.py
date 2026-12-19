@@ -261,11 +261,13 @@ class Server:
         lock = self._locks.setdefault(op.name, asyncio.Lock()) if op.name in self._sequential else None
         try:
             if lock is not None:
-                result = await asyncio.wait_for(self._one_at_a_time(lock, handler, typed), self.timeout)
+                async with asyncio.timeout(self.timeout):
+                    result = await self._one_at_a_time(lock, handler, typed)
             else:
                 result = handler(typed)
                 if inspect.isawaitable(result):
-                    result = await asyncio.wait_for(result, self.timeout)
+                    async with asyncio.timeout(self.timeout):
+                        result = await result
             if not isinstance(result, op.reply):
                 result = op.reply.model_validate(result)
         except RpcFault as f:

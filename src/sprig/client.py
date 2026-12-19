@@ -115,7 +115,8 @@ class Subscription(t.Generic[T]):
             raise StopAsyncIteration
 
         try:
-            return await asyncio.wait_for(scan(), timeout)
+            async with asyncio.timeout(timeout):
+                return await scan()
         finally:
             await self.aclose()
 
@@ -208,7 +209,8 @@ class _Monitor:
                 continue  # not connected yet
             note = Notification[t.Any](name=ALIVE, source=self._client.name, payload={})
             with contextlib.suppress(Exception):  # the server may be gone; the watchdog reports that
-                await asyncio.wait_for(self._client._transport.notify(dump(note)), self._period())
+                async with asyncio.timeout(self._period()):
+                    await self._client._transport.notify(dump(note))
 
     async def _watch_heartbeat(self) -> None:
         async for _event in self._client._transport.events(HEARTBEAT):
@@ -366,7 +368,8 @@ class Client:
         self._seq[name] += 1
         note = Notification[t.Any](name=name, seq=self._seq[name], source=self.name, payload=payload)
         self._tapped("out", dump(note))
-        await asyncio.wait_for(self._transport.notify(dump(note)), self.timeout)  # not sent if the server is gone
+        async with asyncio.timeout(self.timeout):
+            await self._transport.notify(dump(note))  # not sent if the server is gone
 
     def _tapped(self, direction: str, raw: dict[str, t.Any]) -> None:
         for tap in self._taps:

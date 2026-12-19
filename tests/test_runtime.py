@@ -9,6 +9,7 @@ import json
 import logging
 import sys
 import threading
+import types
 import typing as t
 
 import pytest
@@ -285,6 +286,29 @@ async def test_lost_when_heartbeats_stop() -> None:
         await transport.stop()
         event = await lost
         assert event.source == client.name and client.alive is False
+
+
+async def test_closing_while_an_alive_notification_completes_does_not_hang() -> None:
+    """Python 3.11's ``asyncio.wait_for`` returned the result, and dropped the cancel, when both landed together."""
+    from sprig.client import _Monitor
+
+    sent = asyncio.Event()
+
+    class Transport:
+        async def notify(self, envelope: dict[str, t.Any]) -> None:
+            sent.set()  # wakes the test in the same loop iteration that completes this send
+
+    client = t.cast(t.Any, types.SimpleNamespace(_transport=Transport(), name="watcher"))
+    monitor = _Monitor(client)
+    monitor._server_latest = {"payload": {"HeartbeatPeriodS": 0.01}}
+    monitor._tasks = [asyncio.create_task(monitor._keepalive())]
+    await asyncio.wait_for(sent.wait(), 5)
+    stopped, _ = await asyncio.wait({asyncio.create_task(monitor.stop())}, timeout=5)
+    monitor._server_latest = None  # if the cancel was lost: stop notifying, so the next cancel lands
+    while not monitor._tasks[0].done():
+        monitor._tasks[0].cancel()
+        await asyncio.sleep(0.05)
+    assert stopped, "the keepalive ignored the cancel"
 
 
 LOOPS = [pytest.param(asyncio.SelectorEventLoop, id="selector")]
