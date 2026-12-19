@@ -47,7 +47,6 @@
             <Edge From="4" To="5" Label="Source1" />
           </Edges>
         </Workflow>
-        <p2:Sequential>false</p2:Sequential>
       </Expression>
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="p3:Print">
@@ -88,7 +87,6 @@
             <Edge From="4" To="5" Label="Source1" />
           </Edges>
         </Workflow>
-        <p2:Sequential>false</p2:Sequential>
       </Expression>
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="p3:Print">
@@ -117,7 +115,6 @@
             <Edge From="1" To="2" Label="Source1" />
           </Edges>
         </Workflow>
-        <p2:Sequential>false</p2:Sequential>
       </Expression>
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="p3:Print">

@@ -336,7 +336,10 @@ namespace Sprig
                     var key = Key(message);
                     var timer = new Timer(_ =>
                     {
-                        try { Fail(message, ErrorCode.Timeout, $"no reply within {Timeout.TotalSeconds:0.###} s", null); }
+                        try
+                        {
+                            if (Fail(message, ErrorCode.Timeout, $"no reply within {Timeout.TotalSeconds:0.###} s", null)) message.Abandon();
+                        }
                         catch (ObjectDisposedException) { } // the server stopped while this request waited
                     }, null, Timeout > TimeSpan.Zero ? Timeout : System.Threading.Timeout.InfiniteTimeSpan, System.Threading.Timeout.InfiniteTimeSpan);
                     pending[key] = new Pending(message, timer);
@@ -399,6 +402,7 @@ namespace Sprig
                 foreach (var entry in pending.Values) entry.Timer.Dispose();
                 pending.Clear();
             }
+            foreach (var request in waiting) request.Abandon();
             // Every request still waiting gets exactly one response, then the stop is announced on every transport.
             var stopped = waiting.Select(request => new
             {

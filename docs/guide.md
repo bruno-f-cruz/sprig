@@ -41,7 +41,8 @@ the second with a declared error such as `Busy` instead of queueing it silently.
 like that to work, the handler must see the state the previous call left: set `Sequential`
 on the Bonsai `Reply`, or use `@server.handle(op, sequential=True)` in Python, and that
 operation's requests run one at a time in arrival order. The timeout still counts from
-arrival, and a request that timed out while queued never runs. For
+arrival; a request that timed out is cancelled so the next can start, and one that timed
+out while queued never runs. For
 something that runs indefinitely, like acquisition, use a `Start` and a `Stop` operation
 with a retained `State` channel rather than one call that never returns.
 

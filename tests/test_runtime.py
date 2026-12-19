@@ -116,10 +116,10 @@ async def test_timeout_is_an_error_value() -> None:
 
 
 async def _start_slowly(
-    server_timeout: float, handler_s: float, calls: int
+    server_timeout: float, handler_s: float, calls: int, stagger: float = 0.0
 ) -> tuple[list[str | None], list[list[float]]]:
-    """Serves FIP with a sequential start that sleeps ``handler_s``; sends ``calls`` starts at once. Returns the error
-    codes (None for a reply) and each run's [start, end]."""
+    """Serves FIP with a sequential start that sleeps ``handler_s``; sends ``calls`` starts ``stagger`` seconds apart.
+    Returns the error codes (None for a reply) and each run's [start, end], ended early if it was cancelled."""
     rpc, events = free_ports()
     server = Server(FipProtocol, timeout=server_timeout)
     runs: list[list[float]] = []
@@ -129,16 +129,21 @@ async def _start_slowly(
     async def start(request: Request[StartRequest]) -> StartReply:
         run = [loop.time()]
         runs.append(run)
-        await asyncio.sleep(handler_s)
-        run.append(loop.time())
+        try:
+            await asyncio.sleep(handler_s)
+        finally:
+            run.append(loop.time())
         return StartReply(session_id="s")
 
     await server.start(ZmqServerTransport(f"tcp://*:{rpc}", f"tcp://*:{events}"))
     try:
         async with await connect(f"zmq://localhost:{rpc}", FipProtocol, timeout=10) as fip:
-            replies = await asyncio.gather(
-                *(fip.invoke(FipProtocol.start, StartRequest(frame_rate_hz=5)) for _ in range(calls))
-            )
+
+            async def call(i: int) -> sprig.Reply[StartReply]:
+                await asyncio.sleep(i * stagger)
+                return await fip.invoke(FipProtocol.start, StartRequest(frame_rate_hz=5))
+
+            replies = await asyncio.gather(*(call(i) for i in range(calls)))
             await asyncio.sleep(handler_s)
     finally:
         await server.stop()
@@ -153,9 +158,15 @@ async def test_sequential_handler_runs_one_at_a_time() -> None:
 
 
 async def test_sequential_queue_wait_counts_toward_timeout() -> None:
-    codes, runs = await _start_slowly(server_timeout=0.3, handler_s=0.4, calls=2)
+    # The first call runs at 0 and is cancelled at its 0.3 s timeout. The second, sent at 0.1, waits for it, runs
+    # from 0.3, and is cancelled at 0.4: 0.3 s after it arrived, not after it started.
+    codes, runs = await _start_slowly(server_timeout=0.3, handler_s=0.4, calls=2, stagger=0.1)
     assert codes == [ErrorCode.TIMEOUT, ErrorCode.TIMEOUT]
-    assert len(runs) == 1, "the queued call was answered by the timeout, so it never ran"
+    assert len(runs) == 2, runs
+    (first_start, first_end), (second_start, second_end) = runs
+    assert first_end - first_start < 0.35, "the timed-out call was cancelled"
+    assert second_start >= first_end, "the second call waited for the first"
+    assert second_end - second_start < 0.25, "the queue wait counted toward the second call's timeout"
 
 
 async def test_values_are_checked_before_sending() -> None:

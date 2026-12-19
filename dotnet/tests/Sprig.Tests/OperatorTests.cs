@@ -146,24 +146,28 @@ namespace Sprig.Tests
             readonly TimeSpan delay;
             readonly Stopwatch clock = Stopwatch.StartNew();
             readonly List<Tuple<TimeSpan, TimeSpan>> runs = new List<Tuple<TimeSpan, TimeSpan>>();
+            readonly List<TimeSpan> starts = new List<TimeSpan>();
 
             public SlowStart(TimeSpan delay) => this.delay = delay;
 
-            int started;
-
+            /// <summary>Runs that finished: (start, end).</summary>
             public List<Tuple<TimeSpan, TimeSpan>> Runs
             {
                 get { lock (runs) return runs.ToList(); }
             }
 
-            public int Started => Volatile.Read(ref started);
+            /// <summary>When each run started, finished or not.</summary>
+            public List<TimeSpan> Starts
+            {
+                get { lock (runs) return starts.ToList(); }
+            }
 
             public IObservable<Fip.StartReply> Process(IObservable<Fip.StartCall> source)
             {
                 return source.Select(call =>
                 {
                     var start = clock.Elapsed;
-                    Interlocked.Increment(ref started);
+                    lock (runs) starts.Add(start);
                     Thread.Sleep(delay);
                     lock (runs) runs.Add(Tuple.Create(start, clock.Elapsed));
                     return new Fip.StartReply { SessionId = "s" };
@@ -181,10 +185,9 @@ namespace Sprig.Tests
 
         /// <summary>
         /// Runs a Fip server workflow whose Start is answered by <paramref name="handler"/>, sends <paramref name="count"/>
-        /// Starts at once, keeps the workflow running for <paramref name="linger"/> after the answers, and returns the
-        /// error codes (null for a reply).
+        /// Starts <paramref name="stagger"/> apart, and returns the error codes (null for a reply) in sending order.
         /// </summary>
-        static string[] Run(SlowStart handler, bool sequential, int count, TimeSpan timeout, TimeSpan linger = default)
+        static string[] Run(SlowStart handler, bool sequential, int count, TimeSpan timeout, TimeSpan stagger = default)
         {
             var (rpc, events) = global::Sprig.Tests.Ports.Pair();
             var g = new TestGraph();
@@ -200,11 +203,12 @@ namespace Sprig.Tests
                     return described.Error == null && (bool?)described.Reply.Payload["operations"]?["Start"]?["handled"] == true;
                 }, TimeSpan.FromSeconds(10)), "the workflow claims Start");
                 var codes = Enumerable.Range(0, count)
-                    .Select(_ => client.Send("Start", new Fip.StartRequest { FrameRateHz = 5 }).Select(x => x.Error?.Code))
+                    .Select(i => client.Send("Start", new Fip.StartRequest { FrameRateHz = 5 })
+                        .DelaySubscription(TimeSpan.FromTicks(stagger.Ticks * i))
+                        .Select(x => Tuple.Create(i, x.Error?.Code)))
                     .Merge().ToArray().Timeout(TimeSpan.FromSeconds(10)).Wait();
-                Thread.Sleep(linger);
                 Assert.IsNull(error, error?.ToString());
-                return codes;
+                return codes.OrderBy(c => c.Item1).Select(c => c.Item2).ToArray();
             }
         }
 
@@ -225,12 +229,37 @@ namespace Sprig.Tests
         }
 
         [TestMethod]
-        public void ReplySequentialSkipsTimedOutRequests()
+        public void ReplySequentialCancelsTimedOutRequests()
         {
-            var handler = new SlowStart(TimeSpan.FromMilliseconds(400));
-            var codes = Run(handler, sequential: true, count: 2, timeout: TimeSpan.FromMilliseconds(300), linger: TimeSpan.FromMilliseconds(500));
+            // The first request runs at 0 and times out at 300 ms, which cancels its workflow. The second, sent at 100 ms,
+            // starts then, long before the first workflow's 1 s would have ended, and times out at 400 ms.
+            var handler = new SlowStart(TimeSpan.FromSeconds(1));
+            var codes = Run(handler, sequential: true, count: 2, timeout: TimeSpan.FromMilliseconds(300), stagger: TimeSpan.FromMilliseconds(100));
             CollectionAssert.AreEqual(new[] { ErrorCode.Timeout, ErrorCode.Timeout }, codes);
-            Assert.AreEqual(1, handler.Started, "the queued request was answered by the timeout, so it never ran");
+            var starts = handler.Starts;
+            Assert.AreEqual(2, starts.Count, "the second request was still open when the first timed out, so it ran");
+            var gap = starts[1] - starts[0];
+            Assert.IsTrue(gap >= TimeSpan.FromMilliseconds(250) && gap < TimeSpan.FromMilliseconds(700), $"the second started {gap.TotalMilliseconds} ms after the first");
+        }
+
+        [TestMethod]
+        public void ReplySequentialSkipsAnsweredRequests()
+        {
+            var (rpc, events) = global::Sprig.Tests.Ports.Pair();
+            using (var server = new Fip.FipProtocolServer("fip", new[] { new global::Sprig.ZeroMQ.ZmqServerTransport($"tcp://*:{rpc}", $"tcp://*:{events}") }, TimeSpan.FromSeconds(5), TimeSpan.Zero))
+            {
+                var body = Wire.Envelope(MessageKind.Request, "Start", "tests", new Fip.StartRequest { FrameRateHz = 5 });
+                body["id"] = "answered";
+                var call = new Fip.StartCall(new RawMessage(body) { Server = server });
+                Assert.IsFalse(call.IsOpen, "the server holds no pending entry for it, as after a timeout");
+                var ran = 0;
+                var replies = ReplyOps.Process(Observable.Return(server), Observable.Return(call),
+                                               c => { ran++; return Observable.Return(new Fip.StartReply()); },
+                                               RpcOperationAttribute.Of(typeof(Fip.StartCall)), sequential: true)
+                    .ToArray().Timeout(TimeSpan.FromSeconds(5)).Wait();
+                Assert.AreEqual(0, replies.Length);
+                Assert.AreEqual(0, ran);
+            }
         }
 
         [TestMethod]

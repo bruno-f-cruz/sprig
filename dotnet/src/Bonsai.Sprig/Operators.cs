@@ -9,7 +9,6 @@ using System.Reactive.Concurrency;
 using System.Reactive.Disposables;
 using System.Reactive.Linq;
 using System.Reflection;
-using System.Threading;
 using Bonsai;
 using Bonsai.Expressions;
 using Sprig;
@@ -122,6 +121,8 @@ namespace Bonsai.Sprig
     /// and its first output is the reply. Requests are handled concurrently: a new one starts while earlier ones
     /// are still running. With <see cref="Sequential"/>, they run one at a time in arrival order instead; the server
     /// timeout still counts from arrival, and a queued request already answered (timeout, server_stopped) is skipped.
+    /// Either way, a request the server answers itself (timeout, server_stopped) has its workflow cancelled, so a
+    /// stuck workflow does not hold a sequential Reply.
     /// The operation comes from the request type; the inside must output its reply type.
     /// Exceptions become error replies (declared errors via <see cref="Raise"/>) and do not stop the Reply.
     /// </summary>
@@ -150,6 +151,9 @@ namespace Bonsai.Sprig
         /// <summary>
         /// Used by Bonsai when it copies the node. The settings come from the Reply with the same inner nodes that was
         /// created or changed last; with none (another nested node turned into a Reply), they are the defaults.
+        /// Known misses: a Reply with an empty inner workflow has no nodes to match, so its copy takes the defaults; and
+        /// turning a Reply into another nested node and back brings back the old Reply's settings while that Reply is
+        /// still alive (for example on the undo stack).
         /// </summary>
         public Reply(ExpressionBuilderGraph workflow) : base(workflow)
         {
@@ -157,22 +161,23 @@ namespace Bonsai.Sprig
             Track();
         }
 
-        [Description("Run one request at a time: the next request's workflow starts only after the previous one replied.")]
+        [DefaultValue(false)]
+        [Description("Run one request at a time; a request that timed out is cancelled so the next can start.")]
         public bool Sequential
         {
             get => sequential;
             set
             {
                 sequential = value;
-                stamp = Interlocked.Increment(ref clock);
+                lock (Live) stamp = ++clock;
             }
         }
 
         void Track()
         {
-            stamp = Interlocked.Increment(ref clock);
             lock (Live)
             {
+                stamp = ++clock;
                 Live.RemoveAll(r => !r.TryGetTarget(out _));
                 Live.Add(new WeakReference<Reply>(this));
             }
@@ -421,6 +426,8 @@ namespace Bonsai.Sprig
             return EndpointOps.WithEndpoint(servers, source, (server, call) =>
             {
                 var from = ((IRawMessage)call).Raw.Server;
+                // IsOpen races with the timeout: a request that times out just after the check runs anyway, and the
+                // server drops its reply. Harmless; the check only spares the handler requests answered while queued.
                 if (ReferenceEquals(from, server))
                     return sequential && !call.IsOpen ? Observable.Empty<TReply>() : Handle(call, handler, operation);
                 var message = $"Reply got a '{operation.Name}' request from server '{from.Name}', but its server input is '{server.Name}'. Wire the Reply to the server its Subscribe reads from.";
@@ -435,7 +442,7 @@ namespace Bonsai.Sprig
             return Observable.Create<TReply>(observer =>
             {
                 var answered = false;
-                return Observable.Defer(() => handler(call))
+                var handling = Observable.Defer(() => handler(call))
                     .SubscribeOn(TaskPoolScheduler.Default) // keep handlers off the socket thread and off each other
                     .Take(1)
                     .Subscribe(
@@ -453,6 +460,13 @@ namespace Bonsai.Sprig
                             if (answered || Send(observer, () => call.Fail(ErrorCode.NoReply, "the handler finished without a reply", null)))
                                 observer.OnCompleted();
                         });
+                // Answered by the server (timeout, server_stopped): cancel the handler, so a sequential Reply moves on.
+                var abandoned = ((IRawMessage)call).Raw.Abandoned.Subscribe(_ =>
+                {
+                    handling.Dispose();
+                    observer.OnCompleted();
+                });
+                return new CompositeDisposable(handling, abandoned);
             });
         }
 

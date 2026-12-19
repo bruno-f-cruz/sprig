@@ -89,7 +89,6 @@ class Server:
         self._handlers: dict[str, Handler[t.Any, t.Any]] = {}
         self._sequential: set[str] = set()
         self._locks: dict[str, asyncio.Lock] = {}
-        self._running: set[asyncio.Task[t.Any]] = set()  # sequential handlers; stop cancels them, timeouts do not
         self._seq: dict[str, int] = defaultdict(int)
         self._retained: dict[str, dict[str, t.Any]] = {}
         self._inbound: dict[str, list[asyncio.Queue[Notification[t.Any]]]] = defaultdict(list)
@@ -101,8 +100,8 @@ class Server:
         self, operation: Rpc[TReq, TRep], *, sequential: bool = False
     ) -> t.Callable[[Handler[TReq, TRep]], Handler[TReq, TRep]]:
         """Register the handler of ``operation``: ``@server.handle(FipProtocol.start)``. With ``sequential``, its
-        requests run one at a time in arrival order; the timeout counts from arrival, and a request that times out
-        while queued never runs."""
+        requests run one at a time in arrival order. The timeout counts from arrival, a request that times out while
+        queued never runs, and one that times out while running is cancelled so the next can start."""
         op = self._operation(operation)
 
         def register(fn: Handler[TReq, TRep]) -> Handler[TReq, TRep]:
@@ -165,8 +164,6 @@ class Server:
         for tr in self._transports:
             await tr.stop()  # answers requests still running with server_stopped, flushes, closes
         self._transports.clear()
-        for task in list(self._running):
-            task.cancel()
 
     @property
     def _managed(self) -> bool:
@@ -279,22 +276,10 @@ class Server:
             return self._error(req.id, req.name, ErrorCode.INTERNAL_ERROR, repr(e))
         return dump(Reply(name=req.name, id=req.id, source=self.name, payload=result))
 
-    async def _one_at_a_time(
-        self, lock: asyncio.Lock, handler: Handler[t.Any, t.Any], request: Request[t.Any]
-    ) -> t.Any:
-        """Runs the handler once the previous request of its operation finished. A timeout while queued cancels the
-        wait, so the handler never runs; a timeout while running answers the caller, and the next request still waits
-        for this handler to finish."""
-        await lock.acquire()
-        task = asyncio.ensure_future(_call(handler, request))
-        self._running.add(task)
-
-        def done(finished: asyncio.Task[t.Any]) -> None:
-            self._running.discard(finished)
-            lock.release()
-
-        task.add_done_callback(done)
-        return await asyncio.shield(task)
+    @staticmethod
+    async def _one_at_a_time(lock: asyncio.Lock, handler: Handler[t.Any, t.Any], request: Request[t.Any]) -> t.Any:
+        async with lock:
+            return await _call(handler, request)
 
     def _error(self, id_: str, name: str, code: str, message: str, data: t.Any = None) -> dict[str, t.Any]:
         info = ErrorInfo(code=code, message=message, data=data)

@@ -1,5 +1,7 @@
 using System;
 using System.Globalization;
+using System.Reactive;
+using System.Reactive.Subjects;
 using System.Reflection;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -75,6 +77,15 @@ namespace Sprig
         internal RpcServer Server { get; set; }
         internal IServerTransport Transport { get; set; }
         internal object Peer { get; set; }
+
+        /// <summary>Emits once if the server answers this request itself (timeout, server_stopped), so its handler can stop.</summary>
+        internal AsyncSubject<Unit> Abandoned { get; } = new AsyncSubject<Unit>();
+
+        internal void Abandon()
+        {
+            Abandoned.OnNext(Unit.Default);
+            Abandoned.OnCompleted();
+        }
 
         internal T PayloadAs<T>() => Payload.ToObject<T>(Wire.Serializer);
 

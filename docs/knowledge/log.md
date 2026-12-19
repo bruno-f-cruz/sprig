@@ -1,7 +1,9 @@
 # Change Log
 
 ## 2026-12-18
-* **Sequential replies**: `Reply.Sequential` and `server.handle(op, sequential=True)` run an operation's requests one at a time in arrival order; the timeout counts from arrival and requests answered while queued are skipped (`IRpcCall.IsOpen`) ([operators](codegen/bonsai-operators.md), [server](concepts/server.md)).
+* **Sequential replies**: `Reply.Sequential` and `server.handle(op, sequential=True)` run an operation's requests one at a time in arrival order; the timeout counts from arrival, a timed-out request is cancelled so the next can start, and requests answered while queued are skipped ([operators](codegen/bonsai-operators.md), [server](concepts/server.md)).
+* **Bonsai Reply cancels abandoned requests**: a request the server answers itself (timeout, server_stopped) now has its inner workflow cancelled, with or without `Sequential`; before, the workflow ran on and its reply was dropped ([operators](codegen/bonsai-operators.md)).
+* **Breaking for custom implementations**: `IRpcCall` gained `bool IsOpen { get; }` (true while the request awaits its one response). Only the generated `RpcCall<,>` implements it in this repo; anyone implementing `IRpcCall` outside the package must add it.
 * **Bonsai operators**: the `Parse` node is now `Subscribe` (`SubscribeBuilder`); it never decoded anything, it starts emitting what arrives on a server or client ([operators](codegen/bonsai-operators.md)).
 
 ## 2026-11-30
